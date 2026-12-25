@@ -137,8 +137,9 @@
 
 / Tie-averaged ranks (1-indexed). Matches scipy.stats.rankdata default.
 .desc._ranks:{[xs]
+  xs:(),xs;
   if[0=count xs; :`float$()];
-  xs:"f"$(),xs;
+  if[0h=type xs; xs:"f"$xs];
   if[any null xs; :(count xs)#0n];
   raw:1f+iasc iasc xs;
   g:group xs;
@@ -148,6 +149,9 @@
 
 / Spearman rank correlation (Pearson on tie-averaged ranks).
 .desc.spearman:{[x;y]
+  x:(),x; y:(),y;
+  is_num_vec:{[v] t:type v; (t in 5 6 7 8 9h) or (0h=t) and all (type each v) in -5 -6 -7 -8 -9h};
+  .desc.validate[is_num_vec[x] and is_num_vec y;"x and y must be 1-D numeric vectors"];
   .desc.validate[(count x)=count y;"x and y must have the same length"];
   if[(1>=count x) or (any null x) or any null y; :0n];
   .desc.cor[.desc._ranks x;.desc._ranks y]

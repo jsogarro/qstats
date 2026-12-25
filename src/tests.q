@@ -293,7 +293,7 @@
 /=============================================================================
 
 / sum of t^3 - t over the groups of equal values (rank tie correction)
-.htest._ties:{[v] t:`float$value count each group "f"$(),v; sum (t*t*t)-t};
+.htest._ties:{[v] v:(),v; if[0h=type v; v:"f"$v]; t:`float$value count each group v; sum (t*t*t)-t};
 
 / Hodges-Lehmann CI from w, the sorted Walsh averages (one-sample) or pairwise
 / differences (two-sample), and sig, the tie-corrected sd of the rank statistic
@@ -338,17 +338,21 @@
   / ponytail: materializes all nx*ny differences (~1.4 s, ~80 MB at the cap);
   / above 1e7 the CI is not computed. Upgrade: O(n log n) selection (Monahan 1984).
   ci:$[(null U1) or 1e7<nx*ny;0n 0n;
-    .htest._hl_ci[asc "f"$raze x-\:y;sqrt ((nx*ny)%12f)*(Nt+1f)-((.htest._ties x)+.htest._ties y)%Nt*Nt-1f;alt;1b]];
+    .htest._hl_ci[asc raze ("f"$x)-\:"f"$y;sqrt ((nx*ny)%12f)*(Nt+1f)-((.htest._ties x)+.htest._ties y)%Nt*Nt-1f;alt;1b]];
   `statistic`df`p_value`method`alternative`ci!(U1;0n;pval;"Mann-Whitney U test (Wilcoxon rank-sum)";string alt;ci)
  };
 .htest.mannwhitney:{[x;y] .htest.mannwhitney_alt[x;y;`two.sided]};
 
+/ Overflow-safe median (avoids x+x overflow inside built-in med near 1e308)
+.htest._med:{[v] s:asc "f"$v; k:count s; $[k mod 2; s k div 2; (0.5*s -1+k div 2)+0.5*s k div 2]};
+
 / Hodges-Lehmann shift estimate: median of all differences x_i - y_j (R's
 / "difference in location"). O(nx*ny) time and memory.
 .htest.hl_shift:{[x;y]
+  x:(),x; y:(),y;
   .htest.validate[(0<count x) and 0<count y;"both samples must be non-empty"];
   if[(any null x) or any null y; :0n];
-  med raze x-\:y
+  .htest._med raze ("f"$x)-\:"f"$y
  };
 
 /=============================================================================
@@ -365,8 +369,8 @@
   (wp;(n*n+1f)%4f;sqrt ((n*(n+1f)*(2f*n)+1f)%24f)-(.htest._ties abs d)%48f)
  };
 
-/ Walsh averages (d_i + d_j)/2 for i <= j
-.htest._walsh:{[d] 0.5*raze (til count d)_'d+\:d};
+/ Walsh averages (d_i + d_j)/2 for i <= j (halved first to avoid overflow)
+.htest._walsh:{[d] h:0.5*"f"$d; raze (til count d)_'h+\:h};
 
 / Hodges-Lehmann CI for the pseudomedian of d (zeros dropped). Between jumps
 / |d_i - s| ties only where d values are equal, so sig_c uses the ties of d,
@@ -392,8 +396,9 @@
 / scipy.stats.wilcoxon(method='approx', correction=True). Returns W+ as the
 / statistic (scipy reports min(W+, W-); we adjust in the tieout test).
 .htest.wilcoxon_alt:{[x;y;alt]
+  x:(),x; y:(),y;
   .htest.validate[(count x)=count y;"x and y must have the same length"];
-  d:x-y;
+  d:("f"$x)-"f"$y;
   d:d where not d=0f;
   n:count d;
   .htest.validate[n>0;"all paired differences are zero"];
@@ -417,12 +422,13 @@
 / non-zero differences (R's "(pseudo)median"; R also drops zeros).
 / O(n^2) time and memory.
 .htest.hl_pseudomedian:{[x;y]
+  x:(),x; y:(),y;
   .htest.validate[(count x)=count y;"x and y must have the same length"];
   if[(any null x) or any null y; :0n];
-  d:x-y;
+  d:("f"$x)-"f"$y;
   d:d where not d=0f;
   .htest.validate[0<count d;"all paired differences are zero"];
-  med .htest._walsh d
+  .htest._med .htest._walsh d
  };
 
 /=============================================================================
