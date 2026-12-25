@@ -93,7 +93,7 @@ Source: `src/descriptive.q`
 | `sd` | `[x]` | Sample standard deviation |
 | `iqr` | `[x]` | Inter-quartile range (Q3 − Q1) |
 | `mad` | `[x]` | Median absolute deviation, scaled to match `scipy ... scale='normal'` |
-| `cv` | `[x]` | Coefficient of variation (`sd / |mean|`) |
+| `cv` | `[x]` | Coefficient of variation (`sd / \|mean\|`) |
 
 ### Shape
 
