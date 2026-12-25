@@ -88,25 +88,42 @@
  };
 
 / @desc Power iteration: dominant eigenvalue (largest in magnitude, with sign) of A.
-/ Uses the Rayleigh quotient v^T A v so negative dominant eigenvalues keep their sign.
+/ Requires a square finite matrix with a strictly dominant real eigenvalue
+/ (|lambda_1| > |lambda_2|). Uses the Rayleigh quotient v^T A v so negative
+/ dominant eigenvalues keep their sign; does not signal on non-convergence.
 .la.power_iter:{[A;maxiter;tol]
+  nn:count A;
+  if[nn=0; :0f];
   Af:"f"$A;
-  n:count Af;
-  v:`float$1+til n;
+  if[(0h<>type Af) or not all (9h=type each Af) and nn=count each Af;
+    '"power_iter: A must be a square matrix"];
+  r:raze Af;
+  if[any (null r) or 0w=abs r; '"power_iter: non-finite input"];
+  s:max abs r;
+  if[s=0f; :0f];
+  M:Af%s;
+  v:sin 1f+1.6180339887498949*til nn;
   v%:sqrt sum v*v;
+  mv:M mmu v;
+  if[0f=sqrt sum mv*mv;
+    row_norms:{sqrt sum x*x} each M;
+    v:M first idesc row_norms;
+    v%:sqrt sum v*v];
   lam:0f;
   i:0;
   while[i<maxiter;
-    vn:Af mmu v;
+    vn:M mmu v;
     nrm:sqrt sum vn*vn;
     if[nrm=0f; :0f];
     lam_new:sum v*vn;
+    d:vn-lam_new*v;
+    res:sqrt sum d*d;
     vn%:nrm;
-    if[(i>0) and tol>abs lam_new-lam; i:maxiter];
+    if[(i>0) and (res<=tol*nrm) and (abs lam_new-lam)<=tol*1f|abs lam_new; i:maxiter];
     lam:lam_new;
     v:vn;
     i+:1];
-  lam
+  s*lam
  };
 
 / @desc 2-norm condition number: sigma_max / sigma_min.
@@ -118,10 +135,19 @@
 / singular matrices such as ((1;1);(1;1)), q's inv returns nulls directly so
 / cond returns 0w (numpy.linalg.cond's SVD returns inf or ~1/eps depending on
 / rounding).
-/ @param mat:float[][] — square input matrix
+/ @param mat:float[][] — non-empty square finite input matrix
 / @return float — 2-norm condition number (0w if singular)
 .la.cond:{[mat]
+  nn:count mat;
+  if[nn=0; '"cond: empty matrix"];
   A:"f"$mat;
+  if[(0h<>type A) or not all (9h=type each A) and nn=count each A;
+    '"cond: mat must be a square matrix"];
+  rA:raze A;
+  if[any (null rA) or 0w=abs rA; '"cond: non-finite input"];
+  s:max abs rA;
+  if[s=0f; :0w];
+  A%:s;
   M:(flip A) mmu A;
   lam_max:.la.power_iter[M;500;1e-14];
   if[(null lam_max) or lam_max<=0f; :0w];
@@ -164,20 +190,29 @@
   all raze (abs diff)<=tol
  };
 
-/ @desc Eigenvalues of a symmetric matrix via cyclic Jacobi sweeps
-/ @param A:float[][] — symmetric matrix (n x n)
+/ @desc Eigenvalues of a symmetric square finite matrix via cyclic Jacobi sweeps
+/ @param A:float[][] — symmetric square finite matrix (n x n)
 / @return float[] — eigenvalues (unsorted)
 / Sweeps all upper-triangle pairs with Givens rotations until the off-diagonal
-/ Frobenius norm falls below 1e-12 * ||A||_F; signals if maxsweeps is exceeded.
+/ Frobenius norm falls below 1e-12 * ||A||_F; signals on invalid input or if
+/ maxsweeps is exceeded.
 .la.eigen_jacobi:{[A]
+  if[0>type A; '"eigen_jacobi: A must be a symmetric square matrix"];
   nn:count A;
   if[nn=0; :`float$()];
   M:"f"$A;
+  if[(0h<>type M) or not all (9h=type each M) and nn=count each M;
+    '"eigen_jacobi: A must be a symmetric square matrix"];
   r:raze M;
   if[any (null r) or 0w=abs r; '"eigen_jacobi: non-finite input"];
   if[nn=1; :enlist M[0;0]];
-  normA:sqrt sum r*r;
-  if[normA=0f; :nn#0f];
+  s:max abs r;
+  if[s=0f; :nn#0f];
+  M%:s;
+  if[not .la.is_symmetric[M;1e-10]; '"eigen_jacobi: matrix must be symmetric"];
+  M:0.5*M+flip M;
+  rm:raze M;
+  normA:sqrt sum rm*rm;
   tol:1e-12*normA;
   off_norm:{[M;nn]
     u:raze {[M;nn;p] M[p;(p+1)_til nn]}[M;nn;] each til nn-1;
@@ -186,7 +221,7 @@
   maxsweeps:100;
   sweep:0;
   off:off_norm[M;nn];
-  while[(sweep<maxsweeps) and (null off) or off>=tol;
+  while[(sweep<maxsweeps) and off>=tol;
     pp:0;
     while[pp<nn-1;
       qq:pp+1;
@@ -195,7 +230,9 @@
         if[0f<>abs apq;
           app:M[pp;pp]; aqq:M[qq;qq];
           tau:(aqq-app)%2f*apq;
-          tt:$[tau>=0f; 1f%tau+sqrt 1f+tau*tau; -1f%(neg tau)+sqrt 1f+tau*tau];
+          tt:$[1e150<abs tau; 0.5%tau;
+               tau>=0f; 1f%tau+sqrt 1f+tau*tau;
+               -1f%(neg tau)+sqrt 1f+tau*tau];
           cc:1f%sqrt 1f+tt*tt;
           sn:tt*cc;
           M[pp;pp]:app-tt*apq;
@@ -214,5 +251,5 @@
     sweep+:1];
   d:.la.diag M;
   if[(null off) or (off>=tol) or any null d; '"eigen_jacobi: did not converge"];
-  d
+  s*d
  };

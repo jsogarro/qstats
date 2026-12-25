@@ -27,16 +27,32 @@ trace_actual:.la.trace mat4x4;
 det_actual:.la.det mat4x4;
 .tst.assert_approx["det(A)";det_actual;det_expected;1e-6];
 
+/ Test inverse fixture (exercises matrix_4x4.inv reference)
+inv_expected:mat4x4_data`inv;
+inv_actual:inv mat4x4;
+.tst.assert_approx["inv(A) max_err";max raze abs inv_actual-inv_expected;0f;1e-10];
+
 / Test condition number
 cond_actual:.la.cond mat4x4;
 .tst.assert_approx["cond(A)";cond_actual;cond_expected;1e-6];
 .tst.assert_equal["cond((1 1;1 1) floats) singular";.la.cond (1 1f;1 1f);0w];
 .tst.assert_equal["cond((1 1;1 1) ints) singular";.la.cond ((1;1);(1;1));0w];
 .tst.assert_equal["cond((1 2;2 4)) singular";.la.cond (1 2f;2 4f);0w];
+.tst.assert_equal["cond((1 2 3;4 5 6;7 8 9)) singular 3x3";.la.cond (1 2 3f;4 5 6f;7 8 9f);0w];
 .tst.assert_equal["cond((0 0;0 0)) zero";.la.cond (0 0f;0 0f);0w];
 .tst.assert_equal["cond((1 0;0 0)) rank-1";.la.cond (1 0f;0 0f);0w];
 .tst.assert_approx["cond(eye 3)";.la.cond .la.eye 3;1f;1e-12];
 .tst.assert_approx["cond(diag(10,2))";.la.cond (10 0f;0 2f);5f;1e-10];
+.tst.assert_approx["cond((1 2;0 1)) asymmetric";.la.cond (1 2f;0 1f);3f+2f*sqrt 2f;1e-10];
+.tst.assert_approx["cond((1 1;0 1)) asymmetric";.la.cond (1 1f;0 1f);(3f+sqrt 5f)%2f;1e-10];
+.tst.assert_approx["cond((20 -10;1 2)) orthogonal start";.la.cond (20 -10f;1 2f);10f;1e-10];
+.tst.assert_approx["cond((8.2 -3.6;-3.6 2.8)) orthogonal start";.la.cond (8.2 -3.6f;-3.6 2.8f);10f;1e-10];
+.tst.assert_approx["cond(scale 1e-8)";.la.cond (2e-8 0f;0 1e-8);2f;1e-10];
+.tst.assert_approx["cond(scale 1e30)";.la.cond (2e30 0f;0 1e30);2f;1e-10];
+.tst.assert_approx["cond(scale 1e80)";.la.cond (2e80 0f;0 1e80);2f;1e-10];
+.tst.assert["cond non-finite signals";@[{.la.cond x;0b};(1 0n;0 1f);{x~"cond: non-finite input"}]];
+.tst.assert["cond empty signals";@[{.la.cond x;0b};();{x~"cond: empty matrix"}]];
+.tst.assert["cond rectangular signals";@[{.la.cond x;0b};(1 0 0f;0 1 0f);{x~"cond: mat must be a square matrix"}]];
 
 / Test solve 3x3
 -1 "\nTesting solve 3x3:";
@@ -94,10 +110,19 @@ eig_cases:ref`eigen_jacobi;
 eig2:asc .la.eigen_jacobi ((3;1);(1;1));
 .tst.assert_approx["eigen_jacobi(2x2 ints)[0]";eig2 0;2f-sqrt 2f;1e-12];
 .tst.assert_approx["eigen_jacobi(2x2 ints)[1]";eig2 1;2f+sqrt 2f;1e-12];
-.tst.assert_approx["eigen_jacobi(1x1)";first .la.eigen_jacobi enlist enlist 7f;7f;1e-12];
-eig0:asc .la.eigen_jacobi (0 0f;0 0f);
-.tst.assert_approx["eigen_jacobi(zero 2x2) max_err";$[any null eig0;0n;max abs eig0];0f;1e-12];
-.tst.assert["eigen_jacobi non-finite signals";@[{.la.eigen_jacobi x;0b};(1 0n;0n 1f);{1b}]];
+.tst.assert_equal["eigen_jacobi(empty)";.la.eigen_jacobi ();`float$()];
+.tst.assert_equal["eigen_jacobi(1x1)";.la.eigen_jacobi enlist enlist 7f;enlist 7f];
+.tst.assert_equal["eigen_jacobi(zero 2x2)";asc .la.eigen_jacobi (0 0f;0 0f);0 0f];
+.tst.assert_equal["eigen_jacobi(diag(-3,5,-3))";asc .la.eigen_jacobi (-3 0 0f;0 5 0f;0 0 -3f);-3 -3 5f];
+eig_big:asc .la.eigen_jacobi (1.5e154 1e153;1e153 1.5e154);
+.tst.assert_approx["eigen_jacobi(1e154 scale) rel_err";max (abs eig_big-1.4e154 1.6e154)%1.4e154 1.6e154;0f;1e-12];
+eig_tiny:asc .la.eigen_jacobi (2e-165 1e-165;1e-165 2e-165);
+.tst.assert_approx["eigen_jacobi(1e-165 scale) rel_err";max (abs eig_tiny-1e-165 3e-165)%1e-165 3e-165;0f;1e-12];
+.tst.assert["eigen_jacobi 0n signals non-finite";@[{.la.eigen_jacobi x;0b};(1 0n;0n 1f);{x~"eigen_jacobi: non-finite input"}]];
+.tst.assert["eigen_jacobi 0w signals non-finite";@[{.la.eigen_jacobi x;0b};(1f,0w;0w,1f);{x~"eigen_jacobi: non-finite input"}]];
+.tst.assert["eigen_jacobi rectangular 2x3 signals";@[{.la.eigen_jacobi x;0b};(1 2 3f;4 5 6f);{x~"eigen_jacobi: A must be a symmetric square matrix"}]];
+.tst.assert["eigen_jacobi asymmetric signals";@[{.la.eigen_jacobi x;0b};(1 4f;0 2f);{x~"eigen_jacobi: matrix must be symmetric"}]];
+.tst.assert["eigen_jacobi atom signals";@[{.la.eigen_jacobi x;0b};5f;{x~"eigen_jacobi: A must be a symmetric square matrix"}]];
 
 / Test power_iter (Rayleigh quotient preserves eigenvalue sign)
 -1 "\nTesting power_iter:";
@@ -107,3 +132,12 @@ eig0:asc .la.eigen_jacobi (0 0f;0 0f);
 .tst.assert_approx["power_iter((5 0;0 -2))";.la.power_iter[(5 0f;0 -2f);500;1e-12];5f;1e-10];
 .tst.assert_approx["power_iter((-5 1;1 -2))";.la.power_iter[(-5 1f;1 -2f);500;1e-12];(-7f-sqrt 13f)%2f;1e-10];
 .tst.assert_approx["power_iter(zero 2x2)";.la.power_iter[(0 0f;0 0f);500;1e-12];0f;1e-12];
+.tst.assert_approx["power_iter((4 -2;-2 1)) orthogonal start";.la.power_iter[(4 -2f;-2 1f);500;1e-12];5f;1e-10];
+.tst.assert_approx["power_iter((401 -198;-198 104)) orthogonal start";.la.power_iter[(401 -198f;-198 104f);500;1e-14];500f;1e-10];
+.tst.assert_approx["power_iter((-19 12;12 -1)) orthogonal start";.la.power_iter[(-19 12f;12 -1f);500;1e-12];-25f;1e-10];
+.tst.assert_approx["power_iter(1x1 negative)";.la.power_iter[enlist enlist -7f;500;1e-12];-7f;1e-12];
+.tst.assert_approx["power_iter(scale 1e-13) rel_err";(abs .la.power_iter[(2e-13 0f;0 1e-13);500;1e-12]-2e-13)%2e-13;0f;1e-10];
+.tst.assert_approx["power_iter(scale 1e160) rel_err";(abs .la.power_iter[(2e160 0f;0 1e160);500;1e-12]-2e160)%2e160;0f;1e-10];
+.tst.assert_approx["power_iter(scale 1e-165) rel_err";(abs .la.power_iter[(2e-165 0f;0 1e-165);500;1e-12]-2e-165)%2e-165;0f;1e-10];
+.tst.assert["power_iter non-finite signals";@[{.la.power_iter[x;500;1e-12];0b};(1 0n;0 1f);{x~"power_iter: non-finite input"}]];
+.tst.assert["power_iter non-square signals";@[{.la.power_iter[x;500;1e-12];0b};(1 2 3f;4 5 6f);{x~"power_iter: A must be a square matrix"}]];
