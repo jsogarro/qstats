@@ -27,7 +27,12 @@
 .tst.assert_throws["pchisq with df=-1"; {.dist.pchisq[1f;-1f]}];
 .tst.assert_throws["qchisq with p=0"; {.dist.qchisq[0f;1f]}];
 .tst.assert_throws["qchisq with df=0"; {.dist.qchisq[0.5;0f]}];
+.tst.assert_throws["qchisq with df=0w"; {.dist.qchisq[0.5;0w]}];
 .tst.assert_throws["rchisq with n=-5"; {.dist.rchisq[-5;1f]}];
+.tst.assert_throws["rchisq with df=0"; {.dist.rchisq[5;0f]}];
+.tst.assert_throws["rchisq with df=-0.5"; {.dist.rchisq[5;-0.5]}];
+.tst.assert_throws["rchisq with df=0w"; {.dist.rchisq[1;0w]}];
+.tst.assert_throws["rchisq with n=1.5 (float)"; {.dist.rchisq[1.5;2f]}];
 
 -1 "\nTesting t-distribution validation:";
 .tst.assert_throws["dt with df=0"; {.dist.dt[0f;0f]}];
@@ -35,6 +40,7 @@
 .tst.assert_throws["qt with p=0"; {.dist.qt[0f;1f]}];
 .tst.assert_throws["qt with df=0"; {.dist.qt[0.5;0f]}];
 .tst.assert_throws["rt with n=-1"; {.dist.rt[-1;1f]}];
+.tst.assert_throws["rt with df=0w"; {.dist.rt[1;0w]}];
 
 -1 "\nTesting F-distribution validation:";
 .tst.assert_throws["df with df1=0"; {.dist.df[1f;0f;1f]}];
@@ -42,6 +48,10 @@
 .tst.assert_throws["qf with p=0"; {.dist.qf[0f;1f;1f]}];
 .tst.assert_throws["qf with df1=0"; {.dist.qf[0.5;0f;1f]}];
 .tst.assert_throws["rf with n=-1"; {.dist.rf[-1;1f;1f]}];
+.tst.assert_throws["rf with df1=0w"; {.dist.rf[1;0w;2f]}];
+.tst.assert_throws["rf with df2=0w"; {.dist.rf[1;2f;0w]}];
+.tst.assert_throws["rgamma with alpha=0w"; {.dist.rgamma[1;0w;1f]}];
+.tst.assert_throws["rgamma with rate=0w"; {.dist.rgamma[1;1f;0w]}];
 
 -1 "\nTesting uniform distribution validation:";
 .tst.assert_throws["dunif with b=a"; {.dist.dunif[0.5;1f;1f]}];

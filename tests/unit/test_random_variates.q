@@ -4,6 +4,7 @@
 
 -1 "\n--- Random Variate Statistical Tests ---";
 
+system "S 2026";
 N:10000;
 TOL:0.015;
 
@@ -28,7 +29,9 @@ test_rchisq:{[df]
   thresh:.dist.qchisq[0.95;df];
   .tst.assert_emp_quantile["rchisq df=",(string df)," 95th pct";samples;thresh;0.95]
  };
-test_rchisq each 1f,2f,5f,10f,20f;
+test_rchisq each 0.4,1f,1.5,2f,2.5,5f,10f,20f;
+.tst.assert_equal["rgamma n=0 float[]";.dist.rgamma[0;1.5;0.5];`float$()];
+.tst.assert_equal["rchisq n=0 float[]";.dist.rchisq[0;2.5];`float$()];
 
 samp_c:.dist.rchisq[N;10f];
 .tst.assert_approx["rchisq df=10 mean";avg samp_c;10f;0.2];
@@ -44,7 +47,11 @@ test_rt:{[df]
   thresh:.dist.qt[0.975;df];
   .tst.assert_emp_quantile["rt df=",(string df)," 97.5th pct";samples;thresh;0.975]
  };
-test_rt each 1f,2f,5f,10f,30f;
+test_rt each 0.5,1f,1.5,2f,2.5,5f,10f,30f;
+.tst.assert_equal["rt n=0 float[]";.dist.rt[0;2.5];`float$()];
+samp_t_tiny:.dist.rt[2000;0.005];
+.tst.assert_equal["rt small df=0.005 no nulls";sum null samp_t_tiny;0i];
+.tst.assert["rt small df=0.005 finite above 1e170";0<sum (1e170<abs samp_t_tiny) and 0w>abs samp_t_tiny];
 
 samp_t:.dist.rt[N;5f];
 med_t:(asc samp_t)`long$N%2;
@@ -60,11 +67,15 @@ test_rf:{[df1;df2]
   thresh:.dist.qf[0.95;df1;df2];
   .tst.assert_emp_quantile["rf df=",(string df1),",",(string df2)," 95th pct";samples;thresh;0.95]
  };
+test_rf[0.5;1.5];
+test_rf[1.5;0.5];
 test_rf[1f;1f];
 test_rf[5f;2f];
 test_rf[5f;10f];
 test_rf[10f;10f];
 test_rf[20f;20f];
+.tst.assert_equal["rf n=0 float[]";.dist.rf[0;2.5;5.5];`float$()];
+.tst.assert_equal["rf small df=(0.005,0.005) no nulls";sum null .dist.rf[2000;0.005;0.005];0i];
 
 / ====================================================================
 / UNIFORM

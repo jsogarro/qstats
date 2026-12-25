@@ -168,7 +168,7 @@
 / @return float — quantile value
 .dist.qchisq_scalar:{[p;df]
   .dist.validate[(p>0f)&p<1f;"p must be in (0,1)"];
-  .dist.validate[df>0f;"df must be positive"];
+  .dist.validate[(df>0f)&df<0w;"df must be finite and positive"];
   a:df%2f;
   lga:.special.lgamma a;
   ln2:log 2f;
@@ -213,8 +213,16 @@
 .dist.rchisq:{[nn;df]
   .dist.validate[nn>=0;"n must be non-negative"];
   .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
-  .dist.validate[df>0f;"df must be positive"];
+  .dist.validate[(df>0f)&df<0w;"df must be finite and positive"];
+  if[nn=0; :`float$()];
   .dist.rgamma[nn;df%2f;0.5]
+ };
+
+/ Log chi-squared variates without linear underflow when df < 2.
+.dist._log_rchisq:{[nn;df]
+  if[df>=2f; :log .dist.rchisq[nn;df]];
+  a:df%2f;
+  ((log 2f)+log .dist.rgamma[nn;a+1f;1f])-(.dist.rexp[nn;1f])%a
  };
 
 /=============================================================================
@@ -286,10 +294,10 @@
 .dist.rt:{[nn;df]
   .dist.validate[nn>=0;"n must be non-negative"];
   .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
-  .dist.validate[df>0f;"df must be positive"];
-  z:.dist.rnorm[nn;0f;1f];       / Standard normal
-  v:.dist.rchisq[nn;df];         / Chi-squared
-  z%sqrt v%df
+  .dist.validate[(df>0f)&df<0w;"df must be finite and positive"];
+  if[nn=0; :`float$()];
+  z:.dist.rnorm[nn;0f;1f];
+  $[df<2f; z*exp -0.5*(.dist._log_rchisq[nn;df])-log df; z%sqrt (.dist.rchisq[nn;df])%df]
  };
 
 /=============================================================================
@@ -377,11 +385,12 @@
 .dist.rf:{[nn;df1;df2]
   .dist.validate[nn>=0;"n must be non-negative"];
   .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
-  .dist.validate[df1>0f;"df1 must be positive"];
-  .dist.validate[df2>0f;"df2 must be positive"];
-  v1:.dist.rchisq[nn;df1];
-  v2:.dist.rchisq[nn;df2];
-  (v1%df1)%(v2%df2)
+  .dist.validate[(df1>0f)&df1<0w;"df1 must be finite and positive"];
+  .dist.validate[(df2>0f)&df2<0w;"df2 must be finite and positive"];
+  if[nn=0; :`float$()];
+  $[(df1<2f) or df2<2f;
+    exp ((.dist._log_rchisq[nn;df1])-log df1)-(.dist._log_rchisq[nn;df2])-log df2;
+    (.dist.rchisq[nn;df1]%df1)%.dist.rchisq[nn;df2]%df2]
  };
 
 /=============================================================================
@@ -562,7 +571,8 @@
 .dist.rgamma:{[nn;aa;bb]
   .dist.validate[nn>=0;"n must be non-negative"];
   .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
-  .dist.validate[(aa>0f) and bb>0f;"alpha and beta must be positive"];
+  .dist.validate[(aa>0f) and (aa<0w) and (bb>0f) and bb<0w;"alpha and beta must be finite and positive"];
+  if[nn=0; :`float$()];
   .dist.rgamma_scalar[;bb] each nn#aa
  };
 
