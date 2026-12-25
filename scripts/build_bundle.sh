@@ -16,6 +16,7 @@ unset CDPATH
 cd "$(dirname "$0")/.."
 mods=$(awk '
   /^[[:space:]]*\// { next }
+  { sub(/[[:space:]]\/.*/, "") }
   index($0, "system each \"l \"") {
     s = $0
     while (match(s, /"[A-Za-z0-9_-]+\.q"/)) {
@@ -29,20 +30,44 @@ for m in $mods; do
   [ -f "src/$m" ] || { echo "missing module: src/$m" >&2; exit 1; }
 done
 mkdir -p dist
-stage=$(mktemp -d dist/.stage.XXXXXX)
-trap 'rm -rf "$stage"' EXIT
+lock=dist/.lock
+lock_held=0
+stage=
+cleanup() {
+  [ -n "$stage" ] && rm -rf "$stage"
+  [ "$lock_held" -eq 1 ] && rmdir "$lock" 2>/dev/null || true
+}
+trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
+trap 'exit 141' PIPE
+tries=0
+while ! mkdir "$lock" 2>/dev/null; do
+  tries=$((tries + 1))
+  if [ "$tries" -ge 100 ]; then
+    echo "dist/.lock is held by another build" >&2
+    exit 1
+  fi
+  sleep 0.1 2>/dev/null || sleep 1
+done
+lock_held=1
+for f in qstats.q qstats.q.sha256 release-notes.md; do
+  if [ -d "dist/$f" ]; then
+    echo "dist/$f is a directory" >&2
+    exit 1
+  fi
+done
+stage=$(mktemp -d dist/.stage.XXXXXX)
 rc=0
 V=$v awk '
   BEGIN { h = "## [" ENVIRON["V"] "]"; p = 0; found = 0; nonempty = 0 }
-  /^## \[/ {
+  /^## / {
     if ($0 == h || index($0, h " ") == 1) { p = 1; found = 1 }
     else { p = 0 }
     next
   }
-  /^\[[^]]+\]:[[:space:]]/ { p = 0; next }
+  /^\[(Unreleased|[0-9][^]]*)\]:[[:space:]]/ { p = 0; next }
   p {
     print
     if ($0 ~ /[^[:space:]]/) nonempty = 1
@@ -55,7 +80,11 @@ V=$v awk '
 if [ "$rc" -eq 2 ]; then echo "CHANGELOG.md has no [$v] section" >&2; exit 1; fi
 if [ "$rc" -eq 3 ]; then echo "CHANGELOG.md [$v] section is empty" >&2; exit 1; fi
 if [ "$rc" -ne 0 ]; then exit "$rc"; fi
-commit=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
+if [ -e .git ]; then
+  commit=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
+else
+  commit=unknown
+fi
 {
   echo "/ qstats $v (commit $commit): single-file bundle of src/, built by scripts/build_bundle.sh"
   echo "/ https://github.com/jsogarro/qstats"
@@ -72,4 +101,5 @@ mv "$stage/qstats.q" dist/qstats.q
 mv "$stage/qstats.q.sha256" dist/qstats.q.sha256
 mv "$stage/release-notes.md" dist/release-notes.md
 rmdir "$stage"
+stage=
 echo "built dist/qstats.q ($(wc -l < dist/qstats.q | tr -d ' ') lines)"

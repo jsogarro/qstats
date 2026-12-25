@@ -21,6 +21,7 @@ trap 'rm -rf "$T"; [ -n "$D711" ] && rm -rf "$D711"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
+trap 'exit 141' PIPE
 pass=0; fail=0
 
 # check <name> <cwd> <marker> <command...>
@@ -41,6 +42,9 @@ check_exact(){
 verify_sha256(){
   if command -v sha256sum >/dev/null 2>&1; then sha256sum -c "$1"
   else shasum -a 256 -c "$1"; fi
+}
+no_tmp_dirs(){
+  for _p in "$1"/.stage.* "$1"/.lock; do [ ! -e "$_p" ] || return 1; done
 }
 run_with_stdin(){ inp=$1; shift; "$@" < "$inp"; }
 run_qhome_no_qlic(){ (unset QLIC; env QHOME="$1" QLIC="${QLIC:-$QHOME}" q "$2" -q); }
@@ -137,8 +141,8 @@ check "first line names the version" / "^OK$" echo "$ver_ok"
 check "checksum file verifies" "$T/repo/dist" "qstats.q: OK" verify_sha256 qstats.q.sha256
 V=$v awk '
   BEGIN { h = "## [" ENVIRON["V"] "]"; p = 0 }
-  /^## \[/ { p = ($0 == h || index($0, h " ") == 1); next }
-  /^\[[^]]+\]:[[:space:]]/ { p = 0; next }
+  /^## / { p = ($0 == h || index($0, h " ") == 1); next }
+  /^\[(Unreleased|[0-9][^]]*)\]:[[:space:]]/ { p = 0; next }
   p
 ' "$T/repo/CHANGELOG.md" > "$T/want-notes.md"
 notes=NOTES-DIFFER; [ -s "$T/want-notes.md" ] && cmp -s "$T/want-notes.md" "$T/repo/dist/release-notes.md" && notes=NOTES-OK
@@ -169,6 +173,7 @@ atom=CORRUPT
 [ "$rcatom" -ne 0 ] && [ "$(cat "$T/repo_atom/dist/qstats.q")" = "/ sentinel bundle" ] && [ "$(ls -A "$T/repo_atom/dist")" = "qstats.q" ] && atom=PRESERVED
 check "build_bundle.sh fails atomically mid-stage without corrupting dist/qstats.q or leaving stage dir" / "^PRESERVED$" echo "$atom"
 cp -R "$T/repo" "$T/repo_sig"
+mkdir -p "$T/repo_sig/.git"
 rm -rf "$T/repo_sig/dist" && mkdir -p "$T/repo_sig/dist"
 printf '/ sentinel bundle\n' > "$T/repo_sig/dist/qstats.q"
 mkdir -p "$T/sigbin"
@@ -194,11 +199,88 @@ main "$T/nonl.q" "$T/repo_nonl/dist/qstats.q"
 check_exact "bundle built with LICENSE lacking trailing newline prints SMOKE OK" "$T/other" "SMOKE OK" q "$T/nonl.q" -q
 cp -R "$T/repo" "$T/repo_cmt"
 rm -rf "$T/repo_cmt/dist"
-{ printf '/ see also "load.q" and "example.q" for details\n'; cat "$T/repo_cmt/src/load.q"; } > "$T/repo_cmt/src/load.q.tmp" && mv "$T/repo_cmt/src/load.q.tmp" "$T/repo_cmt/src/load.q"
+{
+  printf '/ system each "l " ("load.q";"example.q")\n'
+  awk 'index($0, "system each \"l \"") { print $0 " / see \"inline.q\""; next } { print }' "$T/repo_cmt/src/load.q"
+} > "$T/repo_cmt/src/load.q.tmp" && mv "$T/repo_cmt/src/load.q.tmp" "$T/repo_cmt/src/load.q"
 (cd "$T/repo_cmt" && sh scripts/build_bundle.sh "$v" >/dev/null 2>&1); rccmt=$?
 inlined=FAIL
-[ "$rccmt" -eq 0 ] && [ -s "$T/repo_cmt/dist/qstats.q" ] && ! grep -q '^/ ---- src/load\.q$' "$T/repo_cmt/dist/qstats.q" && inlined=OK
+[ "$rccmt" -eq 0 ] && [ -s "$T/repo_cmt/dist/qstats.q" ] && ! grep -Eq '^/ ---- src/(load|example|inline)\.q$' "$T/repo_cmt/dist/qstats.q" && inlined=OK
 check "build_bundle.sh ignores quoted .q names in src/load.q comments" / "^OK$" echo "$inlined"
+
+cp -R "$T/repo" "$T/repo_cl"
+rm -rf "$T/repo_cl/dist"
+cat <<'EOF' > "$T/repo_cl/CHANGELOG.md"
+# Changelog
+
+## [1.1.0] - 2026-12-25
+
+### Added
+- See [hl] for details.
+
+[hl]: https://example.com/hl
+
+## Appendix
+
+Do not include this appendix.
+
+[1.1.0]: https://example.com/v1.1.0
+EOF
+(cd "$T/repo_cl" && sh scripts/build_bundle.sh 1.1.0 >/dev/null 2>&1); rccl=$?
+cl_ok=FAIL
+if [ "$rccl" -eq 0 ] && grep -q '^\[hl\]: https://example\.com/hl$' "$T/repo_cl/dist/release-notes.md" && ! grep -q 'Appendix' "$T/repo_cl/dist/release-notes.md" && ! grep -q '^\[1\.1\.0\]:' "$T/repo_cl/dist/release-notes.md"; then
+  cl_ok=OK
+fi
+check "build_bundle.sh preserves in-section links and stops at unbracketed ## headings" / "^OK$" echo "$cl_ok"
+
+mkdir -p "$T/fakegit"
+cat <<'EOF' > "$T/fakegit/git"
+#!/bin/sh
+echo deadbeef
+EOF
+chmod +x "$T/fakegit/git"
+cp -R "$T/repo" "$T/repo_nogit"
+rm -rf "$T/repo_nogit/dist" "$T/repo_nogit/.git"
+(cd "$T/repo_nogit" && PATH="$T/fakegit:$PATH" sh scripts/build_bundle.sh "$v" >/dev/null 2>&1); rcnogit=$?
+nogit_ok=FAIL
+case "$(head -1 "$T/repo_nogit/dist/qstats.q" 2>/dev/null)" in
+  *"(commit unknown)"*) [ "$rcnogit" -eq 0 ] && nogit_ok=OK ;;
+esac
+check "build_bundle.sh stamps commit unknown when repo root has no .git" / "^OK$" echo "$nogit_ok"
+
+cp -R "$T/repo" "$T/repo_dir"
+rm -rf "$T/repo_dir/dist" && mkdir -p "$T/repo_dir/dist/release-notes.md"
+printf '/ sentinel bundle\n' > "$T/repo_dir/dist/qstats.q"
+(cd "$T/repo_dir" && sh scripts/build_bundle.sh "$v" >/dev/null 2>&1); rcdir=$?
+dir_ok=FAIL
+if [ "$rcdir" -ne 0 ] && [ ! -e "$T/repo_dir/dist/release-notes.md/release-notes.md" ] && [ "$(cat "$T/repo_dir/dist/qstats.q")" = "/ sentinel bundle" ] && no_tmp_dirs "$T/repo_dir/dist"; then
+  dir_ok=OK
+fi
+check "build_bundle.sh fails cleanly if a dist target is a directory" / "^OK$" echo "$dir_ok"
+
+cp -R "$T/repo" "$T/repo_conc"
+rm -rf "$T/repo_conc/dist"
+conc_ok=OK
+for _i in 1 2 3 4 5; do
+  (cd "$T/repo_conc" && sh scripts/build_bundle.sh 1.1.0 >/dev/null 2>&1) &
+  p1=$!
+  (cd "$T/repo_conc" && sh scripts/build_bundle.sh 1.0.0 >/dev/null 2>&1) &
+  p2=$!
+  wait "$p1"; r1=$?
+  wait "$p2"; r2=$?
+  if [ "$r1" -ne 0 ] || [ "$r2" -ne 0 ] || ! (cd "$T/repo_conc/dist" && verify_sha256 qstats.q.sha256 >/dev/null 2>&1) || ! no_tmp_dirs "$T/repo_conc/dist"; then
+    conc_ok=FAIL
+    break
+  fi
+done
+check "build_bundle.sh serializes concurrent builds without corrupting checksums or leaving locks" / "^OK$" echo "$conc_ok"
+
+cp -R "$T/repo" "$T/repo_pipe"
+rm -rf "$T/repo_pipe/dist"
+(cd "$T/repo_pipe" && sh scripts/build_bundle.sh "$v" 2>/dev/null | true) || true
+pipe_ok=FAIL
+[ -d "$T/repo_pipe/dist" ] && no_tmp_dirs "$T/repo_pipe/dist" && pipe_ok=OK
+check "build_bundle.sh cleans up staging and lock dirs on SIGPIPE" / "^OK$" echo "$pipe_ok"
 
 cp "$T/repo/dist/qstats.q" "$T/b/" 2>/dev/null; cp "$T/repo/dist/qstats.q" "$T/qh/" 2>/dev/null; cp "$T/repo/dist/qstats.q" "$T/sp ace/lib/" 2>/dev/null
 main "$T/b_abs.q" "$T/b/qstats.q"
