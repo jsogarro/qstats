@@ -92,3 +92,12 @@ aw:1 5 10 15 20 25f;
 .tst.sign_anchor["wilcoxon";{[a] .htest.wilcoxon_alt[ah;al;a]}];
 / ks: greater means the ECDF of x lies above that of y, i.e. x tends to be smaller.
 .tst.sign_anchor["ks";{[a] .htest.ks_alt[al;ah;a]}];
+
+/ Hodges-Lehmann estimates and the CI size cap.
+-1 "\nHodges-Lehmann:";
+.tst.assert_approx["hl_shift[x+3.5;y] = 3.5 + hl_shift[x;y]";.htest.hl_shift[tx+3.5;ty];3.5+.htest.hl_shift[tx;ty];1e-12];
+.tst.assert_signal["hl_shift empty";{.htest.hl_shift[();ty]};"invalid_arg: both samples must be non-empty"];
+/ 3163*3163 > 1e7 pairs: no CI, and nothing of that size is allocated.
+hl_big:3163?1f;
+.tst.assert_equal["mannwhitney ci above 1e7 pairs";(.htest.mannwhitney_alt[hl_big;hl_big;`less])`ci;0n 0n];
+.tst.assert["mannwhitney above the cap is fast";1000>value"\\t .htest.mannwhitney_alt[hl_big;hl_big;`two.sided]"];

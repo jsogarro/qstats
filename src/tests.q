@@ -298,6 +298,24 @@
 / 8. Mann-Whitney U Test (Wave 5)
 /=============================================================================
 
+/ sum of t^3 - t over the groups of equal values (rank tie correction)
+.htest._ties:{[v] t:`float$value count each group v; sum (t*t*t)-t};
+
+/ Hodges-Lehmann CI from w, the sorted Walsh averages (one-sample) or pairwise
+/ differences (two-sample), and sig, the tie-corrected sd of the rank statistic
+/ between jumps. R's wilcox.test(exact=FALSE, correct=TRUE) solves W(d) = zq
+/ with uniroot; W is a step function that jumps only at the values of w, so the
+/ root is w at 1-based index ceiling(N/2 - c - zq*sig), c = 0.5 (lower bound)
+/ or -0.5 (upper). clamp: R's two-sample code returns the extreme difference
+/ when the bound is out of range; the one-sample bound is then null.
+.htest._hl_ci:{[w;sig;alt;clamp]
+  z:.dist.qnorm[$[alt=`two.sided;0.975;0.95];0f;1f];
+  ix:-1+ceiling (0.5*count w)+(-0.5 0.5)+(neg z;z)*sig;
+  if[clamp;ix:0|ix&-1+count w];
+  b:w ix;
+  $[alt=`greater;(b 0;0w);alt=`less;(-0w;b 1);b]
+ };
+
 / Mann-Whitney U (Wilcoxon rank-sum). Two-sided normal approximation with
 / tie correction and continuity correction, matching scipy.stats.mannwhitneyu
 / with method='asymptotic' and use_continuity=True. Returns U1 (sum of ranks
@@ -313,19 +331,28 @@
   Rx:sum nx#ranks;
   U1:Rx-(nx*nx+1f)%2f;
   mu:(nx*ny)%2f;
-  / Variance with tie correction
-  g:group combined;
-  tsz:`float$value count each g;
-  tie_adj:sum (tsz*tsz*tsz)-tsz;
-  var_u:((nx*ny)%12f)*((Nt+1f)-tie_adj%Nt*Nt-1f);
+  var_u:((nx*ny)%12f)*((Nt+1f)-(.htest._ties combined)%Nt*Nt-1f);
   / Continuity correction; the upper tail is the CDF of the negated z.
   sig:sqrt var_u;
   pval:$[alt=`greater;.dist.pnorm[neg ((U1-mu)-0.5)%sig;0f;1f];
     alt=`less;.dist.pnorm[((U1-mu)+0.5)%sig;0f;1f];
     1f&2f*.dist.pnorm[neg ((abs U1-mu)-0.5)%sig;0f;1f]];
-  `statistic`df`p_value`method`alternative`ci!(U1;0n;pval;"Mann-Whitney U test (Wilcoxon rank-sum)";string alt;(0n;0n))
+  / Hodges-Lehmann CI for the shift. Between jumps only within-sample ties
+  / exist, so sig_c uses them, not the pooled ties of the test.
+  / ponytail: materializes all nx*ny differences (~1.4 s, ~80 MB at the cap);
+  / above 1e7 the CI is not computed. Upgrade: O(n log n) selection (Monahan 1984).
+  ci:$[1e7<nx*ny;0n 0n;
+    .htest._hl_ci[asc raze x-\:y;sqrt ((nx*ny)%12f)*(Nt+1f)-((.htest._ties x)+.htest._ties y)%Nt*Nt-1f;alt;1b]];
+  `statistic`df`p_value`method`alternative`ci!(U1;0n;pval;"Mann-Whitney U test (Wilcoxon rank-sum)";string alt;ci)
  };
 .htest.mannwhitney:{[x;y] .htest.mannwhitney_alt[x;y;`two.sided]};
+
+/ Hodges-Lehmann shift estimate: median of all differences x_i - y_j (R's
+/ "difference in location"). O(nx*ny) time and memory.
+.htest.hl_shift:{[x;y]
+  .htest.validate[(0<count x) and 0<count y;"both samples must be non-empty"];
+  med raze x-\:y
+ };
 
 /=============================================================================
 / 9. Wilcoxon Signed-Rank Test (Wave 5)

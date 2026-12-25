@@ -820,6 +820,46 @@ def gen_nonparam():
         centre.append({"test": test, "x": x, "y": y, "p_value": p})
     data["two_sided_centre"] = centre
 
+    # ----- Hodges-Lehmann CI and estimate, from R (wave 10) -----
+    def hl_cases(inputs, paired):
+        out = []
+        for inp in inputs:
+            x, y = inp["x"], inp["y"]
+            # R's exact path (used for an even-N estimate) needs no ties in
+            # the ranked values: |d| when paired, the pooled sample otherwise.
+            if paired:
+                d = np.array(x) - np.array(y)
+                vals = np.abs(d[d != 0])
+                n_w = len(vals) * (len(vals) + 1) // 2
+            else:
+                vals = np.concatenate([x, y])
+                n_w = len(x) * len(y)
+            ties = len(np.unique(vals)) < len(vals)
+            if n_w % 2:
+                est = r_wilcox(x, y, paired, "two.sided")["estimate"]
+            elif not ties:
+                est = r_wilcox(x, y, paired, "two.sided", exact=True)["estimate"]
+            else:
+                est = None  # R's estimate is arbitrary inside its zero interval
+            for a in ("two.sided", "less", "greater"):
+                r = r_wilcox(x, y, paired, a)
+                row = {"x": x, "y": y, "alt": a, "ci_null": r["ci_null"],
+                       **{k: r[k] for k in ("ci_lo", "ci_hi") if k in r}}
+                if est is not None:
+                    row["estimate"] = est
+                out.append(row)
+        return out
+
+    mw_tie_x = rng_alt.integers(0, 6, 7).astype(float).tolist()
+    mw_tie_y = rng_alt.integers(1, 7, 9).astype(float).tolist()
+    data["mannwhitney_hl"] = hl_cases(
+        [{"x": x_norm, "y": y_norm}, {"x": x_small, "y": y_small},
+         {"x": x_ties, "y": y_ties}, {"x": [1.0, 4.0], "y": [2.0, 3.0]},
+         {"x": mw_tie_x, "y": mw_tie_y},
+         # Cross-sample ties: the bound moves if sig uses pooled ties.
+         {"x": [1.0, 2.0, 3.0, 1.0, 2.0, 1.0, 3.0, 2.0, 3.0, 0.0, 5.0],
+          "y": [6.0, 5.0, 2.0, 4.0, 3.0, 1.0, 1.0]}], paired=False)
+
     with open("nonparam.json", "w") as f:
         json.dump(data, f, indent=2)
     n_cases = sum(len(v) for v in data.values())
