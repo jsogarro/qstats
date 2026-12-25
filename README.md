@@ -4,9 +4,9 @@ Statistical testing and diagnostics library for Q/kdb+. Pure q, zero dependencie
 
 ## Why qstats?
 
-The kdb+ ecosystem has no lightweight statistics library. Everyone bridges to Python or writes ad-hoc functions. qstats provides production-quality implementations of the functions you need most — **116 functions across 7 namespaces** covering distributions, descriptive statistics, hypothesis tests, regression diagnostics, and special functions — all in pure q.
+The kdb+ ecosystem has no lightweight statistics library. Everyone bridges to Python or writes ad-hoc functions. qstats provides production-quality implementations of the functions you need most — **119 functions across 7 namespaces** covering distributions, descriptive statistics, hypothesis tests, regression diagnostics, and special functions — all in pure q.
 
-Every function is numerically validated against scipy / statsmodels via an automated tie-out suite (**1481 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
+Every function is numerically validated against scipy / statsmodels via an automated tie-out suite (**1656 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
 
 ## Quick Start
 
@@ -40,15 +40,17 @@ m: .lm.fit[X; y]                       / fit, returns model dict
 .diag.cooks_distance  m                / Cook's distance per observation
 .diag.breusch_pagan   m                / heteroskedasticity LM test
 .diag.durbin_watson   m                / autocorrelation test (with p-value)
+.diag.durbin_watson_alt[m; `two.sided] / same test, any alternative
 .diag.aic             m                / Akaike information criterion
 ```
 
 ### One-sided tests
 
-Ten tests have an `_alt` sibling that takes a trailing `` `two.sided ``, `` `less `` or `` `greater ``. The plain name is the two-sided test.
+Ten tests and `.diag.durbin_watson` have an `_alt` sibling that takes a trailing `` `two.sided ``, `` `less `` or `` `greater ``. The plain name is the default alternative (two-sided; `greater` for Durbin-Watson).
 
 ```q
 .htest.ttest1_alt[1 2 3 4 5f; 0f; `greater]   / p-value and CI for H1: mean > 0
+.htest.hl_shift[3 5 7 9f; 1 2 4f]             / Hodges-Lehmann shift estimate: 3.5
 ```
 
 See [one-sided alternatives](docs/api-reference.md#one-sided-alternatives) for the list and the CI conventions.
@@ -71,7 +73,7 @@ cd tests/reference && python gen_all.py && cd ../..
 
 # Run the full tie-out + unit suite
 q tests/run_all.q
-# Expected: 1481 passed, 0 failed
+# Expected: 1656 passed, 0 failed
 ```
 
 ### Random-Variate Generators
@@ -86,9 +88,9 @@ qstats uses a different PRNG than scipy / R, so deterministic tie-out tests are 
 | `.dist` | `src/distributions.q` | 10 distributions × {d, p, q, r}: normal, chi-squared, Student's t, F, uniform, beta, gamma, binomial, Poisson, exponential |
 | `.la` | `src/linalg.q` | Matrix utilities: diag, trace, det, solve, crossprod, outer, eye, is_symmetric, 2-norm condition number (power iteration), Jacobi eigenvalue solver |
 | `.desc` | `src/descriptive.q` | Central tendency, dispersion, shape (skewness/kurtosis type-2), order statistics (quantile type-7), correlation (Pearson/Spearman/Kendall), covariance + cor/cov matrices, summary/freq/crosstab |
-| `.htest` | `src/tests.q` | 15 hypothesis tests with consistent return shape: t-tests (1-sample, 2-sample, Welch, paired), F-test (variance), χ² (GoF + independence w/ Yates), one-way ANOVA, Pearson correlation, proportion z-test, KS (2-sample), Mann-Whitney U, Wilcoxon signed-rank, Shapiro-Wilk, Jarque-Bera |
+| `.htest` | `src/tests.q` | 15 hypothesis tests with consistent return shape: t-tests (1-sample, 2-sample, Welch, paired), F-test (variance), χ² (GoF + independence w/ Yates), one-way ANOVA, Pearson correlation, proportion z-test, KS (2-sample), Mann-Whitney U and Wilcoxon signed-rank (with Hodges-Lehmann CI and estimate), Shapiro-Wilk, Jarque-Bera |
 | `.lm` | `src/diagnostics.q` | `lm.fit[X; y]` — minimal OLS, returns model dictionary consumed by `.diag.*` |
-| `.diag` | `src/diagnostics.q` | Regression diagnostics: VIF, Cook's distance, leverage, DFBETAS, DFFITS, Durbin-Watson (with p-value via beta approximation), Breusch-Pagan (Koenker), White's test, R² / adjusted R², AIC, BIC, residual-plot data |
+| `.diag` | `src/diagnostics.q` | Regression diagnostics: VIF, Cook's distance, leverage, DFBETAS, DFFITS, Durbin-Watson (p-value via beta approximation, any alternative), Breusch-Pagan (Koenker), White's test, R² / adjusted R², AIC, BIC, residual-plot data |
 
 Every `.htest.*` returns the same dictionary shape:
 
@@ -96,7 +98,7 @@ Every `.htest.*` returns the same dictionary shape:
 `statistic`df`p_value`method`alternative`ci ! (stat; df; pval; method_str; alt_str; (lo; hi))
 ```
 
-Six tests (`ttest1`, `ttest2`, `welch`, `ttest_paired`, `cortest`, `proptest`, `ftest`) compute a real CI; the rest return `(0n; 0n)` where a single-parameter CI is not statistically meaningful (omnibus tests, distribution-shape tests).
+Nine tests compute a real CI: `ttest1`, `ttest2`, `welch`, `ttest_paired`, `cortest`, `proptest`, `ftest`, and the Hodges-Lehmann CI of `mannwhitney` and `wilcoxon`. The rest return `(0n; 0n)` where a single-parameter CI is not statistically meaningful (omnibus tests, distribution-shape tests).
 
 ## Numerical Accuracy
 
@@ -112,8 +114,8 @@ qstats targets parity with scipy / statsmodels reference implementations, valida
 | Random variates | Property-based (see Random-Variate Generators) | Box-Muller, Marsaglia-Tsang, transformation method |
 | Descriptive statistics | 1e-12 absolute | |
 | Parametric tests (statistic + p-value + CI) | 1e-10 | `proptest` p-value at 1e-6 (pnorm precision floor) |
-| Nonparametric tests | 1e-10 statistic; 1e-6 / 5e-6 p-value (pnorm / KS series truncation) | Shapiro-Wilk W at 1e-4, p-value at 1e-2 (Royston 1992 approximation) |
-| Regression diagnostics | 1e-10 / 1e-12 | Durbin-Watson p-value at 2e-3 (beta approximation vs lmtest exact) |
+| Nonparametric tests | 1e-10 statistic; 1e-6 / 5e-6 p-value (pnorm / KS series truncation); Hodges-Lehmann CI and estimate 1e-9 vs R `wilcox.test` | Shapiro-Wilk W at 1e-4, p-value at 1e-2 (Royston 1992 approximation) |
+| Regression diagnostics | 1e-10 / 1e-12 | Durbin-Watson p-value at 2e-3 (beta approximation vs lmtest exact; 4e-3 two-sided) |
 
 ### Known precision floors
 

@@ -27,6 +27,32 @@ def alt_cases(inputs, ref):
     return out
 
 
+def r_wilcox(x, y, paired, alt, exact=False):
+    """R wilcox.test(correct=TRUE, conf.int=TRUE, tol.root=1e-12): statistic,
+    p-value, Hodges-Lehmann estimate and the finite CI bounds. ci_null is True
+    when R lowers the confidence level ("not achievable") or returns NaN
+    bounds; the bound R then reports is not a 95% bound, so none is stored."""
+    import subprocess
+    import tempfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "in.json"
+        path.write_text(json.dumps({"x": list(x), "y": list(y)}))
+        code = (
+            f'suppressMessages(library(jsonlite));d<-fromJSON("{path}");w<-FALSE;'
+            f'r<-withCallingHandlers(wilcox.test(d$x,d$y,paired={str(paired).upper()},'
+            f'exact={str(exact).upper()},correct=TRUE,conf.int=TRUE,alternative="{alt}",'
+            'tol.root=1e-12),warning=function(m){if(grepl("not achievable",conditionMessage(m)))'
+            'w<<-TRUE;invokeRestart("muffleWarning")});ci<-r$conf.int;'
+            'out<-list(statistic=unname(r$statistic),p_value=r$p.value,'
+            'estimate=unname(r$estimate),ci_null=w||any(is.nan(ci)));'
+            'if(!out$ci_null){if(is.finite(ci[1]))out$ci_lo<-ci[1];if(is.finite(ci[2]))out$ci_hi<-ci[2]};'
+            'cat(toJSON(out,auto_unbox=TRUE,digits=NA))')
+        out = subprocess.run(["Rscript", "-e", code], capture_output=True,
+                             text=True, check=True).stdout
+        return json.loads(out)
+
+
 def gen_special():
     """Generate reference values for special functions."""
     data = {}
@@ -783,6 +809,75 @@ def gen_nonparam():
     data["wilcoxon_alt"] = alt_cases(
         [{"x": paired_x_ties, "y": paired_y_ties}, {"x": pw_x, "y": pw_y}], wcx_alt_ref)
 
+    # ----- Two-sided p-value at the null centre (U1 = mu, W+ = mu) -----
+    # R and scipy both give exactly 1 here.
+    centre = []
+    for test, x, y in (("mannwhitney", [1.0, 4.0], [2.0, 3.0]),
+                       ("wilcoxon", [1.0, 2.0, -3.0], [0.0, 0.0, 0.0])):
+        p = r_wilcox(x, y, test == "wilcoxon", "two.sided")["p_value"]
+        if p != 1.0 or (mw_ref(x, y) if test == "mannwhitney" else wcx_ref(x, y))["p_value"] != 1.0:
+            raise ValueError(f"{test} centre case: expected p = 1 from R and scipy")
+        centre.append({"test": test, "x": x, "y": y, "p_value": p})
+    data["two_sided_centre"] = centre
+
+    # ----- Hodges-Lehmann CI and estimate, from R (wave 10) -----
+    def hl_cases(inputs, paired):
+        out = []
+        for inp in inputs:
+            x, y = inp["x"], inp["y"]
+            # R's exact path (used for an even-N estimate) needs no ties in
+            # the ranked values: |d| when paired, the pooled sample otherwise.
+            if paired:
+                d = np.array(x) - np.array(y)
+                vals = np.abs(d[d != 0])
+                n_w = len(vals) * (len(vals) + 1) // 2
+            else:
+                vals = np.concatenate([x, y])
+                n_w = len(x) * len(y)
+            ties = len(np.unique(vals)) < len(vals)
+            if n_w % 2:
+                est = r_wilcox(x, y, paired, "two.sided")["estimate"]
+            elif not ties:
+                est = r_wilcox(x, y, paired, "two.sided", exact=True)["estimate"]
+            else:
+                est = None  # R's estimate is arbitrary inside its zero interval
+            for a in ("two.sided", "less", "greater"):
+                r = r_wilcox(x, y, paired, a)
+                row = {"x": x, "y": y, "alt": a, "ci_null": r["ci_null"],
+                       **{k: r[k] for k in ("ci_lo", "ci_hi") if k in r}}
+                if est is not None:
+                    row["estimate"] = est
+                out.append(row)
+        return out
+
+    mw_tie_x = rng_alt.integers(0, 6, 7).astype(float).tolist()
+    mw_tie_y = rng_alt.integers(1, 7, 9).astype(float).tolist()
+    data["mannwhitney_hl"] = hl_cases(
+        [{"x": x_norm, "y": y_norm}, {"x": x_small, "y": y_small},
+         {"x": x_ties, "y": y_ties}, {"x": [1.0, 4.0], "y": [2.0, 3.0]},
+         {"x": mw_tie_x, "y": mw_tie_y},
+         # Cross-sample ties: the bound moves if sig uses pooled ties.
+         {"x": [1.0, 2.0, 3.0, 1.0, 2.0, 1.0, 3.0, 2.0, 3.0, 0.0, 5.0],
+          "y": [6.0, 5.0, 2.0, 4.0, 3.0, 1.0, 1.0]}], paired=False)
+
+    pe_x = rng_alt.standard_normal(12).tolist()
+    pe_y = (np.array(pe_x) - 0.3 + rng_alt.standard_normal(12) * 0.7).tolist()
+    # d = x - y has +-0.5 and +-1.0 (the bound moves if sig uses |d| ties)
+    # and one zero difference, which is dropped before the CI.
+    pt_d = [0.5, -0.5, -1.0, 0.5, -0.5, -0.5, -0.5, -1.0, -1.0, -0.5, 3.0, -0.5, 2.5, 0.0]
+    data["wilcoxon_hl"] = hl_cases(
+        [{"x": paired_x, "y": paired_y},             # n=30, odd N, no ties
+         {"x": pw_x, "y": pw_y},                     # n=14
+         {"x": pe_x, "y": pe_y},                     # n=12, even N, no ties
+         {"x": [10.0 + v for v in pt_d], "y": [10.0] * len(pt_d)},
+         {"x": paired_x_ties, "y": paired_y_ties},   # R lowers the level: null bounds
+         # R tests less against z(0.975): W(max d) = -1.888 fails it, z(0.95) would not
+         {"x": [-1.3, 0.6, 0.7, -0.3, -0.4, 0.1], "y": [0.0] * 6},
+         {"x": [2.0, 2.0, 2.0], "y": [1.0, 1.0, 1.0]},  # all d equal: R gives NaN
+         # two.sided check fails only with R's sign(zd) correction at the extremes
+         {"x": [1.5, 1.0, 1.5, 1.0, -0.5, -1.5, 1.5], "y": [0.0] * 7}],
+        paired=True)
+
     with open("nonparam.json", "w") as f:
         json.dump(data, f, indent=2)
     n_cases = sum(len(v) for v in data.values())
@@ -821,8 +916,8 @@ def dw_exact_pvalue(X, dw_stat):
     return 0.5 - val / np.pi
 
 
-def r_dwtest_pvalue(X, y):
-    """P(DW <= d) from R lmtest::dwtest(alternative='greater'), default method.
+def r_dwtest_pvalue(X, y, alternative="greater"):
+    """p-value from R lmtest::dwtest(alternative=), default method; greater is P(DW <= d).
 
     Pan's exact method below n=100, a normal approximation above.
     """
@@ -835,7 +930,7 @@ def r_dwtest_pvalue(X, y):
         code = ('suppressMessages(library(lmtest));'
                 f'd<-read.csv("{path}",header=FALSE);'
                 'm<-lm(V1~.,data=d);'
-                'cat(format(dwtest(m,alternative="greater")$p.value,digits=15))')
+                f'cat(format(dwtest(m,alternative="{alternative}")$p.value,digits=15))')
         out = subprocess.run(["Rscript", "-e", code], capture_output=True,
                              text=True, check=True).stdout
         return float(out)
@@ -909,6 +1004,15 @@ def gen_diagnostics():
     data["durbin_watson_large"] = {
         "X": Xl[:, 1:].tolist(), "y": yl.tolist(), "durbin_watson": dwl,
         "exact_pvalue": dw_exact_pvalue(Xl, dwl),
+    }
+
+    # Alternatives (wave 10). n=30: lmtest exact, the independent check of the
+    # less / two.sided transforms. n=1000: the Imhof value P with lmtest's
+    # definitions less = 1 - P, two.sided = 2 min(P, 1 - P).
+    pl = data["durbin_watson_large"]["exact_pvalue"]
+    data["durbin_watson_alt"] = {
+        "n30": {a: r_dwtest_pvalue(X, y, a) for a in ("greater", "less", "two.sided")},
+        "n1000": {"greater": pl, "less": 1 - pl, "two.sided": 2 * min(pl, 1 - pl)},
     }
 
     bp = het_breuschpagan(model.resid, X)

@@ -1,6 +1,6 @@
 # qstats API Reference
 
-Complete public-function index for qstats v1.1.0. **116 functions across 7 namespaces.**
+Complete public-function index for qstats. **119 functions across 7 namespaces.**
 
 Every function is validated against scipy or statsmodels — see [Numerical Accuracy](../README.md#numerical-accuracy) for per-class tolerances.
 
@@ -137,7 +137,7 @@ Source: `src/tests.q`. **All tests return the same 6-key dictionary:**
 `statistic`df`p_value`method`alternative`ci ! (stat; df; pval; method_str; alt_str; (lo; hi))
 ```
 
-Six tests compute real confidence intervals; the rest return `(0n; 0n)` where a single-parameter CI is not statistically meaningful.
+Nine tests compute real confidence intervals; the rest return `(0n; 0n)` where a single-parameter CI is not statistically meaningful.
 
 ### Parametric
 
@@ -159,10 +159,14 @@ Six tests compute real confidence intervals; the rest return `(0n; 0n)` where a 
 | Function | Signature | Test | CI |
 |---|---|---|---|
 | `ks` | `[x; y]` | Two-sample Kolmogorov-Smirnov (asymptotic Kolmogorov SF) | No (distribution-shape) |
-| `mannwhitney` | `[x; y]` | Mann-Whitney U / Wilcoxon rank-sum (tie + continuity correction) | No (distribution-shape) |
-| `wilcoxon` | `[x; y]` | Wilcoxon signed-rank (paired; tie + continuity correction) | No (Hodges-Lehmann out of scope) |
+| `mannwhitney` | `[x; y]` | Mann-Whitney U / Wilcoxon rank-sum (tie + continuity correction) | Yes (Hodges-Lehmann, for the shift) |
+| `wilcoxon` | `[x; y]` | Wilcoxon signed-rank (paired; tie + continuity correction) | Yes (Hodges-Lehmann, for the pseudomedian of x − y) |
+| `hl_shift` | `[x; y]` | Hodges-Lehmann shift estimate: median of all x_i − y_j (R "difference in location"); O(nx·ny) | — |
+| `hl_pseudomedian` | `[x; y]` | Hodges-Lehmann pseudomedian: median of the Walsh averages of the non-zero x − y (R "(pseudo)median"); O(n²) | — |
 | `shapiro` | `[x]` | Shapiro-Wilk normality (Royston 1992 small-n + large-n branches) | No (omnibus normality) |
 | `jarque_bera` | `[x]` | Jarque-Bera normality (biased moments to match scipy) | No (omnibus normality) |
+
+The `mannwhitney` and `wilcoxon` CIs (and those of their `_alt` siblings) equal R's `wilcox.test(exact=FALSE, correct=TRUE, conf.int=TRUE)` up to R's root tolerance `tol.root` (exact at `tol.root=1e-12`): each bound is the pairwise difference (or Walsh average) where R's continuity-corrected normal statistic crosses the critical value. The paired CI drops zero differences, as R does. Where R lowers the confidence level of the paired CI with a "requested conf.level not achievable" warning (small or heavily tied samples), or returns NaN, that bound is `0n`. The two-sample bound is clamped to the extreme difference, as R does. Above 1e7 pairs (nx·ny, or n(n+1)/2 for `wilcoxon`) the CI is not computed and is `(0n; 0n)`.
 
 ---
 
@@ -197,6 +201,7 @@ Source: `src/diagnostics.q`. All accept a model dict returned by `.lm.fit`.
 | Function | Signature | Returns |
 |---|---|---|
 | `durbin_watson` | `[model]` | Standard `.htest` dict — DW statistic in [0, 4] plus p-value P(DW <= observed) (`alternative` = "greater") via a beta approximation with exact null mean and variance, ~1e-3 from R `lmtest::dwtest`; O(n p²) |
+| `durbin_watson_alt` | `[model; alt]` | As `durbin_watson` for `` `greater ``; `` `less `` gives 1 − p and `` `two.sided `` gives 2·min(p, 1 − p), as `lmtest::dwtest(alternative=)` |
 
 ### Heteroskedasticity
 
@@ -263,6 +268,6 @@ Conventions:
 
 - **One-sided CIs have one finite bound.** The t-tests (`ttest1`, `ttest2`, `welch`, `ttest_paired`) return `(lo; 0w)` for `greater` and `(-0w; hi)` for `less`. `ftest` returns `(lo; 0w)` and `(0f; hi)`. `cortest` returns `(lo; 1f)` and `(-1f; hi)`. `proptest` returns `(lo; 1f)` and `(0f; hi)`. Arithmetic on these bounds sees infinities.
 - **`proptest` CI** is the Wilson score interval, no continuity correction, at the one-sided 95% level.
-- **`mannwhitney`, `wilcoxon` and `ks`** return `(0n; 0n)` for every alternative.
+- **`mannwhitney` and `wilcoxon`** return the Hodges-Lehmann CI: `(lo; hi)`, `(lo; 0w)` for `greater` and `(-0w; hi)` for `less`, with `0n` for a bound R cannot give at 95% (see [Nonparametric](#nonparametric)). **`ks`** returns `(0n; 0n)` for every alternative.
 - **`ks_alt`** statistic is D⁺ = max(Fx − Fy) for `greater` and D⁻ = max(Fy − Fx) for `less`. The one-sided p-value follows scipy's Hodges approximation, not R's `exp(−2nD²)`. For `ks_alt`, `greater` means the ECDF of x lies above that of y, i.e. x tends to be smaller (R and scipy convention).
-- **Not included:** `chisq_gof`, `chisq_ind`, `anova1`, `jarque_bera`, `shapiro`, `breusch_pagan` and `white_test` have no one-sided form. `durbin_watson` has no `_alt` sibling.
+- **Not included:** `chisq_gof`, `chisq_ind`, `anova1`, `jarque_bera`, `shapiro`, `breusch_pagan` and `white_test` have no one-sided form. `durbin_watson_alt` is listed under [Autocorrelation](#autocorrelation).
