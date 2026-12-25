@@ -343,8 +343,9 @@ def gen_htest():
 
     def ttest1_ref(x, mu0):
         res = st.ttest_1samp(x, mu0)
+        ci = res.confidence_interval(confidence_level=0.95)
         return {"statistic": float(res.statistic), "p_value": float(res.pvalue),
-                "df": float(len(x) - 1)}
+                "df": float(len(x) - 1), "ci_lo": float(ci.low), "ci_hi": float(ci.high)}
 
     def ttest2_ref(x, y):
         res = st.ttest_ind(x, y, equal_var=True)
@@ -511,6 +512,100 @@ def gen_htest():
         {"x": 45, "n": 100, "p0": 0.5, **proptest_ref(45, 100, 0.5)},
         {"x": 530, "n": 1000, "p0": 0.5, **proptest_ref(530, 1000, 0.5)},
     ]
+
+    # ----- One-sided alternatives (wave 9a) -----
+    # Separate generator so the draws above, and the committed values, stay reproducible.
+    rng_alt = np.random.default_rng(9)
+
+    def alt_cases(inputs, ref):
+        """Both directions for each input; every case must be non-extreme and
+        distinguish less from greater, so a swapped direction cannot hide."""
+        out = []
+        for inp in inputs:
+            pair = {a: ref(*inp.values(), a) for a in ("less", "greater")}
+            pl, pg = pair["less"]["p_value"], pair["greater"]["p_value"]
+            assert all(1e-3 <= p <= 1 - 1e-3 for p in (pl, pg)), (inp, pl, pg)
+            assert abs(pl - pg) >= 0.05, (inp, pl, pg)
+            out += [{**inp, "alt": a, **r} for a, r in pair.items()]
+        return out
+
+    def finite_ci(res, alt):
+        ci = res.confidence_interval(confidence_level=0.95)
+        return {"ci_lo": float(ci.low)} if alt == "greater" else {"ci_hi": float(ci.high)}
+
+    def ttest1_alt_ref(x, mu0, a):
+        res = st.ttest_1samp(x, mu0, alternative=a)
+        return {"statistic": float(res.statistic), "p_value": float(res.pvalue),
+                "df": float(len(x) - 1), **finite_ci(res, a)}
+
+    def ttest2_alt_ref(x, y, a):
+        res = st.ttest_ind(x, y, equal_var=True, alternative=a)
+        return {"statistic": float(res.statistic), "p_value": float(res.pvalue),
+                "df": float(len(x) + len(y) - 2), **finite_ci(res, a)}
+
+    def welch_alt_ref(x, y, a):
+        res = st.ttest_ind(x, y, equal_var=False, alternative=a)
+        return {"statistic": float(res.statistic), "p_value": float(res.pvalue),
+                "df": float(res.df), **finite_ci(res, a)}
+
+    def ttest_paired_alt_ref(x, y, a):
+        res = st.ttest_rel(x, y, alternative=a)
+        return {"statistic": float(res.statistic), "p_value": float(res.pvalue),
+                "df": float(len(x) - 1), **finite_ci(res, a)}
+
+    def ftest_alt_ref(x, y, a):
+        F = np.var(x, ddof=1) / np.var(y, ddof=1)
+        df1, df2 = len(x) - 1, len(y) - 1
+        if a == "greater":
+            p, ci = st.f.sf(F, df1, df2), {"ci_lo": float(F / st.f.ppf(0.95, df1, df2))}
+        else:
+            p, ci = st.f.cdf(F, df1, df2), {"ci_hi": float(F / st.f.ppf(0.05, df1, df2))}
+        return {"statistic": float(F), "df1": df1, "df2": df2, "p_value": float(p), **ci}
+
+    def cortest_alt_ref(x, y, a):
+        res = st.pearsonr(x, y, alternative=a)
+        n = len(x)
+        r = res.statistic
+        return {"r": float(r), "statistic": float(r * np.sqrt(n - 2) / np.sqrt(1.0 - r * r)),
+                "df": n - 2, "p_value": float(res.pvalue), **finite_ci(res, a)}
+
+    def proptest_alt_ref(k, n, p0, a):
+        z = (k / n - p0) / np.sqrt(p0 * (1 - p0) / n)
+        p = st.norm.sf(z) if a == "greater" else st.norm.cdf(z)
+        ci = st.binomtest(k, n, p0, alternative=a).proportion_ci(0.95, "wilson")
+        return {"statistic": float(z), "p_value": float(p),
+                **({"ci_lo": float(ci.low)} if a == "greater" else {"ci_hi": float(ci.high)})}
+
+    def ins(**kw):
+        return kw
+
+    x_a = rng_alt.standard_normal(12).tolist()
+    y_a = (rng_alt.standard_normal(15) * 1.5 + 0.5).tolist()
+    pa_x = rng_alt.standard_normal(10).tolist()
+    pa_y = (np.array(pa_x) - 0.4 + rng_alt.standard_normal(10) * 0.6).tolist()
+    pb_x = rng_alt.standard_normal(14).tolist()
+    pb_y = (np.array(pb_x) + 0.2 + rng_alt.standard_normal(14)).tolist()
+    ft_x = (rng_alt.standard_normal(14) * 1.4).tolist()
+    ft_y = rng_alt.standard_normal(9).tolist()
+    ca_x = rng_alt.standard_normal(30).tolist()
+    ca_y = (np.array(ca_x) * 0.3 + rng_alt.standard_normal(30)).tolist()
+    y15 = [2.0, 3.0, 4.0, 5.0, 6.0]
+
+    data["ttest1_alt"] = alt_cases(
+        [ins(x=x1, mu0=5.0), ins(x=x2, mu0=0.0)], ttest1_alt_ref)
+    data["ttest2_alt"] = alt_cases(
+        [ins(x=x1, y=y15), ins(x=x_a, y=y_a)], ttest2_alt_ref)
+    data["welch_alt"] = alt_cases(
+        [ins(x=x1, y=y15), ins(x=x_norm0, y=data["welch"][2]["y"])], welch_alt_ref)
+    data["ttest_paired_alt"] = alt_cases(
+        [ins(x=pa_x, y=pa_y), ins(x=pb_x, y=pb_y)], ttest_paired_alt_ref)
+    data["ftest_alt"] = alt_cases(
+        [ins(x=x_norm0, y=x_norm2), ins(x=ft_x, y=ft_y)], ftest_alt_ref)
+    data["cortest_alt"] = alt_cases(
+        [ins(x=cor_x2, y=cor_y2), ins(x=ca_x, y=ca_y)], cortest_alt_ref)
+    data["proptest_alt"] = alt_cases(
+        [ins(x=60, n=100, p0=0.5), ins(x=45, n=100, p0=0.5), ins(x=530, n=1000, p0=0.5)],
+        proptest_alt_ref)
 
     with open("htest.json", "w") as f:
         json.dump(data, f, indent=2)

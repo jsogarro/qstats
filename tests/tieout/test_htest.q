@@ -33,6 +33,13 @@ ref:.j.k raze read0 `:tests/reference/htest.json;
 
 .tst.run_htest_cases["ttest1";ref`ttest1;{[c] .htest.ttest1[c`x;c`mu0]};1e-10;1b];
 
+/ ttest1 CI
+{[c;i]
+  res:.htest.ttest1[c`x;c`mu0];
+  .tst.assert_approx["ttest1[",string[i],"] ci_lo";res[`ci][0];c`ci_lo;1e-9];
+  .tst.assert_approx["ttest1[",string[i],"] ci_hi";res[`ci][1];c`ci_hi;1e-9]
+ }'[ref`ttest1;til count ref`ttest1];
+
 / ttest2 CI
 {[c;i]
   res:.htest.ttest2[c`x;c`y];

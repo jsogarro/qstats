@@ -1,0 +1,61 @@
+/ test_alt_unit.q -- Unit and property tests for one-sided alternatives.
+/ (b) swap property, (c) invalid `alt` signals, (d) existing validation still
+/ fires through each <name>_alt.
+
+-1 "\n--- One-sided Alternatives Unit Tests ---";
+
+/ .tst.assert_throws passes on any signal; this matches the signal text against a like-pattern, so an
+/ undefined name or 'type cannot pass for 'invalid_arg.
+.tst.assert_signal:{[nm;f;pfx]
+  r:@[{x[];""};f;{x}];
+  ok:r like pfx;
+  .tst.assert[nm;ok];
+  if[not ok; -1 "    trapped: \"",r,"\""];
+ };
+
+/ thunk: fully-applied-but-one projection, so assert_signal can call it with [].
+.tst.thunk:{[f;a;u] f a};
+
+tx:1 2 3 5 8 9f;
+ty:2 4 5 9 11 14 15f;
+
+/ (c) invalid alt on every parametric sibling. `$"two-sided", `up and a string.
+-1 "\nalternative validation:";
+alt_calls:(
+  ("ttest1_alt";{[a] .htest.ttest1_alt[tx;1f;a]});
+  ("ttest2_alt";{[a] .htest.ttest2_alt[tx;ty;a]});
+  ("welch_alt";{[a] .htest.welch_alt[tx;ty;a]});
+  ("ttest_paired_alt";{[a] .htest.ttest_paired_alt[tx;1f+tx*tx;a]});
+  ("ftest_alt";{[a] .htest.ftest_alt[tx;ty;a]});
+  ("cortest_alt";{[a] .htest.cortest_alt[tx;1f+tx*tx;a]});
+  ("proptest_alt";{[a] .htest.proptest_alt[60;100;0.5;a]}));
+bad_alts:(`$"two-sided";`up;"less");
+{[call]
+  {[nm;f;a]
+    .tst.assert_signal[nm," alt=",-3!a;.tst.thunk[f;a;];"invalid_arg: alternative*"]
+   }[call 0;call 1] each bad_alts
+ } each alt_calls;
+
+/ (d) the originals' validation errors are unchanged when reached via _alt.
+-1 "\nexisting validation through _alt:";
+.tst.assert_signal["ttest1_alt n<2";{.htest.ttest1_alt[enlist 5f;0f;`less]};"invalid_arg: ttest1 requires*"];
+.tst.assert_signal["ttest2_alt n<2";{.htest.ttest2_alt[enlist 5f;ty;`less]};"invalid_arg: ttest2 requires*"];
+.tst.assert_signal["welch_alt n<2";{.htest.welch_alt[tx;enlist 5f;`greater]};"invalid_arg: welch requires*"];
+.tst.assert_signal["ttest_paired_alt length";{.htest.ttest_paired_alt[tx;ty;`less]};"invalid_arg: x and y must have the same length"];
+.tst.assert_signal["ftest_alt n<2";{.htest.ftest_alt[tx;enlist 5f;`greater]};"invalid_arg: ftest requires*"];
+.tst.assert_signal["cortest_alt length";{.htest.cortest_alt[tx;ty;`less]};"invalid_arg: x and y must have the same length"];
+.tst.assert_signal["cortest_alt n<3";{.htest.cortest_alt[1 2f;3 4f;`less]};"invalid_arg: cortest requires*"];
+.tst.assert_signal["proptest_alt p0";{.htest.proptest_alt[5;10;1.5;`less]};"invalid_arg: p0 must be*"];
+.tst.assert_signal["proptest_alt successes";{.htest.proptest_alt[11;10;0.5;`greater]};"invalid_arg: successes must be*"];
+
+/ (b) swap property: reversing the samples swaps the directions. Run last in
+/ this section so the signal checks above are reported even before the
+/ implementation exists.
+-1 "\nswap property:";
+sw_tol:1e-12;
+.tst.assert_approx["ttest2 p_greater[x;y]=p_less[y;x]";(.htest.ttest2_alt[tx;ty;`greater])`p_value;(.htest.ttest2_alt[ty;tx;`less])`p_value;sw_tol];
+.tst.assert_approx["ttest2 p_less[x;y]=p_greater[y;x]";(.htest.ttest2_alt[tx;ty;`less])`p_value;(.htest.ttest2_alt[ty;tx;`greater])`p_value;sw_tol];
+.tst.assert_approx["welch p_greater[x;y]=p_less[y;x]";(.htest.welch_alt[tx;ty;`greater])`p_value;(.htest.welch_alt[ty;tx;`less])`p_value;sw_tol];
+.tst.assert_approx["welch p_less[x;y]=p_greater[y;x]";(.htest.welch_alt[tx;ty;`less])`p_value;(.htest.welch_alt[ty;tx;`greater])`p_value;sw_tol];
+.tst.assert_approx["ftest p_greater[x;y]=p_less[y;x]";(.htest.ftest_alt[tx;ty;`greater])`p_value;(.htest.ftest_alt[ty;tx;`less])`p_value;sw_tol];
+.tst.assert_approx["ftest p_less[x;y]=p_greater[y;x]";(.htest.ftest_alt[tx;ty;`less])`p_value;(.htest.ftest_alt[ty;tx;`greater])`p_value;sw_tol];
