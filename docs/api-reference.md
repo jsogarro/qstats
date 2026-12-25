@@ -14,9 +14,9 @@ Source: `src/special.q`
 
 | Function | Signature | Description |
 |---|---|---|
-| `lgamma` | `[z]` | Log absolute gamma `ln \|Γ(z)\|` (`z ∉ {0, -1, -2, ...}`) via Lanczos approximation (g=7, n=9), with recurrence for `0 < z < 0.1` and reflection when the adjusted argument is `< 0.5` |
-| `betainc` | `[x; a; b]` | Regularized incomplete beta `I_x(a, b)` — dispatches to power series for small parameters (`b·x ≤ 1 ∧ x ≤ 0.5`) and Lentz CF otherwise (Cephes-style) |
-| `gammainc` | `[a; x]` | Regularized incomplete gamma `P(a, x)` — series expansion for small x, continued fraction for large x |
+| `lgamma` | `[z]` | Log absolute gamma `ln \|Γ(z)\|` (scalar or vector `z ∉ {0, -1, -2, ...}`) via Lanczos approximation (g=7, n=9), with recurrence for `0 < z < 0.1` and reflection when the adjusted argument is `< 0.5` |
+| `betainc` | `[x; a; b]` | Regularized incomplete beta `I_x(a, b)` (scalar arguments) — reflects via `1 − I_{1−x}(b, a)` when `x > (a + 1)/(a + b + 2)`, then dispatches to power series when `b'·x' ≤ 1 ∧ x' ≤ 0.5` and Lentz CF otherwise (Cephes-style) |
+| `gammainc` | `[a; x]` | Regularized incomplete gamma `P(a, x)` (scalar arguments) — series expansion for small x, continued fraction for large x |
 
 ---
 
@@ -35,7 +35,7 @@ Source: `src/distributions.q`. Every distribution exposes four functions followi
 | Chi-squared | `dchisq`, `pchisq`, `qchisq`, `rchisq` | `[x or p or n; df]` | scipy.stats.chi2 |
 | Student's t | `dt`, `pt`, `qt`, `rt` | `[x or p or n; df]` | scipy.stats.t |
 | F | `df`, `pf`, `qf`, `rf` | `[x or p or n; df1; df2]` | scipy.stats.f |
-| Uniform | `dunif`, `punif`, `qunif`, `runif` | `[x or p or n; a; b]` | scipy.stats.uniform |
+| Uniform | `dunif`, `punif`, `qunif`, `runif` | `[x or p or n; a; b]` (lower, upper) | scipy.stats.uniform |
 | Beta | `dbeta`, `pbeta`, `qbeta`, `rbeta` | `[x or p or n; alpha; beta]` | scipy.stats.beta |
 | Gamma | `dgamma`, `pgamma`, `qgamma`, `rgamma` | `[x or p or n; alpha; beta]` (shape, rate) | scipy.stats.gamma |
 | Binomial | `dbinom`, `pbinom`, `qbinom`, `rbinom` | `[k or p or num; n; p]` | scipy.stats.binom |
@@ -44,10 +44,11 @@ Source: `src/distributions.q`. Every distribution exposes four functions followi
 
 **Algorithm notes:**
 
-- `qchisq` and `qt` use **Halley's method** (with Cornish-Fisher or Wilson-Hilferty initial guesses, Newton fallback near a zero Halley denominator, and a squared-normal formula at `df = 1` for `qchisq`). `qf`, `qbeta`, and `qgamma` use **safeguarded Newton-Raphson** with bisection fallback. Tested against SciPy within `1e-6` (`5e-8` for `qt` extreme tails).
+- `qchisq` and `qt` use **Halley's method** (with normal, Cornish-Fisher, or Wilson-Hilferty initial guesses depending on the distribution and degrees of freedom, Newton fallback near a zero Halley denominator, and a squared-normal formula at `df = 1` for `qchisq`). `qf`, `qbeta`, and `qgamma` use **safeguarded Newton-Raphson** with bisection fallback. Tested against SciPy within `1e-6` (`5e-8` for `qt` extreme tails; `qchisq` tie-outs cover `df ∈ {1, 2, 5, 10, 20}`).
 - `qnorm` uses Acklam's piecewise rational approximation.
 - `qbinom`, `qpois` use binary search on the CDF.
 - `rnorm` uses Box-Muller; `rgamma` uses Marsaglia-Tsang (2000); `rbinom` is sum-of-Bernoullis; `rpois` implements Knuth's algorithm in log space (`O(λ)` per draw).
+- **Domains:** `d*`, `p*`, and `q*` accept scalar or vector inputs (`x`/`k`/`p`). Quantiles require `p ∈ (0, 1)` except `qexp` (`p ∈ [0, 1)`) and `qunif`, `qbinom`, `qpois` (`p ∈ [0, 1]`); `r*` requires integer count `n ≥ 0`. Out-of-range parameters raise `'invalid_arg`.
 
 ---
 
@@ -68,7 +69,7 @@ Source: `src/linalg.q`
 | `is_symmetric` | `[mat; tol]` | Symmetry check within `tol` |
 | `cond` | `[mat]` | 2-norm condition number `σ_max / σ_min` via power iteration on `AᵀA` |
 | `power_iter` | `[A; maxiter; tol]` | Dominant eigenvalue of `A` via power iteration |
-| `eigen_jacobi` | `[A]` | Eigenvalues of a symmetric matrix via Jacobi sweeps |
+| `eigen_jacobi` | `[A]` | Eigenvalues of a symmetric matrix via iterative Jacobi rotations |
 
 ---
 
@@ -117,8 +118,8 @@ Source: `src/descriptive.q`
 | `spearman` | `[x; y]` | Spearman rank correlation |
 | `kendall` | `[x; y]` | Kendall tau-b rank correlation (O(n²)) |
 | `cov` | `[x; y]` | Sample covariance (n−1 denominator) |
-| `cov_matrix` | `[X]` | Covariance matrix of a data matrix |
-| `cor_matrix` | `[X]` | Pearson correlation matrix |
+| `cov_matrix` | `[X]` | `p × p` covariance matrix of an `n × p` data matrix (observations in rows) |
+| `cor_matrix` | `[X]` | `p × p` Pearson correlation matrix of an `n × p` data matrix (observations in rows) |
 
 ### Summary tables
 
@@ -126,7 +127,7 @@ Source: `src/descriptive.q`
 |---|---|---|
 | `summary` | `[x]` | 8-number summary dictionary `{n, mean, sd, min, q25, median, q75, max}` |
 | `freq` | `[x]` | Frequency table `(val, cnt, prop)` |
-| `crosstab` | `[x; y]` | Contingency matrix of two categorical vectors |
+| `crosstab` | `[x; y]` | Unlabeled contingency matrix of two categorical vectors (rows sorted by `asc distinct x`, columns by `asc distinct y`) |
 
 ---
 
@@ -150,7 +151,7 @@ Nine tests compute real confidence intervals; the rest return `(0n; 0n)` where a
 | `ttest_paired` | `[x; y]` | Paired t-test (reduces to `ttest1` on differences) | Yes (paired mean diff) |
 | `ftest` | `[x; y]` | F-test for variance ratio | Yes (F-quantile-inverted) |
 | `chisq_gof` | `[observed; expected]` | Chi-squared goodness-of-fit | No (omnibus) |
-| `chisq_ind` | `[table]` | Chi-squared test of independence (Yates' correction on 2×2) | No (omnibus) |
+| `chisq_ind` | `[matrix]` | Chi-squared test of independence on an `r × c` numeric contingency matrix (list of row vectors, e.g. from `.desc.crosstab`; Yates' correction on 2×2) | No (omnibus) |
 | `anova1` | `[y; groups]` | One-way ANOVA F-test | No (omnibus) |
 | `cortest` | `[x; y]` | Pearson correlation t-test | Yes (Fisher z transform) |
 | `proptest` | `[x; n; p0]` | One-proportion z-test | Yes (Wilson score CI) |
@@ -164,10 +165,10 @@ Nine tests compute real confidence intervals; the rest return `(0n; 0n)` where a
 | `wilcoxon` | `[x; y]` | Wilcoxon signed-rank (paired; drops zero differences, returns `W+` for all alternatives; tie + continuity correction) | Yes (Hodges-Lehmann, for the pseudomedian of x − y) |
 | `hl_shift` | `[x; y]` | Hodges-Lehmann shift estimate: median of all x_i − y_j (R "difference in location"); O(nx·ny) | — |
 | `hl_pseudomedian` | `[x; y]` | Hodges-Lehmann pseudomedian: median of the Walsh averages of the non-zero x − y (R "(pseudo)median"); O(n²) | — |
-| `shapiro` | `[x]` | Shapiro-Wilk normality (Royston 1992 small-n + large-n branches) | No (omnibus normality) |
+| `shapiro` | `[x]` | Shapiro-Wilk normality (Royston 1992 small-n + large-n branches; requires `4 ≤ n ≤ 5000`, raises `'invalid_arg` otherwise) | No (omnibus normality) |
 | `jarque_bera` | `[x]` | Jarque-Bera normality (biased moments to match scipy) | No (omnibus normality) |
 
-The `mannwhitney` and `wilcoxon` CIs (and those of their `_alt` siblings) match R's `wilcox.test(exact=FALSE, correct=TRUE, conf.int=TRUE, tol.root=1e-12)` within `1e-9` on finite bounds: each bound is the pairwise difference (or Walsh average) where R's continuity-corrected normal statistic crosses the critical value. The paired CI drops zero differences, as R does. Where R lowers the confidence level of the paired CI with a "requested conf.level not achievable" warning (small or heavily tied samples), or returns NaN, a two-sided `wilcoxon` interval returns `(0n; 0n)` if either endpoint check fails, while a one-sided interval retains the infinite open bound and sets the unavailable bound to `0n` (`(0n; 0w)` or `(-0w; 0n)`). The two-sample bound is clamped to the extreme difference, as R does. Above 1e7 pairs (nx·ny, or n(n+1)/2 for `wilcoxon`) the CI is not computed and is `(0n; 0n)`.
+On the committed reference cases, finite `mannwhitney` and `wilcoxon` CIs (and those of their `_alt` siblings) match R's `wilcox.test(exact=FALSE, correct=TRUE, conf.int=TRUE, tol.root=1e-12)` within `1e-9`: each bound is the pairwise difference (or Walsh average) where R's continuity-corrected normal statistic crosses the critical value. The paired test and CI drop zero differences, as R does; `wilcoxon`, `wilcoxon_alt`, and `hl_pseudomedian` require equal-length inputs with at least one non-zero difference (otherwise raising `'invalid_arg: all paired differences are zero`). Where R lowers the confidence level of the paired CI with a "requested conf.level not achievable" warning (small or heavily tied samples), or returns NaN, a two-sided `wilcoxon` interval returns `(0n; 0n)` if either endpoint check fails, while a one-sided interval retains the infinite open bound and sets the unavailable bound to `0n` (`(0n; 0w)` or `(-0w; 0n)`). The two-sample bound is clamped to the extreme difference, as R does. Above 1e7 pairs (`nx·ny`, or `n_nz(n_nz+1)/2` for `wilcoxon` where `n_nz` is the count of non-zero paired differences) the CI is not computed and is `(0n; 0n)` for every alternative, including one-sided alternatives.
 
 ---
 
@@ -201,7 +202,7 @@ Source: `src/diagnostics.q`. All accept a model dict returned by `.lm.fit`.
 
 | Function | Signature | Returns |
 |---|---|---|
-| `durbin_watson` | `[model]` | Standard `.htest` dict — DW statistic in [0, 4] plus p-value P(DW <= observed) (`alternative` = `"greater"`) via a beta approximation with exact null mean and variance, ~1e-3 from R `lmtest::dwtest` at n=30; O(n p²). Requires `n > p + 1` (raises `'invalid_arg` otherwise) |
+| `durbin_watson` | `[model]` | Standard `.htest` dict — DW statistic in [0, 4] plus p-value P(DW <= observed) (`alternative` = `"greater"`) via a beta approximation with exact null mean and variance (~1e-3 from R `lmtest::dwtest` on the bundled `n = 30, p = 4` fixture; accuracy depends on the regression design); O(n p²). Requires `n > p + 1` (raises `'invalid_arg` otherwise) |
 | `durbin_watson_alt` | `[model; alt]` | As `durbin_watson` for `` `greater ``; `` `less `` gives 1 − p and `` `two.sided `` gives 2·min(p, 1 − p), as `lmtest::dwtest(alternative=)`. Requires `n > p + 1` (raises `'invalid_arg` otherwise) |
 
 ### Heteroskedasticity
@@ -244,7 +245,7 @@ Every `.htest.*` and `.diag.*` function that returns a hypothesis-test result us
 | `p_value` | float | p-value for the requested alternative |
 | `method` | string | Human-readable test name |
 | `alternative` | string | `"two.sided"`, `"less"` or `"greater"`, as requested; plain hypothesis tests return `"two.sided"`, except `.diag.durbin_watson` which defaults to `"greater"` |
-| `ci` | `(lo; hi)` floats, or `(0n; 0n)` | 95% confidence interval where one exists |
+| `ci` | 2-element float list (`9h`) | 95% CI `(lo; hi)` (finite or `±0w` / domain cap), `(0n; 0w)` / `(-0w; 0n)` when a one-sided `wilcoxon_alt` bound is unachievable, or `(0n; 0n)` when not applicable / not computed |
 
 This shape is contractual — programmatic consumers can rely on it.
 
@@ -269,6 +270,6 @@ Conventions:
 
 - **One-sided CIs have one estimated bound and one domain boundary.** The t-tests (`ttest1`, `ttest2`, `welch`, `ttest_paired`) return `(lo; 0w)` for `greater` and `(-0w; hi)` for `less`. `ftest` returns `(lo; 0w)` and `(0f; hi)`. `cortest` returns `(lo; 1f)` and `(-1f; hi)`. `proptest` returns `(lo; 1f)` and `(0f; hi)`. Arithmetic on unbounded sides (`-0w`, `0w`) sees infinities; bounded parameters cap at `0f`, `-1f`, or `1f`.
 - **`proptest` CI** is the Wilson score interval, no continuity correction, at the one-sided 95% level.
-- **`mannwhitney` and `wilcoxon`** return the Hodges-Lehmann CI: `(lo; hi)`, `(lo; 0w)` for `greater` and `(-0w; hi)` for `less`. For `wilcoxon`, when R cannot achieve 95% confidence, two-sided returns `(0n; 0n)` and one-sided sets the unavailable bound to `0n` while retaining the infinite open bound (see [Nonparametric](#nonparametric)). **`ks`** returns `(0n; 0n)` for every alternative.
+- **`mannwhitney` and `wilcoxon`** return the Hodges-Lehmann CI: `(lo; hi)`, `(lo; 0w)` for `greater` and `(-0w; hi)` for `less`. For `wilcoxon`, when R cannot achieve 95% confidence, two-sided returns `(0n; 0n)` and one-sided sets the unavailable bound to `0n` while retaining the infinite open bound (see [Nonparametric](#nonparametric)). Above 1e7 pairs (`nx·ny` or `n_nz(n_nz+1)/2`), both tests return `(0n; 0n)` for every alternative, including one-sided alternatives. **`ks`** returns `(0n; 0n)` for every alternative.
 - **`ks_alt`** statistic is D⁺ = max(Fx − Fy) for `greater` and D⁻ = max(Fy − Fx) for `less`. The one-sided p-value follows scipy's Hodges approximation, not R's `exp(−2nD²)`. For `ks_alt`, `greater` means the ECDF of x lies above that of y, i.e. x tends to be smaller (R and scipy convention).
 - **Not included:** `chisq_gof`, `chisq_ind`, `anova1`, `jarque_bera`, `shapiro`, `breusch_pagan` and `white_test` have no one-sided form. `durbin_watson_alt` is listed under [Autocorrelation](#autocorrelation).

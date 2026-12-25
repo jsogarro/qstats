@@ -12,8 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - One-sided 95% confidence intervals for the t-tests, `ftest`, `cortest` and `proptest`, with an infinite or capped bound on the open side.
 - `ks_alt` one-sided p-values follow scipy's Hodges approximation.
 - Moment-matching tests (mean and variance, 5 standard errors at N = 100000) for the `.dist` random-variate generators.
-- Hodges-Lehmann confidence intervals in the `ci` key of `.htest.mannwhitney`, `.htest.wilcoxon` and their `_alt` siblings, for all three alternatives. Finite bounds are verified within `1e-9` against R's `wilcox.test(exact=FALSE, correct=TRUE, conf.int=TRUE, tol.root=1e-12)`. Where R can only give a paired bound at a lower confidence level (or returns NaN), two-sided `wilcoxon` returns `(0n; 0n)` if either endpoint is unavailable, and one-sided `wilcoxon_alt` retains the infinite open bound with `0n` for the unavailable bound; above 1e7 pairs the CI is `(0n; 0n)`.
-- `.htest.hl_shift[x;y]` and `.htest.hl_pseudomedian[x;y]`: the Hodges-Lehmann point estimates (medians of pairwise differences and non-zero Walsh averages, verified within `1e-9` against R where R's reference estimate is unique).
+- Hodges-Lehmann confidence intervals in the `ci` key of `.htest.mannwhitney`, `.htest.wilcoxon` and their `_alt` siblings, for all three alternatives. On the committed reference cases, finite bounds match R's `wilcox.test(exact=FALSE, correct=TRUE, conf.int=TRUE, tol.root=1e-12)` within `1e-9`. Where R can only give a paired bound at a lower confidence level (or returns NaN), two-sided `wilcoxon` returns `(0n; 0n)` if either endpoint is unavailable, and one-sided `wilcoxon_alt` retains the infinite open bound with `0n` for the unavailable bound; above 1e7 pairs the CI is `(0n; 0n)`.
+- `.htest.hl_shift[x;y]` and `.htest.hl_pseudomedian[x;y]`: the Hodges-Lehmann point estimates (median of pairwise differences `x_i − y_j`, and median of Walsh averages of non-zero paired differences `x − y`, verified within `1e-9` on committed R fixtures where R's reference estimate is unique).
 - `.diag.durbin_watson_alt[model;alt]`: `less` is 1 − p and `two.sided` is 2·min(p, 1 − p), as `lmtest::dwtest`. `durbin_watson` is the `greater` call.
 - `qstats.q`, a single-file build of the library attached to each release, with a SHA-256 checksum. It loads no other file.
 
@@ -37,7 +37,7 @@ First stable release. 106 public functions across 7 namespaces, validated agains
 #### `.special` — Special functions (Wave 1)
 
 - `lgamma` via Lanczos approximation (g=7, n=9) with recurrence for `0 < z < 0.1` and reflection when the adjusted argument is `< 0.5`
-- `betainc` via Cephes-style dispatch — power series for small parameters (`b·x ≤ 1 ∧ x ≤ 0.5`), Lentz continued fraction otherwise
+- `betainc` via Cephes-style dispatch — after symmetry reflection when `x > (a + 1)/(a + b + 2)`, uses power series for small parameters (`b'·x' ≤ 1 ∧ x' ≤ 0.5`) and Lentz continued fraction otherwise
 - `gammainc` via series expansion for small x, continued fraction for large x
 
 #### `.dist` — 10 probability distributions × {d, p, q, r} (Waves 1, 2, 7)
@@ -97,5 +97,5 @@ First stable release. 106 public functions across 7 namespaces, validated agains
 - `.htest.shapiro` uses a wider `3e-4` W comparison tolerance vs scipy at `n = 4` (`1e-4` for `n ≥ 5`).
 - Random variates use q's PRNG (not Mersenne Twister), so seed-matched scipy tie-outs aren't possible; correctness is verified via property-based tests at large n.
 
-[1.1.0]: https://github.com/jsogarro/qstats/compare/v1.0.0...v1.1.0
+[1.1.0]: https://github.com/jsogarro/qstats/compare/v1.0.0...711198977b13b868c2ca889f085b9f96f175f8f1
 [1.0.0]: https://github.com/jsogarro/qstats/releases/tag/v1.0.0

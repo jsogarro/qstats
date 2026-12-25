@@ -109,21 +109,21 @@ qstats is validated via automated reference comparisons against SciPy, NumPy, st
 
 | Function class | Tolerance vs reference | Notes |
 |---|---|---|
-| Special functions (`lgamma`, `betainc`, `gammainc`) | 1e-10 (`lgamma`); 1e-8 (`betainc`, `gammainc`) | `betainc` dispatches to power series for small parameters (Cephes gate `b·x ≤ 1 ∧ x ≤ 0.5`) and Lentz CF otherwise |
+| Special functions (`lgamma`, `betainc`, `gammainc`) | 1e-10 (`lgamma`); 1e-8 (`betainc`, `gammainc`) | After symmetry reflection for `x > (a + 1)/(a + b + 2)`, `betainc` dispatches to power series (`b'·x' ≤ 1 ∧ x' ≤ 0.5`) and Lentz CF otherwise |
 | PDFs / PMFs (`d*`) | 1e-10 absolute (1e-12 for `dexp`) | Log-domain computation for `dchisq`, `dt` (log-gamma ratio), `df`, `dbeta`, `dgamma`, `dbinom`, `dpois`; direct formulas for `dnorm`, `dunif`, `dexp` |
 | CDFs (`p*`) | 1e-10 absolute (5e-7 for `pnorm`; 1e-12 for `pexp`) | Built on regularized incomplete beta / gamma; Abramowitz-Stegun rational approximation for `pnorm`; direct formulas for `punif`, `pexp` |
-| Quantile functions (`qchisq`, `qt`, `qf`, `qbeta`, `qgamma`) | 1e-6 (5e-8 for `qt` extreme tails) | Halley's method for `qchisq` (squared-normal shortcut at `df = 1`) and `qt`; safeguarded Newton-Raphson with bisection fallback for `qf`, `qbeta`, `qgamma` |
+| Quantile functions (`qchisq`, `qt`, `qf`, `qbeta`, `qgamma`) | 1e-6 (5e-8 for `qt` extreme tails) | Halley's method for `qchisq` (squared-normal shortcut at `df = 1`; tie-outs cover `df ∈ {1, 2, 5, 10, 20}`) and `qt`; safeguarded Newton-Raphson with bisection fallback for `qf`, `qbeta`, `qgamma` |
 | Quantile functions (`qnorm`, `qunif`, `qexp`, `qbinom`, `qpois`) | 1e-7 (`qnorm`); 1e-10 (`qunif`); 1e-12 (`qexp`); exact integer (`qbinom`, `qpois`) | Acklam rational approximation (`qnorm`); direct inverse formulas (`qunif`, `qexp`); CDF binary search (`qbinom`, `qpois`) |
 | Random variates | Property-based (see Random-Variate Generators) | Box-Muller, Marsaglia-Tsang, log-space Knuth (`rpois`), transformation method |
-| Linear algebra (`.la`) | 1e-10 (`diag`, `trace`, `solve`); 1e-6 (`det`, `cond`) | NumPy tie-outs for `diag`, `trace`, `solve`, `det`, `cond` (`tests/reference/linalg.json`); exact/boolean unit checks on `crossprod`, `outer`, `eye`, `diag_matrix`, `is_symmetric` (`tests/unit/test_linalg.q`) |
+| Linear algebra (`.la`) | 1e-10 (`diag`, `trace`, `solve`); 1e-6 (`det`, `cond`) | NumPy tie-outs for `diag`, `trace`, `solve`, `det`, `cond` (`tests/reference/linalg.json`); exact/boolean unit checks on `crossprod`, `outer`, `eye`, `diag_matrix`, `is_symmetric` (`tests/unit/test_linalg.q`); `power_iter` exercised indirectly via `cond` (no standalone tests yet for `power_iter` or `eigen_jacobi`) |
 | Descriptive statistics | 1e-12 absolute | Exact match on `mode` and table structures |
-| Parametric tests (statistic + p-value + CI) | 1e-10 two-sided stat/p-value; 1e-9 CIs and one-sided p-values | `proptest` statistic and p-value at 1e-6 (`pnorm` precision floor) |
-| Nonparametric tests | 1e-10 statistic; 1e-10 (`jarque_bera`), 1e-9 (`ks_alt`), 1e-6 (`mannwhitney`/`wilcoxon`), 5e-6 (`ks`) p-value; Hodges-Lehmann CI and estimate 1e-9 vs R `wilcox.test` | Shapiro-Wilk W at 3e-4 (`n = 4`) and 1e-4 (`n ≥ 5`); p-value at 5e-3 (`n = 4..11`) and 1e-2 (`n ≥ 12`) |
-| Regression diagnostics | 1e-12 to 1e-8 | `1e-12` (`rsquared`), `1e-10` (fit, influence, LM/JB tests), `1e-8` (`rss`, `tss`, `aic`, `bic`); Durbin-Watson p-value at `2e-3` (`n = 30`) and `1e-6` (`n = 1000`), doubled for two-sided |
+| Parametric tests (statistic + p-value + CI) | 1e-10 statistics and two-sided p-values; 1e-9 CIs and one-sided p-values | `proptest` asserted at 1e-6 (`pnorm` precision floor on p-value) |
+| Nonparametric tests | 1e-10 statistic; 1e-10 (`jarque_bera`), 1e-9 (`ks_alt`), 1e-6 (`mannwhitney`/`wilcoxon`), 5e-6 (`ks`) p-value; Hodges-Lehmann CI and estimate 1e-9 on committed R `wilcox.test` fixtures | Shapiro-Wilk (`4 ≤ n ≤ 5000`) W at 3e-4 (`n = 4`) and 1e-4 (`n ≥ 5`); p-value at 5e-3 (`n = 4..11` fixtures) and 1e-2 (`n = 15, 30, 50, 100` fixtures) |
+| Regression diagnostics | 1e-12 to 1e-8 | `1e-12` (`rsquared`), `1e-10` (fit, influence, LM/JB tests), `1e-8` (`rss`, `tss`, `aic`, `bic`); Durbin-Watson p-value at `2e-3` on the `n = 30, p = 4` fixture and `1e-6` on `n = 1000`, doubled for two-sided |
 
 ### Known limitations
 
-- **`.htest.shapiro` small-sample W statistic** — tested against SciPy within `3e-4` at `n = 4` and `1e-4` for `n ≥ 5` (Royston weight polynomial approximation); p-values match within `5e-3` for `n = 4..11` and `1e-2` for `n ≥ 12`.
+- **`.htest.shapiro` domain and tolerances** — accepts `4 ≤ n ≤ 5000` (raises `'invalid_arg` otherwise); SciPy comparisons use W tolerances of `3e-4` at `n = 4` and `1e-4` for `n ≥ 5` (Royston weight polynomial approximation), and p-value tolerances of `5e-3` on `n = 4..11` fixtures and `1e-2` on `n = 15, 30, 50, 100` fixtures.
 - **`.la.eigen_jacobi` scaling** — Iterative Jacobi solver in pure q, intended for small-to-moderate symmetric matrices (not used by `.diag.durbin_watson`, which computes exact moments in `O(n p²)`). Optimization (Lanczos / QR algorithm) is a candidate for a future wave.
 
 ## Roadmap
