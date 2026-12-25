@@ -335,7 +335,7 @@
   / exist, so sig_c uses them, not the pooled ties of the test.
   / ponytail: materializes all nx*ny differences (~1.4 s, ~80 MB at the cap);
   / above 1e7 the CI is not computed. Upgrade: O(n log n) selection (Monahan 1984).
-  ci:$[1e7<nx*ny;0n 0n;
+  ci:$[(null U1) or 1e7<nx*ny;0n 0n;
     .htest._hl_ci[asc "f"$raze x-\:y;sqrt ((nx*ny)%12f)*(Nt+1f)-((.htest._ties x)+.htest._ties y)%Nt*Nt-1f;alt;1b]];
   `statistic`df`p_value`method`alternative`ci!(U1;0n;pval;"Mann-Whitney U test (Wilcoxon rank-sum)";string alt;ci)
  };
@@ -345,6 +345,7 @@
 / "difference in location"). O(nx*ny) time and memory.
 .htest.hl_shift:{[x;y]
   .htest.validate[(0<count x) and 0<count y;"both samples must be non-empty"];
+  if[(any null x) or any null y; :0n];
   med raze x-\:y
  };
 
@@ -405,7 +406,7 @@
     1f&2f*.dist.pnorm[neg ((abs W_plus-mu)-0.5)%sig;0f;1f]];
   / ponytail: materializes all n(n+1)/2 Walsh averages (~1.3 s, ~80 MB at the
   / cap); above 1e7 the CI is not computed. Upgrade: O(n log n) selection (Monahan 1984).
-  ci:$[1e7<0.5*n*n+1;0n 0n;.htest._hl_ci1[d;alt]];
+  ci:$[(null W_plus) or 1e7<0.5*n*n+1;0n 0n;.htest._hl_ci1[d;alt]];
   `statistic`df`p_value`method`alternative`ci!(W_plus;0n;pval;"Wilcoxon signed-rank test";string alt;ci)
  };
 .htest.wilcoxon:{[x;y] .htest.wilcoxon_alt[x;y;`two.sided]};
@@ -415,6 +416,7 @@
 / O(n^2) time and memory.
 .htest.hl_pseudomedian:{[x;y]
   .htest.validate[(count x)=count y;"x and y must have the same length"];
+  if[(any null x) or any null y; :0n];
   d:x-y;
   d:d where not d=0f;
   .htest.validate[0<count d;"all paired differences are zero"];
