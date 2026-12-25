@@ -9,6 +9,7 @@ must match. Run from any directory:
 This regenerates ALL reference JSON files under tests/reference/.
 """
 import json
+import math
 import subprocess
 import sys
 import tempfile
@@ -22,9 +23,22 @@ OUT_DIR = Path(__file__).resolve().parent
 _ACTIVE_DIR = OUT_DIR
 
 
-def _write_json(name, data):
+def _reject_nan(obj):
+    if isinstance(obj, float) and math.isnan(obj):
+        raise ValueError("NaN not allowed in reference fixture")
+    if isinstance(obj, dict):
+        for v in obj.values():
+            _reject_nan(v)
+    elif isinstance(obj, list):
+        for v in obj:
+            _reject_nan(v)
+
+
+def _write_json(name, data, allow_inf=False):
+    if allow_inf:
+        _reject_nan(data)
     with (_ACTIVE_DIR / name).open("w") as f:
-        json.dump(data, f, indent=2, allow_nan=False)
+        json.dump(data, f, indent=2, allow_nan=allow_inf)
 
 
 def alt_cases(inputs, ref):
@@ -134,6 +148,12 @@ def gen_distributions():
             "x": [0.0, 5.0, 7.0, 10.0],
             "mu": 5.0, "sigma": 2.0,
             "y": [float(st.norm.cdf(x, 5, 2)) for x in [0.0, 5.0, 7.0, 10.0]]
+        },
+        # Body and extreme tail points for erfc-based pnorm accuracy
+        "pnorm_tails": {
+            "x": [-37.0, -30.0, -20.0, -10.0, -8.0, -6.0, -5.0, -1.4757, 1.4757, 5.0, 6.0, 8.0, 10.0],
+            "mu": 0.0, "sigma": 1.0,
+            "y": [float(st.norm.cdf(x, 0, 1)) for x in [-37.0, -30.0, -20.0, -10.0, -8.0, -6.0, -5.0, -1.4757, 1.4757, 5.0, 6.0, 8.0, 10.0]]
         }
     }
 
@@ -213,7 +233,7 @@ def gen_distributions():
         }
     }
 
-    _write_json("distributions.json", data)
+    _write_json("distributions.json", data, allow_inf=True)
     sys.stdout.write("  distributions.json: normal, chisq, chisq_small_df, t, F, uniform\n")
 
 
