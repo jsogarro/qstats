@@ -16,7 +16,7 @@ Source: `src/special.q`
 |---|---|---|
 | `lgamma` | `[z]` | Log-gamma function `ln Γ(z)` via Lanczos approximation (g=7, n=9) with reflection for z < 0.5 and recurrence for z < 0.1 |
 | `betainc` | `[x; a; b]` | Regularized incomplete beta `I_x(a, b)` — dispatches to power series for small parameters (`b·x ≤ 1 ∧ x ≤ 0.5`) and Lentz CF otherwise (Cephes-style) |
-| `gammainc` | `[a; x]` | Regularized incomplete gamma `P(a, x)` — series expansion for small x, continued fraction for large x |
+| `gammainc` | `[a; x]` | Regularized incomplete gamma `P(a, x)` — series expansion for `x < a + 1`, Lentz continued fraction for `x ≥ a + 1`, and Temme (1979) uniform asymptotic expansion for `a ≥ 1e5` |
 
 ---
 
@@ -44,7 +44,7 @@ Source: `src/distributions.q`. Every distribution exposes four functions followi
 
 **Algorithm notes:**
 
-- `qchisq` solves in `log(x)` via safeguarded **Halley's method** (3rd-order) with Wilson-Hilferty (`df >= 2`) or small-`x` gamma-series initial guess and bisection fallback for all finite `df > 0` (≤ 2e-11 vs scipy across `p ∈ [1e-6, 0.9999]`). `qt` uses Halley's method with a Cornish-Fisher initial guess (`df >= 5`). `qf`, `qbeta`, and `qgamma` use safeguarded **Newton-Raphson** with bisection fallback (tie-out tolerance ≤ 1e-6; ≤ 5e-8 on `qt` extreme tails).
+- `qchisq` solves in `log(x)` via safeguarded **Halley's method** (3rd-order) with Wilson-Hilferty (`df >= 2`) or small-`x` gamma-series initial guess, bisection fallback, Temme (1979) uniform asymptotic `gammainc` for `a ≥ 1e5`, direct upper-tail `Q` residuals for `p > 0.5`, and a direct Wilson-Hilferty return for `a > 1e150`. Supports all finite scalar `df > 0` (absolute error ≤ 2e-11 vs scipy for `df ∈ [0.1, 20]`, relative error ≤ 1e-9 across tested `df` up to `1e10` and `p ∈ [1e-12, 1 - 1e-12]`, subject to IEEE-754 float64 underflow to `0f` for ultra-small `df`). `qt` uses Halley's method with a Cornish-Fisher initial guess (`df >= 5`). `qf`, `qbeta`, and `qgamma` use safeguarded **Newton-Raphson** with bisection fallback (tie-out tolerance ≤ 1e-6; ≤ 5e-8 on `qt` extreme tails).
 - `qnorm` uses Acklam's rational approximation (~1e-7 vs scipy).
 - `qbinom`, `qpois` use binary search on the CDF.
 - `rnorm` uses Box-Muller; `rgamma` uses Marsaglia-Tsang (2000); `rchisq` draws from `rgamma[n; df/2; 0.5]` (supporting any finite `df > 0`, inherited by `rt` and `rf`, with log-space draws for `df < 2` to avoid underflow); `rbinom` is sum-of-Bernoullis; `rpois` is Knuth's multiplicative algorithm.
@@ -66,9 +66,9 @@ Source: `src/linalg.q`
 | `outer` | `[x; y]` | Outer product `x · y'` |
 | `eye` | `[n]` | n×n identity |
 | `is_symmetric` | `[mat; tol]` | Symmetry check within `tol` |
-| `cond` | `[mat]` | 2-norm condition number `σ_max / σ_min` of a non-empty square finite matrix via scale-normalized power iteration on `AᵀA`; returns `0w` on singular matrices |
-| `power_iter` | `[A; maxiter; tol]` | Dominant eigenvalue (largest in magnitude, signed via Rayleigh quotient) of a square finite matrix `A` with a strictly dominant real eigenvalue |
-| `eigen_jacobi` | `[A]` | Unsorted eigenvalues of a symmetric square finite matrix via scale-normalized cyclic Jacobi sweeps (`tol = 1e-12 * Frobenius(A)`, max 100 sweeps; signals `eigen_jacobi: non-finite input`, `eigen_jacobi: matrix must be symmetric`, or `eigen_jacobi: did not converge`) |
+| `cond` | `[mat]` | 2-norm condition number `σ_max / σ_min` of a non-empty square finite numeric matrix via scale-normalized direct `inv A`, normalized `B = A⁻¹ / max\|A⁻¹\|`, and top eigenvalue of `AᵀA` and `BᵀB` via `.la.eigen_jacobi` (`n ≤ 32`) or `.la.power_iter[G;2000;1e-14]` (`n > 32`); returns `0w` on singular/zero matrices; signals `cond: empty matrix`, `cond: mat must be a square matrix`, or `cond: non-finite input` |
+| `power_iter` | `[A; maxiter; tol]` | Dominant eigenvalue (largest in magnitude, signed via Rayleigh quotient) of a square finite numeric matrix `A` with a strictly dominant real eigenvalue; returns `0f` on empty `()` or zero matrix and returns the final iterate without signaling on non-convergence; signals `power_iter: A must be a square matrix`, `power_iter: non-finite input`, `power_iter: maxiter must be a positive finite integer`, or `power_iter: tol must be a finite non-negative number` |
+| `eigen_jacobi` | `[A]` | Unsorted eigenvalues of a symmetric square finite numeric matrix via scale-normalized cyclic Jacobi sweeps (symmetry checked within `1e-10 * max\|A\|`, off-diagonal convergence tolerance `1e-12 * Frobenius(A)`, max 100 sweeps; returns `` `float$() `` on empty `()`; signals `eigen_jacobi: A must be a symmetric square matrix`, `eigen_jacobi: non-finite input`, `eigen_jacobi: matrix must be symmetric`, or `eigen_jacobi: did not converge`) |
 
 ---
 
