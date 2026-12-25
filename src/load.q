@@ -11,14 +11,14 @@
 / spaces are present.
 {[p]
   ms:("linalg.q";"special.q";"distributions.q";"descriptive.q";"tests.q";"diagnostics.q"); ld:{system each "l ",/:x};
-  d:$[(10h=type p) and 0<count p;{$[count x;x;"/"]} 1_string first ` vs hsym `$$["/"=first p;p;"./",p];"src"];
-  da:$[d~"/";"";d];
+  d:$[(10h=type p) and 0<count p;{$[count x;x;enlist "/"]} 1_string first ` vs hsym `$$["/"=first p;p;"./",p];"src"];
+  da:$[d~enlist "/";"";d];
   a:$[("/"=first d) or d like "./*";da;"./",da];
   if[count m:where not -11h=type each key each hsym `$a,/:"/",/:ms;'(da,"/",ms first m),". OS reports: No such file or directory"];
   if[not any d in " \t\n\r";:ld a,/:"/",/:ms];
   o:system "cd";
-  if[any (d,o) in "\t\n\r";'d," (control whitespace in path)"];
-  cd:{system "cd ",($["/"=first x;"";"./"]),($[x~"/";"";x]),"/."};
+  if[any (d,o) in "\t\n\r";'($[any d in "\t\n\r";d;o])," (control whitespace in path)"];
+  cd:{system "cd ",($["/"=first x;"";"./"]),($[x~enlist "/";"";x]),"/."};
   cd d;
   r:@[{x y;`ok}[ld];ms;{x}];
   cd o;
