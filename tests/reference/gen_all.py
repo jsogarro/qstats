@@ -14,6 +14,19 @@ import scipy.special as sp
 import scipy.stats as st
 
 
+def alt_cases(inputs, ref):
+    """Both directions for each input; every case must be non-extreme and
+    distinguish less from greater, so a swapped direction cannot hide."""
+    out = []
+    for inp in inputs:
+        pair = {a: ref(*inp.values(), a) for a in ("less", "greater")}
+        pl, pg = pair["less"]["p_value"], pair["greater"]["p_value"]
+        if not (all(1e-3 <= p <= 1 - 1e-3 for p in (pl, pg)) and abs(pl - pg) >= 0.05):
+            raise ValueError(f"ineligible one-sided case: {inp} p_less={pl} p_greater={pg}")
+        out += [{**inp, "alt": a, **r} for a, r in pair.items()]
+    return out
+
+
 def gen_special():
     """Generate reference values for special functions."""
     data = {}
@@ -517,18 +530,6 @@ def gen_htest():
     # Separate generator so the draws above, and the committed values, stay reproducible.
     rng_alt = np.random.default_rng(9)
 
-    def alt_cases(inputs, ref):
-        """Both directions for each input; every case must be non-extreme and
-        distinguish less from greater, so a swapped direction cannot hide."""
-        out = []
-        for inp in inputs:
-            pair = {a: ref(*inp.values(), a) for a in ("less", "greater")}
-            pl, pg = pair["less"]["p_value"], pair["greater"]["p_value"]
-            assert all(1e-3 <= p <= 1 - 1e-3 for p in (pl, pg)), (inp, pl, pg)
-            assert abs(pl - pg) >= 0.05, (inp, pl, pg)
-            out += [{**inp, "alt": a, **r} for a, r in pair.items()]
-        return out
-
     def finite_ci(res, alt):
         ci = res.confidence_interval(confidence_level=0.95)
         return {"ci_lo": float(ci.low)} if alt == "greater" else {"ci_hi": float(ci.high)}
@@ -748,6 +749,45 @@ def gen_nonparam():
         list(range(20)),
     ]
     data["jarque_bera"] = [{"x": s, **jb_ref(s)} for s in jb_samples]
+
+    # ----- One-sided alternatives (wave 9b) -----
+    rng_alt = np.random.default_rng(9)
+
+    def ks_alt_ref(x, y, a):
+        res = st.ks_2samp(x, y, alternative=a, method="asymp")
+        return {"statistic": float(res.statistic), "p_value": float(res.pvalue)}
+
+    def mw_alt_ref(x, y, a):
+        res = st.mannwhitneyu(x, y, alternative=a, method="asymptotic", use_continuity=True)
+        return {"statistic": float(res.statistic), "p_value": float(res.pvalue)}
+
+    def wcx_alt_ref(x, y, a):
+        res = st.wilcoxon(x, y, alternative=a, method="approx", correction=True,
+                          zero_method="wilcox")
+        d = np.array(x) - np.array(y)
+        d = d[d != 0]
+        w_plus = float(np.sum(st.rankdata(np.abs(d))[d > 0]))
+        if float(res.statistic) != w_plus:
+            raise ValueError(f"wilcoxon statistic {res.statistic} != W+ {w_plus} ({a})")
+        return {"statistic": w_plus, "p_value": float(res.pvalue)}
+
+    def ins(**kw):
+        return kw
+
+    pw_x = rng_alt.standard_normal(14).tolist()
+    pw_y = (np.array(pw_x) + 0.3 + rng_alt.standard_normal(14) * 0.8).tolist()
+    ks_a = rng_alt.standard_normal(12).tolist()
+    ks_b = (rng_alt.standard_normal(20) + 0.4).tolist()
+    ks_c = (rng_alt.standard_normal(22) * 1.2).tolist()
+    ks_d = (rng_alt.standard_normal(11) + 0.3).tolist()
+
+    data["ks_alt"] = alt_cases(
+        [ins(x=x_norm, y=y_norm), ins(x=ks_a, y=ks_b), ins(x=ks_c, y=ks_d)], ks_alt_ref)
+    data["mannwhitney_alt"] = alt_cases(
+        [ins(x=x_norm, y=y_norm), ins(x=x_small, y=y_small), ins(x=x_ties, y=y_ties)],
+        mw_alt_ref)
+    data["wilcoxon_alt"] = alt_cases(
+        [ins(x=paired_x_ties, y=paired_y_ties), ins(x=pw_x, y=pw_y)], wcx_alt_ref)
 
     with open("nonparam.json", "w") as f:
         json.dump(data, f, indent=2)

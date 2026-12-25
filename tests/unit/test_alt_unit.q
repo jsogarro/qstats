@@ -19,7 +19,7 @@
 tx:1 2 3 5 8 9f;
 ty:2 4 5 9 11 14 15f;
 
-/ (c) invalid alt on every parametric sibling. `$"two-sided", `up and a string.
+/ (c) invalid alt on every sibling. `$"two-sided", `up and a string.
 -1 "\nalternative validation:";
 alt_calls:(
   ("ttest1_alt";{[a] .htest.ttest1_alt[tx;1f;a]});
@@ -28,7 +28,10 @@ alt_calls:(
   ("ttest_paired_alt";{[a] .htest.ttest_paired_alt[tx;1f+tx*tx;a]});
   ("ftest_alt";{[a] .htest.ftest_alt[tx;ty;a]});
   ("cortest_alt";{[a] .htest.cortest_alt[tx;1f+tx*tx;a]});
-  ("proptest_alt";{[a] .htest.proptest_alt[60;100;0.5;a]}));
+  ("proptest_alt";{[a] .htest.proptest_alt[60;100;0.5;a]});
+  ("mannwhitney_alt";{[a] .htest.mannwhitney_alt[tx;ty;a]});
+  ("wilcoxon_alt";{[a] .htest.wilcoxon_alt[tx;1f+tx*tx;a]});
+  ("ks_alt";{[a] .htest.ks_alt[tx;ty;a]}));
 bad_alts:(`$"two-sided";`up;"less");
 {[call]
   {[nm;f;a]
@@ -47,6 +50,10 @@ bad_alts:(`$"two-sided";`up;"less");
 .tst.assert_signal["cortest_alt n<3";{.htest.cortest_alt[1 2f;3 4f;`less]};"invalid_arg: cortest requires*"];
 .tst.assert_signal["proptest_alt p0";{.htest.proptest_alt[5;10;1.5;`less]};"invalid_arg: p0 must be*"];
 .tst.assert_signal["proptest_alt successes";{.htest.proptest_alt[11;10;0.5;`greater]};"invalid_arg: successes must be*"];
+.tst.assert_signal["mannwhitney_alt empty";{.htest.mannwhitney_alt[();ty;`less]};"invalid_arg: both samples must be non-empty"];
+.tst.assert_signal["wilcoxon_alt length";{.htest.wilcoxon_alt[tx;ty;`less]};"invalid_arg: x and y must have the same length"];
+.tst.assert_signal["wilcoxon_alt all zero";{.htest.wilcoxon_alt[tx;tx;`greater]};"invalid_arg: all paired differences are zero"];
+.tst.assert_signal["ks_alt empty";{.htest.ks_alt[tx;();`greater]};"invalid_arg: both samples must be non-empty"];
 
 / (b) swap property: reversing the samples swaps the directions. Run last in
 / this section so the signal checks above are reported even before the
@@ -59,3 +66,7 @@ sw_tol:1e-12;
 .tst.assert_approx["welch p_less[x;y]=p_greater[y;x]";(.htest.welch_alt[tx;ty;`less])`p_value;(.htest.welch_alt[ty;tx;`greater])`p_value;sw_tol];
 .tst.assert_approx["ftest p_greater[x;y]=p_less[y;x]";(.htest.ftest_alt[tx;ty;`greater])`p_value;(.htest.ftest_alt[ty;tx;`less])`p_value;sw_tol];
 .tst.assert_approx["ftest p_less[x;y]=p_greater[y;x]";(.htest.ftest_alt[tx;ty;`less])`p_value;(.htest.ftest_alt[ty;tx;`greater])`p_value;sw_tol];
+.tst.assert_approx["mannwhitney p_greater[x;y]=p_less[y;x]";(.htest.mannwhitney_alt[tx;ty;`greater])`p_value;(.htest.mannwhitney_alt[ty;tx;`less])`p_value;sw_tol];
+.tst.assert_approx["mannwhitney p_less[x;y]=p_greater[y;x]";(.htest.mannwhitney_alt[tx;ty;`less])`p_value;(.htest.mannwhitney_alt[ty;tx;`greater])`p_value;sw_tol];
+.tst.assert_approx["ks p_greater[x;y]=p_less[y;x]";(.htest.ks_alt[tx;ty;`greater])`p_value;(.htest.ks_alt[ty;tx;`less])`p_value;sw_tol];
+.tst.assert_approx["ks p_less[x;y]=p_greater[y;x]";(.htest.ks_alt[tx;ty;`less])`p_value;(.htest.ks_alt[ty;tx;`greater])`p_value;sw_tol];

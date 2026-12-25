@@ -5,7 +5,7 @@
 / Every test returns a dictionary with these keys:
 /   statistic   — test statistic
 /   df          — degrees of freedom (atom, pair, or null)
-/   p_value     — two-sided p-value
+/   p_value     — p-value for the requested alternative
 /   method      — string description
 /   alternative — "two.sided" | "less" | "greater"
 /   ci          — 2-element list (lo, hi); (0n;0n) when not computed
@@ -261,27 +261,38 @@
 / Asymptotic p-value via Kolmogorov distribution series with Stephens (1970)
 / finite-sample correction lambda = (en + 0.12 + 0.11/en) * D, which is what
 / scipy.stats.ks_2samp(method='asymp') uses for the p-value.
-.htest.ks:{[x;y]
+/ One-sided: the statistic is D+ = max(Fx-Fy) for greater and D- = max(Fy-Fx)
+/ for less. The p-value follows scipy's Hodges approximation (not R's
+/ exp(-2 n D^2)): z = sqrt(mn/(m+n)) D, m = max(nx,ny), n = min(nx,ny),
+/ p = exp(-2 z^2 - 2 z (m+2n) / (3 sqrt(m n (m+n)))), clipped to [0,1].
+.htest.ks_alt:{[x;y;alt]
   nx:count x;
   ny:count y;
   .htest.validate[(nx>0) and ny>0;"both samples must be non-empty"];
+  .htest.validate_alt alt;
   pts:asc distinct x,y;
   fx:{[xs;t] (sum xs<=t)%count xs}[x;] each pts;
   fy:{[ys;t] (sum ys<=t)%count ys}[y;] each pts;
-  d:max abs fx-fy;
+  d:$[alt=`greater;max fx-fy;alt=`less;max fy-fx;max abs fx-fy];
   en:sqrt (nx*ny)%nx+ny;
   / scipy.ks_2samp(method='asymp') uses lam = en * D (no Stephens correction).
   / Edge case: D=0 (samples have identical empirical CDFs) -> SF(0) = 1.
   / The asymptotic series sum (-1)^(k-1) at lam=0 doesn't converge, so handle
   / explicitly.
   lam:en*d;
-  pval:$[d=0f;
+  pval:$[alt<>`two.sided;
+    [m:`float$nx|ny;
+     n:`float$nx&ny;
+     z:(sqrt (m*n)%m+n)*d;
+     0f|1f&exp (neg 2f*z*z)-(2f*z*m+2f*n)%3f*sqrt m*n*m+n];
+    d=0f;
     1f;
     [ks_terms:1+til 100;
      signs:`float$xexp[-1f;ks_terms-1];
      0f|1f&2f*sum signs*exp neg 2f*(ks_terms*ks_terms)*lam*lam]];
-  `statistic`df`p_value`method`alternative`ci!(d;0n;pval;"Two-sample Kolmogorov-Smirnov test";"two.sided";(0n;0n))
+  `statistic`df`p_value`method`alternative`ci!(d;0n;pval;"Two-sample Kolmogorov-Smirnov test";string alt;(0n;0n))
  };
+.htest.ks:{[x;y] .htest.ks_alt[x;y;`two.sided]};
 
 /=============================================================================
 / 8. Mann-Whitney U Test (Wave 5)
@@ -291,10 +302,11 @@
 / tie correction and continuity correction, matching scipy.stats.mannwhitneyu
 / with method='asymptotic' and use_continuity=True. Returns U1 (sum of ranks
 / of x minus the offset), which is what scipy reports.
-.htest.mannwhitney:{[x;y]
+.htest.mannwhitney_alt:{[x;y;alt]
   nx:count x;
   ny:count y;
   .htest.validate[(nx>0) and ny>0;"both samples must be non-empty"];
+  .htest.validate_alt alt;
   Nt:nx+ny;
   combined:x,y;
   ranks:.htest._ranks combined;
@@ -306,11 +318,14 @@
   tsz:`float$value count each g;
   tie_adj:sum (tsz*tsz*tsz)-tsz;
   var_u:((nx*ny)%12f)*((Nt+1f)-tie_adj%Nt*Nt-1f);
-  / Continuity correction
-  z:((abs U1-mu)-0.5)%sqrt var_u;
-  pval:2f*1f-.dist.pnorm[abs z;0f;1f];
-  `statistic`df`p_value`method`alternative`ci!(U1;0n;pval;"Mann-Whitney U test (Wilcoxon rank-sum)";"two.sided";(0n;0n))
+  / Continuity correction; the upper tail is the CDF of the negated z.
+  sig:sqrt var_u;
+  pval:$[alt=`greater;.dist.pnorm[neg ((U1-mu)-0.5)%sig;0f;1f];
+    alt=`less;.dist.pnorm[((U1-mu)+0.5)%sig;0f;1f];
+    [z:((abs U1-mu)-0.5)%sig;2f*1f-.dist.pnorm[abs z;0f;1f]]];
+  `statistic`df`p_value`method`alternative`ci!(U1;0n;pval;"Mann-Whitney U test (Wilcoxon rank-sum)";string alt;(0n;0n))
  };
+.htest.mannwhitney:{[x;y] .htest.mannwhitney_alt[x;y;`two.sided]};
 
 /=============================================================================
 / 9. Wilcoxon Signed-Rank Test (Wave 5)
@@ -321,12 +336,13 @@
 / tie correction and continuity correction, matching
 / scipy.stats.wilcoxon(method='approx', correction=True). Returns W+ as the
 / statistic (scipy reports min(W+, W-); we adjust in the tieout test).
-.htest.wilcoxon:{[x;y]
+.htest.wilcoxon_alt:{[x;y;alt]
   .htest.validate[(count x)=count y;"x and y must have the same length"];
   d:x-y;
   d:d where not d=0f;
   n:count d;
   .htest.validate[n>0;"all paired differences are zero"];
+  .htest.validate_alt alt;
   ad:abs d;
   ranks:.htest._ranks ad;
   W_plus:sum ranks where d>0f;
@@ -338,11 +354,14 @@
   tsz:`float$value count each g;
   tie_adj:(sum (tsz*tsz*tsz)-tsz)%48f;
   var_w:var_w-tie_adj;
-  / Continuity correction
-  z:((abs W_plus-mu)-0.5)%sqrt var_w;
-  pval:2f*1f-.dist.pnorm[abs z;0f;1f];
-  `statistic`df`p_value`method`alternative`ci!(W_plus;0n;pval;"Wilcoxon signed-rank test";"two.sided";(0n;0n))
+  / Continuity correction; the upper tail is the CDF of the negated z.
+  sig:sqrt var_w;
+  pval:$[alt=`greater;.dist.pnorm[neg ((W_plus-mu)-0.5)%sig;0f;1f];
+    alt=`less;.dist.pnorm[((W_plus-mu)+0.5)%sig;0f;1f];
+    [z:((abs W_plus-mu)-0.5)%sig;2f*1f-.dist.pnorm[abs z;0f;1f]]];
+  `statistic`df`p_value`method`alternative`ci!(W_plus;0n;pval;"Wilcoxon signed-rank test";string alt;(0n;0n))
  };
+.htest.wilcoxon:{[x;y] .htest.wilcoxon_alt[x;y;`two.sided]};
 
 /=============================================================================
 / 10. Jarque-Bera Normality Test (Wave 5)

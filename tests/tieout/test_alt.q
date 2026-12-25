@@ -38,3 +38,24 @@ refh:.j.k raze read0 `:tests/reference/htest.json;
 .tst.run_alt_cases["ftest_alt";refh`ftest_alt;{[c] .htest.ftest_alt[c`x;c`y;`$c`alt]};1e-10;1e-9;(0f;0w)];
 .tst.run_alt_cases["cortest_alt";refh`cortest_alt;{[c] .htest.cortest_alt[c`x;c`y;`$c`alt]};1e-10;1e-9;(-1f;1f)];
 .tst.run_alt_cases["proptest_alt";refh`proptest_alt;{[c] .htest.proptest_alt[c`x;c`n;c`p0;`$c`alt]};1e-6;1e-6;(0f;1f)];
+
+/ Nonparametric tests (wave 9b). The CI is (0n;0n) in every direction.
+/ p-values: 1e-6 for the pnorm-based tests (pnorm floor), 1e-9 for one-sided KS.
+.tst.run_alt_np_cases:{[name;cases;fn;stol;ptol]
+  i:0;
+  while[i<count cases;
+    c:cases i;
+    nm:name,"[",string[i],"/",(c`alt),"] ";
+    res:fn c;
+    .tst.assert_approx[nm,"statistic";`float$res`statistic;`float$c`statistic;stol];
+    .tst.assert_approx[nm,"p_value";res`p_value;c`p_value;ptol];
+    .tst.assert_equal[nm,"alternative";res`alternative;c`alt];
+    .tst.assert[nm,"ci is (0n;0n)";all null res`ci];
+    i+:1];
+ };
+
+-1 "\nOne-sided nonparametric tests:";
+refn:.j.k raze read0 `:tests/reference/nonparam.json;
+.tst.run_alt_np_cases["mannwhitney_alt";refn`mannwhitney_alt;{[c] .htest.mannwhitney_alt[c`x;c`y;`$c`alt]};1e-10;1e-6];
+.tst.run_alt_np_cases["wilcoxon_alt";refn`wilcoxon_alt;{[c] .htest.wilcoxon_alt[c`x;c`y;`$c`alt]};1e-10;1e-6];
+.tst.run_alt_np_cases["ks_alt";refn`ks_alt;{[c] .htest.ks_alt[c`x;c`y;`$c`alt]};1e-10;1e-9];
