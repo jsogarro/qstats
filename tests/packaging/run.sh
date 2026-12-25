@@ -1,22 +1,41 @@
 #!/bin/sh
 # Packaging tests: qstats loads from any working directory, from a vendored path,
 # through QHOME, and as the single-file bundle. Needs kdb+ 4.1 (q on PATH, QHOME
-# set, a licence) and sha256sum:
+# set, a licence) and sha256sum or shasum:
 #   sh tests/packaging/run.sh
-# A scenario passes only when its marker is printed, so a q that fails to start
-# or to load cannot pass. Everything is copied to a temp dir; the repo is not written.
+# A scenario passes only when its command exits 0 and prints its marker, so a q
+# that fails to start or to load cannot pass. Everything is copied to a temp dir;
+# the repo is not written.
 set -u
+unset CDPATH
+: "${QHOME:?set QHOME to your q home directory}"
 W=$(cd "$(dirname "$0")/../.." && pwd)
-T=$(mktemp -d)
+T=$(mktemp -d) && [ -n "$T" ] && [ -d "$T" ] || exit 1
+T=$(cd "$T" && pwd)
+trap 'rm -rf "$T"' EXIT INT TERM HUP
 pass=0; fail=0
 
 # check <name> <cwd> <marker> <command...>
 check(){
   nm=$1; dir=$2; want=$3; shift 3
-  out=$(cd "$dir" && "$@" </dev/null 2>&1)
-  if printf '%s\n' "$out" | grep -q -- "$want"; then pass=$((pass+1)); echo "  PASS: $nm"
-  else fail=$((fail+1)); echo "  FAIL: $nm"; printf '%s\n' "$out" | head -6 | sed 's/^/        /'; fi
+  out=$(cd "$dir" && "$@" </dev/null 2>&1); rc=$?
+  if [ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -q -- "$want"; then pass=$((pass+1)); echo "  PASS: $nm"
+  else fail=$((fail+1)); echo "  FAIL: $nm (rc=$rc)"; printf '%s\n' "$out" | head -6 | sed 's/^/        /'; fi
 }
+# check_exact <name> <cwd> <exact-line> <command...>
+check_exact(){
+  nm=$1; dir=$2; want=$3; shift 3
+  out=$(cd "$dir" && { "$@" </dev/null 2>&1; r=$?; printf x; exit "$r"; }); rc=$?
+  want_x=$(printf '%s\nx' "$want")
+  if [ "$rc" -eq 0 ] && [ "$out" = "$want_x" ]; then pass=$((pass+1)); echo "  PASS: $nm"
+  else fail=$((fail+1)); echo "  FAIL: $nm (rc=$rc)"; printf '%s\n' "${out%x}" | head -6 | sed 's/^/        /'; fi
+}
+verify_sha256(){
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum -c "$1"
+  else shasum -a 256 -c "$1"; fi
+}
+run_with_stdin(){ inp=$1; shift; "$@" < "$inp"; }
+run_qhome_no_qlic(){ (unset QLIC; env QHOME="$1" QLIC="${QLIC:-$QHOME}" q "$2" -q); }
 # main <file> <path>: a consumer script that loads <path>, then the smoke check
 main(){ printf '.t.cwd:system "cd";\n\\l %s\n\\l %s\n' "$2" "$T/smoke.q" > "$1"; }
 
@@ -33,13 +52,16 @@ echo "== loader"
 main "$T/in.q" src/load.q
 check "in-repo: load src/load.q from the repo root" "$T/repo" "SMOKE OK" q "$T/in.q" -q
 printf '.t.cwd:"%s";\n\\l %s\n' "$T/repo" "$T/smoke.q" > "$T/stdin.q"
-check "in-repo: q src/load.q on the command line" "$T/repo" "SMOKE OK" sh -c "q src/load.q -q <'$T/stdin.q'"
+check "in-repo: q src/load.q on the command line" "$T/repo" "SMOKE OK" run_with_stdin "$T/stdin.q" q src/load.q -q
 main "$T/proj/main.q" lib/qstats/src/load.q
 check "vendored: relative path from the consumer root" "$T/proj" "SMOKE OK" q main.q -q
 main "$T/abs.q" "$T/proj/lib/qstats/src/load.q"
 check "vendored: absolute path from /" / "SMOKE OK" q "$T/abs.q" -q
 main "$T/qh.q" qstats/src/load.q
-check "QHOME: load qstats/src/load.q from an unrelated directory" "$T/other" "SMOKE OK" env QHOME="$T/qh" q "$T/qh.q" -q
+check "QHOME: load qstats/src/load.q from an unrelated directory" "$T/other" "SMOKE OK" env QHOME="$T/qh" QLIC="${QLIC:-$QHOME}" q "$T/qh.q" -q
+if [ -f "$QHOME/kc.lic" ] || [ -f "$QHOME/k4.lic" ]; then
+  check "QHOME: works with QLIC unset when license lives in original QHOME" "$T/other" "SMOKE OK" run_qhome_no_qlic "$T/qh" "$T/qh.q"
+fi
 printf '.t.cwd:system "cd";\n{system "l lib/qstats/src/load.q"}[];\n\\l %s\n' "$T/smoke.q" > "$T/proj/fn.q"
 check "vendored: loaded from inside a function" "$T/proj" "SMOKE OK" q fn.q -q
 check "space in path: in-repo load" "$T/sp ace/lib/qstats" "SMOKE OK" q "$T/in.q" -q
@@ -50,8 +72,13 @@ check "failing module: error surfaces and the working directory is restored" "$T
 
 printf '.t.cwd:system "cd";\nvalue "\\n" sv read0 `:src/load.q;\n\\l %s\n' "$T/smoke.q" > "$T/text.q"
 check "no file path recorded (loader evaluated from text): loads from src/ under the working directory" "$T/repo" "SMOKE OK" q "$T/text.q" -q
-printf '.t.cwd:system "cd";\nr:@[value;"\\n" sv read0 hsym `$"%s/repo/src/load.q";{x}];\n-1 $[(r like "src*") and (.t.cwd~system "cd") and ()~key `:src;"NOSRC OK";"NOSRC FAIL ",-3!r];\nexit 0;\n' "$T" > "$T/nosrc.q"
-check "no file path recorded in empty dir: fails with src error, does not create src/, preserves cwd" "$T/nosrc" "NOSRC OK" env QHOME="$T/qh" q "$T/nosrc.q" -q
+cat <<'EOF' > "$T/nosrc.q"
+.t.cwd:system "cd";
+r:@[value;"\n" sv read0 hsym `$getenv `QSTATS_LOADER;{x}];
+-1 $[(r like "src*") and (.t.cwd~system "cd") and ()~key `:src;"NOSRC OK";"NOSRC FAIL ",-3!r];
+exit 0;
+EOF
+check "no file path recorded in empty dir: fails with src error, does not create src/, preserves cwd" "$T/nosrc" "NOSRC OK" env QHOME="$T/qh" QLIC="${QLIC:-$QHOME}" QSTATS_LOADER="$T/repo/src/load.q" q "$T/nosrc.q" -q
 nosrc_dir=OK; [ -e "$T/nosrc/src" ] && nosrc_dir=CREATED
 check "no file path recorded in empty dir: src/ not created on disk" / "^OK$" echo "$nosrc_dir"
 check "trailing space in path: in-repo load" "$T/trail " "SMOKE OK" q "$T/in.q" -q
@@ -63,35 +90,73 @@ nan_last=$(printf '%s\n' "$nan_out" | tail -1)
 check "smoke.q rejects NaN with exit 1 and SMOKE FAIL" / "^rc=1 SMOKE FAIL$" echo "rc=$nan_rc $nan_last"
 
 echo "== bundle"
-v=$(sed -n 's/^## \[\([0-9.]*\)\].*/\1/p' "$T/repo/CHANGELOG.md" | head -1)
+v=$(sed -n 's/^## \[\([0-9][^]]*\)\].*/\1/p' "$T/repo/CHANGELOG.md" | head -1)
 check "build_bundle.sh $v builds dist/qstats.q" "$T/repo" "^built dist/qstats.q" sh scripts/build_bundle.sh "$v"
-check "first line names the version" "$T/repo" "^/ qstats $v " head -1 dist/qstats.q
-check "checksum file verifies" "$T/repo/dist" "qstats.q: OK" sha256sum -c qstats.q.sha256
-want_notes=$(sed -n "/^## \[$v\]/,/^## \[/p" "$T/repo/CHANGELOG.md" | grep -v '^## \[')
-notes=NOTES-DIFFER; [ -n "$want_notes" ] && [ "$want_notes" = "$(cat "$T/repo/dist/release-notes.md" 2>/dev/null)" ] && notes=NOTES-OK
+first_line=$(head -1 "$T/repo/dist/qstats.q" 2>/dev/null)
+ver_ok=NO
+case $first_line in "/ qstats $v "*) ver_ok=OK ;; esac
+check "first line names the version" / "^OK$" echo "$ver_ok"
+check "checksum file verifies" "$T/repo/dist" "qstats.q: OK" verify_sha256 qstats.q.sha256
+V=$v awk '
+  BEGIN { h = "## [" ENVIRON["V"] "]"; p = 0 }
+  /^## \[/ { p = ($0 == h || index($0, h " ") == 1); next }
+  /^\[[^]]+\]:[[:space:]]/ { p = 0; next }
+  p
+' "$T/repo/CHANGELOG.md" > "$T/want-notes.md"
+notes=NOTES-DIFFER; [ -s "$T/want-notes.md" ] && cmp -s "$T/want-notes.md" "$T/repo/dist/release-notes.md" && notes=NOTES-OK
 check "release notes are the [$v] section of CHANGELOG.md" / "^NOTES-OK$" echo "$notes"
 (cd "$T/repo" && sh scripts/build_bundle.sh 9.9.9 >"$T/rej.out" 2>&1); rc=$?
 check "build_bundle.sh exits 1 for a version missing from CHANGELOG.md" / "^rc=1 CHANGELOG.md has no \[9.9.9\] section" echo "rc=$rc $(cat "$T/rej.out")"
+(cd "$T/repo" && sh scripts/build_bundle.sh '1.1..' >"$T/wild.out" 2>&1); rc=$?
+check "build_bundle.sh rejects regex wildcard version 1.1.." / "^rc=1$" echo "rc=$rc"
+cp -R "$T/repo" "$T/repo_100"
+rm -rf "$T/repo_100/dist"
+(cd "$T/repo_100" && sh scripts/build_bundle.sh 1.0.0 >/dev/null 2>&1); rc100=$?
+leak=OK
+if [ "$rc100" -ne 0 ] || grep -q '^\[[^]]*\]:[[:space:]]' "$T/repo_100/dist/release-notes.md" 2>/dev/null; then leak=LEAK; fi
+check "build_bundle.sh 1.0.0 omits footer link references from release-notes.md" / "^OK$" echo "$leak"
+cp -R "$T/repo" "$T/repo_atom"
+printf '/ sentinel bundle\n' > "$T/repo_atom/dist/qstats.q"
+rm "$T/repo_atom/src/tests.q"
+(cd "$T/repo_atom" && sh scripts/build_bundle.sh "$v" >/dev/null 2>&1); rcatom=$?
+atom=CORRUPT
+[ "$rcatom" -ne 0 ] && [ "$(cat "$T/repo_atom/dist/qstats.q")" = "/ sentinel bundle" ] && atom=PRESERVED
+check "build_bundle.sh fails atomically on missing module without corrupting dist/qstats.q" / "^PRESERVED$" echo "$atom"
+cp -R "$T/repo" "$T/repo_nonl"
+rm -rf "$T/repo_nonl/dist"
+tr -d '\n' < "$T/repo_nonl/LICENSE" > "$T/repo_nonl/LICENSE.tmp" && mv "$T/repo_nonl/LICENSE.tmp" "$T/repo_nonl/LICENSE"
+(cd "$T/repo_nonl" && sh scripts/build_bundle.sh "$v" >/dev/null 2>&1)
+main "$T/nonl.q" "$T/repo_nonl/dist/qstats.q"
+check_exact "bundle built with LICENSE lacking trailing newline prints SMOKE OK" "$T/other" "SMOKE OK" q "$T/nonl.q" -q
+cp -R "$T/repo" "$T/repo_cmt"
+rm -rf "$T/repo_cmt/dist"
+{ printf '/ see also "load.q" for details\n'; cat "$T/repo_cmt/src/load.q"; } > "$T/repo_cmt/src/load.q.tmp" && mv "$T/repo_cmt/src/load.q.tmp" "$T/repo_cmt/src/load.q"
+(cd "$T/repo_cmt" && sh scripts/build_bundle.sh "$v" >/dev/null 2>&1)
+inlined=OK
+grep -q '^/ ---- src/load\.q$' "$T/repo_cmt/dist/qstats.q" 2>/dev/null && inlined=INLINED
+check "build_bundle.sh ignores quoted .q names in src/load.q comments" / "^OK$" echo "$inlined"
+
 cp "$T/repo/dist/qstats.q" "$T/b/" 2>/dev/null; cp "$T/repo/dist/qstats.q" "$T/qh/" 2>/dev/null; cp "$T/repo/dist/qstats.q" "$T/sp ace/lib/" 2>/dev/null
 main "$T/b_abs.q" "$T/b/qstats.q"
-check "bundle: absolute path from /" / "SMOKE OK" q "$T/b_abs.q" -q
+check_exact "bundle: absolute path from /" / "SMOKE OK" q "$T/b_abs.q" -q
 main "$T/b_qh.q" qstats.q
-check "bundle: QHOME, load qstats.q from an unrelated directory" "$T/other" "SMOKE OK" env QHOME="$T/qh" q "$T/b_qh.q" -q
+check_exact "bundle: QHOME, load qstats.q from an unrelated directory" "$T/other" "SMOKE OK" env QHOME="$T/qh" QLIC="${QLIC:-$QHOME}" q "$T/b_qh.q" -q
 main "$T/sp ace/b.q" lib/qstats.q
-check "bundle: relative path, space in the working directory" "$T/sp ace" "SMOKE OK" q b.q -q
+check_exact "bundle: relative path, space in the working directory" "$T/sp ace" "SMOKE OK" q b.q -q
 
 echo "== full suite"
-src_line=$(cd "$T/repo" && q tests/run_all.q -q </dev/null 2>&1 | grep 'RESULTS:')
+src_out=$(cd "$T/repo" && q tests/run_all.q -q </dev/null 2>&1); src_rc=$?
+src_line=$(printf '%s\n' "$src_out" | grep 'RESULTS:' || true)
 mv "$T/repo/src" "$T/repo/src.hidden"
-bun_line=$(cd "$T/repo" && QSTATS_LIB="$T/b/qstats.q" q tests/run_all.q -q </dev/null 2>&1 | grep 'RESULTS:')
+bun_out=$(cd "$T/repo" && QSTATS_LIB="$T/b/qstats.q" q tests/run_all.q -q </dev/null 2>&1); bun_rc=$?
+bun_line=$(printf '%s\n' "$bun_out" | grep 'RESULTS:' || true)
 sp_out=$(cd "$T/repo" && QSTATS_LIB="$T/sp ace/lib/qstats.q" q tests/run_all.q -q </dev/null 2>&1); sp_rc=$?
-sp_line=$(printf '%s\n' "$sp_out" | grep 'RESULTS:')
-check "suite passes from src/:$src_line" / "passed, 0 failed" echo "$src_line"
-check "suite passes against the bundle with src/ hidden:$bun_line" / "passed, 0 failed" echo "$bun_line"
+sp_line=$(printf '%s\n' "$sp_out" | grep 'RESULTS:' || true)
+check "suite passes from src/:$src_line" / "^rc=0 .*RESULTS: [1-9][0-9]* passed, 0 failed" echo "rc=$src_rc $src_line"
+check "suite passes against the bundle with src/ hidden:$bun_line" / "^rc=0 .*RESULTS: [1-9][0-9]* passed, 0 failed" echo "rc=$bun_rc $bun_line"
 check "suite passes when QSTATS_LIB path contains a space:$sp_line" / "^rc=0 .*RESULTS: [1-9][0-9]* passed, 0 failed" echo "rc=$sp_rc $sp_line"
 same=DIFFERENT; [ -n "$src_line" ] && [ "$src_line" = "$bun_line" ] && [ "$src_line" = "$sp_line" ] && same=SAME
 check "bundle and src/ run the same tests" / "^SAME$" echo "$same"
 
-rm -rf "$T"
 echo "PACKAGING: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

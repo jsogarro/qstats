@@ -2,23 +2,71 @@
 # Build the release files into dist/: qstats.q (every src/ module in one file),
 # qstats.q.sha256 and release-notes.md (the version's CHANGELOG.md section).
 # Usage: scripts/build_bundle.sh <version>     e.g. scripts/build_bundle.sh 1.1.0
-# The GitHub release of tag v<version> carries the first two files:
+# Cut the GitHub release of tag v<version> as a draft first, check the page, then publish:
 #   gh release create v<version> dist/qstats.q dist/qstats.q.sha256 \
-#     --verify-tag --notes-file dist/release-notes.md
+#     --verify-tag --draft --title "qstats <version>" --notes-file dist/release-notes.md
+#   gh release edit v<version> --draft=false
 set -eu
 v=${1:?usage: scripts/build_bundle.sh <version>}
+case $v in
+  ''|[!0-9]*|*[!0-9A-Za-z._-]*)
+    echo "invalid version: $v" >&2; exit 1 ;;
+esac
+unset CDPATH
 cd "$(dirname "$0")/.."
-grep -q "^## \[$v\]" CHANGELOG.md || { echo "CHANGELOG.md has no [$v] section" >&2; exit 1; }
-mods=$(grep -o '"[a-z_]*\.q"' src/load.q | tr -d '"')
+mods=$(awk '
+  /^[[:space:]]*\// { next }
+  index($0, "system each \"l \"") {
+    s = $0
+    while (match(s, /"[A-Za-z0-9_-]+\.q"/)) {
+      print substr(s, RSTART + 1, RLENGTH - 2)
+      s = substr(s, RSTART + RLENGTH)
+    }
+  }
+' src/load.q)
 [ -n "$mods" ] || { echo "no module names found in src/load.q" >&2; exit 1; }
-commit=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
+for m in $mods; do
+  [ -f "src/$m" ] || { echo "missing module: src/$m" >&2; exit 1; }
+done
 mkdir -p dist
+stage=$(mktemp -d dist/.stage.XXXXXX)
+trap 'rm -rf "$stage"' EXIT INT TERM HUP
+rc=0
+V=$v awk '
+  BEGIN { h = "## [" ENVIRON["V"] "]"; p = 0; found = 0; nonempty = 0 }
+  /^## \[/ {
+    if ($0 == h || index($0, h " ") == 1) { p = 1; found = 1 }
+    else { p = 0 }
+    next
+  }
+  /^\[[^]]+\]:[[:space:]]/ { p = 0; next }
+  p {
+    print
+    if ($0 ~ /[^[:space:]]/) nonempty = 1
+  }
+  END {
+    if (!found) exit 2
+    if (!nonempty) exit 3
+  }
+' CHANGELOG.md > "$stage/release-notes.md" || rc=$?
+if [ "$rc" -eq 2 ]; then echo "CHANGELOG.md has no [$v] section" >&2; exit 1; fi
+if [ "$rc" -eq 3 ]; then echo "CHANGELOG.md [$v] section is empty" >&2; exit 1; fi
+if [ "$rc" -ne 0 ]; then exit "$rc"; fi
+commit=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
 {
   echo "/ qstats $v (commit $commit): single-file bundle of src/, built by scripts/build_bundle.sh"
   echo "/ https://github.com/jsogarro/qstats"
-  echo "/"; cat LICENSE; printf '\\\n'
-  for m in $mods; do echo "/ ---- src/$m"; cat "src/$m"; done
-} > dist/qstats.q
-awk -v h="## [$v]" '/^## \[/{p=index($0,h)==1;next} p' CHANGELOG.md > dist/release-notes.md
-(cd dist && if command -v sha256sum >/dev/null; then sha256sum qstats.q; else shasum -a 256 qstats.q; fi > qstats.q.sha256)
+  echo "/"
+  awk 1 LICENSE
+  printf '\\\n'
+  for m in $mods; do
+    echo "/ ---- src/$m"
+    awk 1 "src/$m"
+  done
+} > "$stage/qstats.q"
+(cd "$stage" && if command -v sha256sum >/dev/null 2>&1; then sha256sum qstats.q; else shasum -a 256 qstats.q; fi > qstats.q.sha256)
+mv "$stage/qstats.q" dist/qstats.q
+mv "$stage/qstats.q.sha256" dist/qstats.q.sha256
+mv "$stage/release-notes.md" dist/release-notes.md
+rmdir "$stage"
 echo "built dist/qstats.q ($(wc -l < dist/qstats.q | tr -d ' ') lines)"
