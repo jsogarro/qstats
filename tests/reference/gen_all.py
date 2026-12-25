@@ -660,6 +660,58 @@ def gen_nonparam():
     print(f"  nonparam.json: {n_cases} test groups across {len(data)} functions")
 
 
+def dw_monte_carlo_pvalue(X, dw_stat, draws=400_000, seed=20260101):
+    """P(DW <= dw_stat) under H0 by simulation: e = M eps, eps ~ N(0, I).
+
+    Returns (p, standard error). Independent of any moment approximation.
+    """
+    n = X.shape[0]
+    rng = np.random.default_rng(seed)
+    M = np.eye(n) - X @ np.linalg.solve(X.T @ X, X.T)
+    e = rng.standard_normal((draws, n)) @ M
+    d = (np.diff(e, axis=1)**2).sum(axis=1) / (e**2).sum(axis=1)
+    p = float(np.mean(d <= dw_stat))
+    return p, float(np.sqrt(p * (1 - p) / draws))
+
+
+def dw_exact_pvalue(X, dw_stat):
+    """P(DW <= dw_stat) under H0 by Imhof (1961) inversion over the eigenvalues
+    of M A M. Agrees with lmtest's exact Pan p-value to 1e-13 at n=30.
+    """
+    from scipy.integrate import quad
+    n, p = X.shape
+    M = np.eye(n) - X @ np.linalg.solve(X.T @ X, X.T)
+    D = np.diff(np.eye(n), axis=0)
+    c = np.sort(np.linalg.eigvalsh(M @ D.T @ D @ M))[p:] - dw_stat
+
+    def integrand(u):
+        log_rho = 0.25 * np.log1p((c * u)**2).sum()
+        return np.sin(0.5 * np.arctan(c * u).sum()) * np.exp(-log_rho) / u
+
+    val, _ = quad(integrand, 0, np.inf, limit=2000, epsabs=1e-13)
+    return 0.5 - val / np.pi
+
+
+def r_dwtest_pvalue(X, y):
+    """P(DW <= d) from R lmtest::dwtest(alternative='greater'), default method.
+
+    Pan's exact method below n=100, a normal approximation above.
+    """
+    import subprocess
+    import tempfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "d.csv"
+        np.savetxt(path, np.column_stack([y, X[:, 1:]]), delimiter=",")
+        code = ('suppressMessages(library(lmtest));'
+                f'd<-read.csv("{path}",header=FALSE);'
+                'm<-lm(V1~.,data=d);'
+                'cat(format(dwtest(m,alternative="greater")$p.value,digits=15))')
+        out = subprocess.run(["Rscript", "-e", code], capture_output=True,
+                             text=True, check=True).stdout
+        return float(out)
+
+
 def gen_diagnostics():
     """Generate reference values for Wave 6 regression diagnostics."""
     import statsmodels.api as sm
@@ -708,38 +760,27 @@ def gen_diagnostics():
 
     data["durbin_watson"] = float(durbin_watson(model.resid))
 
-    # Durbin-Watson p-value via Pan's beta approximation (eigenvalue-based)
-    # statsmodels doesn't compute this, so implement it here
-    def durbin_watson_pvalue(dw_stat, X, n, p):
-        # Construct A (differencing matrix)
-        A = np.zeros((n, n))
-        for i in range(1, n):
-            A[i, i] = 1
-            A[i, i-1] = -1
-        # Compute M = I - H
-        H = X @ np.linalg.inv(X.T @ X) @ X.T
-        M = np.eye(n) - H
-        # Eigenvalues of M @ A @ M
-        MAM = M @ A @ M
-        eigvals = np.linalg.eigvalsh(MAM)  # symmetric, so eigvalsh
-        # Mean and variance
-        mu = eigvals.sum() / (n - p)
-        var = 2 * (np.sum(eigvals**2) - eigvals.sum()**2 / (n - p)) / (n - p)**2
-        # Guard against zero variance
-        if var < 1e-12:
-            var = 1e-12
-        # Beta parameters
-        a = mu * (mu * (4 - mu) / var - 1) / 2
-        b = (4 - mu) * a / mu if mu > 1e-12 else a
-        # p-value
-        x = dw_stat / 4.0
-        from scipy.stats import beta
-        pval = beta.cdf(x, a, b)
-        return float(pval)
+    # Independent references: lmtest::dwtest (exact Pan at n=30) and simulation.
+    data["durbin_watson_pvalue"] = r_dwtest_pvalue(X, y)
+    mc_p, mc_se = dw_monte_carlo_pvalue(X, data["durbin_watson"])
+    data["durbin_watson_pvalue_mc"] = {"p": mc_p, "se": mc_se}
 
-    data["durbin_watson_pvalue"] = durbin_watson_pvalue(
-        data["durbin_watson"], X, n, X.shape[1]
-    )
+    # n=1000 case: AR(1) errors so the p-value is not saturated at 0 or 1.
+    # Guards the trace-based moments in .diag.durbin_watson at large n. lmtest
+    # cannot serve here: its exact method fails at n=1000 and its normal
+    # approximation is 3.7e-5 off, so the reference is the Imhof exact value.
+    nl = 1000
+    Xl = np.hstack([np.ones((nl, 1)), rng.standard_normal((nl, 2))])
+    el = np.zeros(nl)
+    for i in range(1, nl):
+        el[i] = 0.05 * el[i - 1] + rng.standard_normal()
+    yl = Xl @ np.array([1.0, 2.0, -1.0]) + el
+    ml = sm.OLS(yl, Xl).fit()
+    dwl = float(durbin_watson(ml.resid))
+    data["durbin_watson_large"] = {
+        "X": Xl[:, 1:].tolist(), "y": yl.tolist(), "durbin_watson": dwl,
+        "exact_pvalue": dw_exact_pvalue(Xl, dwl),
+    }
 
     bp = het_breuschpagan(model.resid, X)
     # statsmodels het_breuschpagan returns (lm_stat, lm_pvalue, fvalue, f_pvalue)

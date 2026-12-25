@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `.dist.rgamma`, `.dist.rbeta` and `.dist.rpois` raised `'type` for any `n ≥ 1`; they now return `n` draws.
 - `.dist.rgamma` Marsaglia-Tsang acceptance test had an operator-precedence error that inflated the variance by about 4%.
 - `.dist.rpois` underflowed `exp(-λ)` for λ above about 745 (λ = 1000 averaged 746); draws are now generated in log space.
+- `.diag.durbin_watson` p-value was wrong (≈1 for most inputs): it used a one-sided difference matrix instead of D'D, and a beta parameter divisor of 2 instead of 4. It now matches `lmtest::dwtest` (exact Pan at n=30: 0.5508 vs the old 0.99984; Monte Carlo 0.5504) to ~1e-3. The `alternative` field is now `"greater"` (the p-value is P(DW <= d)) instead of `"two.sided"`.
+- `.diag.durbin_watson` raises `invalid_arg` when n = p + 1, where the null distribution of DW is a point mass and no p-value exists.
+- `.diag.durbin_watson` is O(n p²) instead of O(n³): n=1000 takes ~1 ms instead of 23 s, n=2000 ~1 ms instead of 96 s.
 
 ### Added
 - Moment-matching tests (mean and variance, 5 standard errors at N = 100000) for the `.dist` random-variate generators.
