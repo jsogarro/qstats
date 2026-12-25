@@ -55,6 +55,8 @@ test_rt each 0.5,1f,1.5,2f,2.5,5f,10f,30f;
 samp_t_tiny:.dist.rt[2000;0.005];
 .tst.assert_equal["rt small df=0.005 no nulls";sum null samp_t_tiny;0i];
 .tst.assert["rt small df=0.005 finite above 1e170";0<sum (1e170<abs samp_t_tiny) and 0w>abs samp_t_tiny];
+samp_t_sub:.dist.rt[5;5e-324];
+.tst.assert["rt subnormal df=5e-324 no nulls and infinite";(0i=sum null samp_t_sub) and all 0w=abs samp_t_sub];
 
 samp_t:.dist.rt[N;5f];
 med_t:(asc samp_t)`long$N%2;
@@ -73,6 +75,9 @@ test_rf:{[df1;df2]
 test_rf[0.5;1.5];
 test_rf[1.5;0.5];
 test_rf[1f;1f];
+test_rf[0.5;5f];
+test_rf[1f;10f];
+test_rf[5f;0.5];
 test_rf[5f;2f];
 test_rf[5f;10f];
 test_rf[10f;10f];
@@ -82,8 +87,14 @@ samp_f_tiny:.dist.rf[2000;0.005;0.005];
 .tst.assert_equal["rf small df=(0.005,0.005) no nulls";sum null samp_f_tiny;0i];
 .tst.assert["rf small df=(0.005,0.005) finite above 1e100 and below 1e-100";(0<sum (samp_f_tiny>1e100)&samp_f_tiny<0w) and 0<sum (samp_f_tiny>0f)&samp_f_tiny<1e-100];
 system "S 42";
-.tst.assert_equal["rf near-DBL_MIN df=(3e-308,3e-308) no nulls";sum null .dist.rf[500;3e-308;3e-308];0i];
-.tst.assert_equal["rf subnormal df=(5e-324,5e-324) no nulls";sum null .dist.rf[5;5e-324;5e-324];0i];
+samp_f_dmin:.dist.rf[500;3e-308;3e-308];
+.tst.assert["rf near-DBL_MIN df=(3e-308,3e-308) no nulls non-negative";(0i=sum null samp_f_dmin) and (500=count samp_f_dmin) and all samp_f_dmin>=0f];
+.tst.assert_approx["rf near-DBL_MIN df=(3e-308,3e-308) median-1 symmetry";avg samp_f_dmin>1f;0.5;0.08];
+samp_f_sub:.dist.rf[5;5e-324;5e-324];
+.tst.assert["rf subnormal df=(5e-324,5e-324) no nulls in {0,0w}";(0i=sum null samp_f_sub) and all samp_f_sub in 0 0wf];
+.tst.assert_equal["rf asymmetric subnormal df=(5e-324,0.5)";.dist.rf[5;5e-324;0.5];5#0f];
+.tst.assert_equal["rf asymmetric subnormal df=(0.5,5e-324)";.dist.rf[5;0.5;5e-324];5#0w];
+.tst.assert_equal["rf asymmetric subnormal df=(5e-324,5)";.dist.rf[5;5e-324;5f];5#0f];
 system "S 2026";
 
 / ====================================================================

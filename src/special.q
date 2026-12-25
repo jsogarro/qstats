@@ -152,15 +152,22 @@
     .special.betainc_cf[xx;aa;bb]]
  };
 
+/ Log-gamma(a+1) without Lanczos cancellation near a = 0.
+.special._lgamma1p:{[a]
+  $[a<1e-4;
+    a*(-0.57721566490153286+a*(0.82246703342411322+a*(-0.40068563438653143+a*0.27058080842778455)));
+    .special.lgamma[a+1f]]
+ };
+
 / @desc Regularized incomplete gamma P(a,x) - Series expansion helper
 / @param aa:float — shape parameter a > 0
 / @param xx:float — upper limit of integration x >= 0
 / @return float — P(a,x) via series
 .special.gammainc_series:{[aa;xx]
-  / Series: P(a,x) = exp(-x + a*ln(x) - lgamma(a)) * sum(x^n / prod(a+k))
-  lnpre:(neg xx)+(aa*log[xx])-.special.lgamma[aa];
-  sm:1%aa;
-  term:1%aa;
+  / Series: P(a,x) = exp(-x + a*ln(x) - lgamma(a+1)) * sum(x^n / prod(a+k))
+  lnpre:(neg xx)+(aa*log[xx])-.special._lgamma1p[aa];
+  sm:1f;
+  term:1f;
   nn:1;
   while[nn<5000;
     term:term*xx%(aa+nn);
@@ -169,6 +176,25 @@
     nn+:1;
   ];
   (exp lnpre)*sm
+ };
+
+/ Small-a series for (P; Q) without 1 - P cancellation when a < 0.05 and x < a + 1.
+.special._gammainc_small_a_pq:{[aa;xx]
+  u:(aa*log[xx])-.special._lgamma1p[aa];
+  s:0f;
+  pk:1f;
+  k:1;
+  while[k<200;
+    pk:pk*(neg xx)%k;
+    t:pk%(aa+k);
+    s:s+t;
+    if[(abs t)<1e-15*1f+abs s; k:200];
+    k+:1;
+  ];
+  rest:aa*s;
+  eu:exp u;
+  expm1u:$[1e-5>abs u; u*(1f+u*(0.5+u*((1f%6f)+u%24f))); eu-1f];
+  (0f|1f&eu*(1f+rest); 0f|1f&(neg expm1u)-eu*rest)
  };
 
 / @desc Regularized incomplete gamma Q(a,x) - Continued fraction helper
@@ -233,9 +259,12 @@
 / @return float[] — (P(a,x); Q(a,x))
 .special._gammainc_pq:{[aa;xx]
   if[xx<=0f; :(0f;1f)];
+  if[xx=0w; :(1f;0f)];
   if[aa>=1e5; :.special._gammainc_temme_pq[aa;xx]];
   $[xx<aa+1f;
-    [p:.special.gammainc_series[aa;xx]; (p;1f-p)];
+    $[aa<0.05;
+      .special._gammainc_small_a_pq[aa;xx];
+      [p:.special.gammainc_series[aa;xx]; (p;1f-p)]];
     [q:.special.gammainc_cf[aa;xx]; (1f-q;q)]]
  };
 

@@ -176,7 +176,7 @@
 / @param df:float — degrees of freedom (0 < df < 0w, finite)
 / @return float — quantile value
 .dist.qchisq_scalar:{[p;df]
-  .dist.validate[(p>0f)&p<1f;"p must be in (0,1)"];
+  .dist.validate[$[(0>type p) and (abs type p) within 5 9h; (p>0f) and p<1f; 0b];"p must be in (0,1)"];
   .dist.validate[.dist._is_pos_finite df;"df must be finite and positive"];
   dff:"f"$df;
   a:dff%2f;
@@ -184,7 +184,7 @@
   z:.dist.qnorm_scalar[p;0f;1f];
   c:(2f%9f)%dff;
   wh:(1f-c)+z*sqrt c;
-  if[a>1e150; :dff*xexp[wh;3]];
+  if[dff>=1e15; :dff*xexp[wh;3]];
   lga:.special.lgamma a;
   ln2:log 2f;
   y:$[(dff>=2f) and wh>0f;
@@ -223,7 +223,11 @@
     ii+:1];
   exp y
  };
-.dist.qchisq:{[pp;df] .dist.qchisq_scalar[;df] each pp};
+.dist.qchisq:{[pp;df]
+  .dist.validate[.dist._is_pos_finite df;"df must be finite and positive"];
+  if[0=count pp; :`float$()];
+  .dist.qchisq_scalar[;df] each pp
+ };
 
 / @desc Chi-squared random variates via gamma(shape=df/2, rate=1/2)
 / @param nn:long — number of samples (>= 0)
