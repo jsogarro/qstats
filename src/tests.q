@@ -358,6 +358,36 @@
 / 9. Wilcoxon Signed-Rank Test (Wave 5)
 /=============================================================================
 
+/ Signed-rank statistic of d with zero differences dropped: (W+; its null
+/ mean; its tie-corrected sd).
+.htest._wsr:{[d]
+  d:d where not d=0f;
+  n:count d;
+  ranks:.htest._ranks abs d;
+  (sum `float$ranks where d>0f;(n*n+1f)%4f;sqrt ((n*(n+1f)*(2f*n)+1f)%24f)-(.htest._ties abs d)%48f)
+ };
+
+/ Walsh averages (d_i + d_j)/2 for i <= j
+.htest._walsh:{[d] 0.5*raze (til count d)_'d+\:d};
+
+/ Hodges-Lehmann CI for the pseudomedian of d (zeros dropped). Between jumps
+/ |d_i - s| ties only where d values are equal, so sig_c uses the ties of d,
+/ not of |d|. R first evaluates W at the extreme shifts min d and max d and,
+/ unless they reach the critical value, lowers the confidence level with a
+/ warning; that bound is null here. R tests less against z(0.975), not
+/ z(0.95); mirrored for parity.
+.htest._hl_ci1:{[d;alt]
+  n:count d;
+  wz:{[alt;d;s] r:.htest._wsr d-s; zd:r[0]-r 1; (zd-$[alt=`greater;0.5;alt=`less;-0.5;0.5*signum zd])%r 2};
+  wlo:wz[alt;d;min d];
+  whi:wz[alt;d;max d];
+  z:.dist.qnorm[$[alt=`greater;0.95;0.975];0f;1f];
+  okl:(not null wlo) and wlo>=z;
+  okh:(not null whi) and whi<=neg z;
+  ci:.htest._hl_ci[asc .htest._walsh d;sqrt ((n*(n+1f)*(2f*n)+1f)%24f)-(.htest._ties d)%48f;alt;0b];
+  $[alt=`two.sided;$[okl and okh;ci;0n 0n];alt=`greater;$[okl;ci;(0n;0w)];$[okh;ci;(-0w;0n)]]
+ };
+
 / Wilcoxon signed-rank for paired samples. Drops zero differences, ranks
 / |d| with ties averaged, computes W+. Two-sided normal approximation with
 / tie correction and continuity correction, matching
@@ -370,25 +400,31 @@
   n:count d;
   .htest.validate[n>0;"all paired differences are zero"];
   .htest.validate_alt alt;
-  ad:abs d;
-  ranks:.htest._ranks ad;
-  W_plus:sum ranks where d>0f;
-  W_minus:sum ranks where d<0f;
-  mu:(n*n+1f)%4f;
-  var_w:(n*(n+1f)*(2f*n)+1f)%24f;
-  / Tie correction: subtract sum(t^3 - t)/48
-  g:group ad;
-  tsz:`float$value count each g;
-  tie_adj:(sum (tsz*tsz*tsz)-tsz)%48f;
-  var_w:var_w-tie_adj;
+  r:.htest._wsr d;
+  W_plus:r 0;
+  mu:r 1;
+  sig:r 2;
   / Continuity correction; the upper tail is the CDF of the negated z.
-  sig:sqrt var_w;
   pval:$[alt=`greater;.dist.pnorm[neg ((W_plus-mu)-0.5)%sig;0f;1f];
     alt=`less;.dist.pnorm[((W_plus-mu)+0.5)%sig;0f;1f];
     1f&2f*.dist.pnorm[neg ((abs W_plus-mu)-0.5)%sig;0f;1f]];
-  `statistic`df`p_value`method`alternative`ci!(W_plus;0n;pval;"Wilcoxon signed-rank test";string alt;(0n;0n))
+  / ponytail: materializes all n(n+1)/2 Walsh averages (~1.3 s, ~80 MB at the
+  / cap); above 1e7 the CI is not computed. Upgrade: O(n log n) selection (Monahan 1984).
+  ci:$[1e7<0.5*n*n+1;0n 0n;.htest._hl_ci1[d;alt]];
+  `statistic`df`p_value`method`alternative`ci!(W_plus;0n;pval;"Wilcoxon signed-rank test";string alt;ci)
  };
 .htest.wilcoxon:{[x;y] .htest.wilcoxon_alt[x;y;`two.sided]};
+
+/ Hodges-Lehmann pseudomedian of x - y: median of the Walsh averages of the
+/ non-zero differences (R's "(pseudo)median"; R also drops zeros).
+/ O(n^2) time and memory.
+.htest.hl_pseudomedian:{[x;y]
+  .htest.validate[(count x)=count y;"x and y must have the same length"];
+  d:x-y;
+  d:d where not d=0f;
+  .htest.validate[0<count d;"all paired differences are zero"];
+  med .htest._walsh d
+ };
 
 /=============================================================================
 / 10. Jarque-Bera Normality Test (Wave 5)

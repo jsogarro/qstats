@@ -86,3 +86,4 @@ refn:.j.k raze read0 `:tests/reference/nonparam.json;
 
 -1 "\nHodges-Lehmann confidence intervals:";
 .tst.run_hl_cases["mannwhitney_hl";refn`mannwhitney_hl;.htest.mannwhitney_alt;.htest.hl_shift];
+.tst.run_hl_cases["wilcoxon_hl";refn`wilcoxon_hl;.htest.wilcoxon_alt;.htest.hl_pseudomedian];

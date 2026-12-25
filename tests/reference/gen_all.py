@@ -860,6 +860,22 @@ def gen_nonparam():
          {"x": [1.0, 2.0, 3.0, 1.0, 2.0, 1.0, 3.0, 2.0, 3.0, 0.0, 5.0],
           "y": [6.0, 5.0, 2.0, 4.0, 3.0, 1.0, 1.0]}], paired=False)
 
+    pe_x = rng_alt.standard_normal(12).tolist()
+    pe_y = (np.array(pe_x) - 0.3 + rng_alt.standard_normal(12) * 0.7).tolist()
+    # d = x - y has +-0.5 and +-1.0 (the bound moves if sig uses |d| ties)
+    # and one zero difference, which is dropped before the CI.
+    pt_d = [0.5, -0.5, -1.0, 0.5, -0.5, -0.5, -0.5, -1.0, -1.0, -0.5, 3.0, -0.5, 2.5, 0.0]
+    data["wilcoxon_hl"] = hl_cases(
+        [{"x": paired_x, "y": paired_y},             # n=30, odd N, no ties
+         {"x": pw_x, "y": pw_y},                     # n=14
+         {"x": pe_x, "y": pe_y},                     # n=12, even N, no ties
+         {"x": [10.0 + v for v in pt_d], "y": [10.0] * len(pt_d)},
+         {"x": paired_x_ties, "y": paired_y_ties},   # R lowers the level: null bounds
+         # R tests less against z(0.975): W(max d) = -1.888 fails it, z(0.95) would not
+         {"x": [-1.3, 0.6, 0.7, -0.3, -0.4, 0.1], "y": [0.0] * 6},
+         {"x": [2.0, 2.0, 2.0], "y": [1.0, 1.0, 1.0]}],  # all d equal: R gives NaN
+        paired=True)
+
     with open("nonparam.json", "w") as f:
         json.dump(data, f, indent=2)
     n_cases = sum(len(v) for v in data.values())
