@@ -30,6 +30,13 @@ det_actual:.la.det mat4x4;
 / Test condition number
 cond_actual:.la.cond mat4x4;
 .tst.assert_approx["cond(A)";cond_actual;cond_expected;1e-6];
+.tst.assert_equal["cond((1 1;1 1) floats) singular";.la.cond (1 1f;1 1f);0w];
+.tst.assert_equal["cond((1 1;1 1) ints) singular";.la.cond ((1;1);(1;1));0w];
+.tst.assert_equal["cond((1 2;2 4)) singular";.la.cond (1 2f;2 4f);0w];
+.tst.assert_equal["cond((0 0;0 0)) zero";.la.cond (0 0f;0 0f);0w];
+.tst.assert_equal["cond((1 0;0 0)) rank-1";.la.cond (1 0f;0 0f);0w];
+.tst.assert_approx["cond(eye 3)";.la.cond .la.eye 3;1f;1e-12];
+.tst.assert_approx["cond(diag(10,2))";.la.cond (10 0f;0 2f);5f;1e-10];
 
 / Test solve 3x3
 -1 "\nTesting solve 3x3:";

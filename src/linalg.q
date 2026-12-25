@@ -113,16 +113,23 @@
 / Computed via power iteration on M = A^T A (whose eigenvalues are the squared
 / singular values of A): sigma_max = sqrt(lambda_max(M)),
 / sigma_min = sqrt(1 / lambda_max(M^-1)).
-/ The earlier impl used Frobenius cond (||A||_F * ||A^-1||_F), which is a
-/ different metric. 2-norm cond is what numpy/scipy/MATLAB return when called
-/ without a norm argument and is the standard convention.
-/ @param mat:float[][] — input matrix (square, invertible)
-/ @return float — 2-norm condition number
+/ Returns 0w when M is singular (inv M yields nulls/infinities, M is zero, or
+/ numerical indefiniteness gives non-positive lambda_max(M^-1)). For exact
+/ singular matrices such as ((1;1);(1;1)), q's inv returns nulls directly so
+/ cond returns 0w (numpy.linalg.cond's SVD returns inf or ~1/eps depending on
+/ rounding).
+/ @param mat:float[][] — square input matrix
+/ @return float — 2-norm condition number (0w if singular)
 .la.cond:{[mat]
-  M:"f"$(flip mat) mmu mat;
+  A:"f"$mat;
+  M:(flip A) mmu A;
   lam_max:.la.power_iter[M;500;1e-14];
+  if[(null lam_max) or lam_max<=0f; :0w];
   Minv:"f"$inv M;
+  r:raze Minv;
+  if[any (null r) or 0w=abs r; :0w];
   lam_max_inv:.la.power_iter[Minv;500;1e-14];
+  if[(null lam_max_inv) or lam_max_inv<=0f; :0w];
   sqrt lam_max*lam_max_inv
  };
 
