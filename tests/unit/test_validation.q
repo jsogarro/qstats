@@ -28,11 +28,17 @@
 .tst.assert_throws["qchisq with p=0"; {.dist.qchisq[0f;1f]}];
 .tst.assert_throws["qchisq with df=0"; {.dist.qchisq[0.5;0f]}];
 .tst.assert_throws["qchisq with df=0w"; {.dist.qchisq[0.5;0w]}];
+.tst.assert_throws["qchisq with df=0W"; {.dist.qchisq[0.5;0W]}];
+.tst.assert["qchisq with vector df signals invalid_arg";(@[{.dist.qchisq_scalar[0.5;1 2f];""};::;{x}]) like "invalid_arg:*"];
 .tst.assert_throws["rchisq with n=-5"; {.dist.rchisq[-5;1f]}];
+.tst.assert["rchisq with n=0W signals invalid_arg";(@[{.dist.rchisq[0W;2f];""};::;{x}]) like "invalid_arg:*"];
 .tst.assert_throws["rchisq with df=0"; {.dist.rchisq[5;0f]}];
 .tst.assert_throws["rchisq with df=-0.5"; {.dist.rchisq[5;-0.5]}];
 .tst.assert_throws["rchisq with df=0w"; {.dist.rchisq[1;0w]}];
+.tst.assert_throws["rchisq with df=0W"; {.dist.rchisq[1;0W]}];
 .tst.assert_throws["rchisq with n=1.5 (float)"; {.dist.rchisq[1.5;2f]}];
+.tst.assert["rchisq with vector n signals invalid_arg";(@[{.dist.rchisq[2 3;2f];""};::;{x}]) like "invalid_arg:*"];
+.tst.assert["rchisq with vector df signals invalid_arg";(@[{.dist.rchisq[5;1 2f];""};::;{x}]) like "invalid_arg:*"];
 
 -1 "\nTesting t-distribution validation:";
 .tst.assert_throws["dt with df=0"; {.dist.dt[0f;0f]}];
@@ -41,6 +47,9 @@
 .tst.assert_throws["qt with df=0"; {.dist.qt[0.5;0f]}];
 .tst.assert_throws["rt with n=-1"; {.dist.rt[-1;1f]}];
 .tst.assert_throws["rt with df=0w"; {.dist.rt[1;0w]}];
+.tst.assert_throws["rt with df=0W"; {.dist.rt[1;0W]}];
+.tst.assert["rt with vector n signals invalid_arg";(@[{.dist.rt[2 3;2f];""};::;{x}]) like "invalid_arg:*"];
+.tst.assert["rt with vector df signals invalid_arg";(@[{.dist.rt[5;1 2f];""};::;{x}]) like "invalid_arg:*"];
 
 -1 "\nTesting F-distribution validation:";
 .tst.assert_throws["df with df1=0"; {.dist.df[1f;0f;1f]}];
@@ -50,8 +59,16 @@
 .tst.assert_throws["rf with n=-1"; {.dist.rf[-1;1f;1f]}];
 .tst.assert_throws["rf with df1=0w"; {.dist.rf[1;0w;2f]}];
 .tst.assert_throws["rf with df2=0w"; {.dist.rf[1;2f;0w]}];
+.tst.assert_throws["rf with df1=0W"; {.dist.rf[1;0W;2f]}];
+.tst.assert_throws["rf with df2=0W"; {.dist.rf[1;2f;0W]}];
+.tst.assert["rf with vector n signals invalid_arg";(@[{.dist.rf[2 3;2f;2f];""};::;{x}]) like "invalid_arg:*"];
+.tst.assert["rf with vector df1 signals invalid_arg";(@[{.dist.rf[5;1 2f;2f];""};::;{x}]) like "invalid_arg:*"];
 .tst.assert_throws["rgamma with alpha=0w"; {.dist.rgamma[1;0w;1f]}];
 .tst.assert_throws["rgamma with rate=0w"; {.dist.rgamma[1;1f;0w]}];
+.tst.assert_throws["rgamma with alpha=0W"; {.dist.rgamma[1;0W;1f]}];
+.tst.assert_throws["rgamma with rate=0W"; {.dist.rgamma[1;1f;0W]}];
+.tst.assert["rgamma with vector n signals invalid_arg";(@[{.dist.rgamma[2 3;1f;1f];""};::;{x}]) like "invalid_arg:*"];
+.tst.assert["rgamma with vector alpha signals invalid_arg";(@[{.dist.rgamma[5;1 2f;1f];""};::;{x}]) like "invalid_arg:*"];
 
 -1 "\nTesting uniform distribution validation:";
 .tst.assert_throws["dunif with b=a"; {.dist.dunif[0.5;1f;1f]}];

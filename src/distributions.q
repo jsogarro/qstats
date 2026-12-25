@@ -14,6 +14,15 @@
   if[not check; '"invalid_arg: ",msg];
  };
 
+/ @desc Check that v is a finite positive numeric scalar (rejects vectors,
+/ non-numeric types, nulls, float infinities 0w/-0w, and integer infinities
+/ 0W/0Wi/0Wh).
+.dist._is_pos_finite:{[v]
+  $[(0>type v) and (abs type v) within 5 9h;
+    (not v~0W) and (not v~0Wi) and (not v~0Wh) and (v>0f) and v<0w;
+    0b]
+ };
+
 / @desc Normal probability density function
 / @param xx:float — input value(s)
 / @param mu:float — mean
@@ -164,11 +173,11 @@
 
 / @desc Chi-squared quantile function via safeguarded Halley's method in log(x)
 / @param p:float — probability (0 < p < 1)
-/ @param df:float — degrees of freedom (> 0)
+/ @param df:float — degrees of freedom (0 < df < 0w, finite)
 / @return float — quantile value
 .dist.qchisq_scalar:{[p;df]
   .dist.validate[(p>0f)&p<1f;"p must be in (0,1)"];
-  .dist.validate[(df>0f)&df<0w;"df must be finite and positive"];
+  .dist.validate[.dist._is_pos_finite df;"df must be finite and positive"];
   dff:"f"$df;
   a:dff%2f;
   if[a<=0f; :0f];
@@ -218,20 +227,23 @@
 
 / @desc Chi-squared random variates via gamma(shape=df/2, rate=1/2)
 / @param nn:long — number of samples (>= 0)
-/ @param df:float — degrees of freedom (> 0)
+/ @param df:float — degrees of freedom (0 < df < 0w, finite)
 / @return float[] — random samples
 .dist.rchisq:{[nn;df]
-  .dist.validate[nn>=0;"n must be non-negative"];
   .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
-  .dist.validate[(df>0f)&df<0w;"df must be finite and positive"];
+  .dist.validate[(nn>=0) and (not nn~0W) and not nn~0Wi;"n must be non-negative and finite"];
+  .dist.validate[.dist._is_pos_finite df;"df must be finite and positive"];
   if[nn=0; :`float$()];
-  .dist.rgamma[nn;df%2f;0.5]
+  a:("f"$df)%2f;
+  if[a<=0f; :nn#0f];
+  .dist.rgamma[nn;a;0.5]
  };
 
 / Log chi-squared variates without linear underflow when df < 2.
 .dist._log_rchisq:{[nn;df]
   if[df>=2f; :log .dist.rchisq[nn;df]];
-  a:df%2f;
+  a:("f"$df)%2f;
+  if[a<=0f; :nn#neg 0w];
   ((log 2f)+log .dist.rgamma[nn;a+1f;1f])-(.dist.rexp[nn;1f])%a
  };
 
@@ -299,12 +311,12 @@
 
 / @desc Student's t random variates via ratio method
 / @param nn:long — number of samples (>= 0)
-/ @param df:float — degrees of freedom (> 0)
+/ @param df:float — degrees of freedom (0 < df < 0w, finite)
 / @return float[] — random samples
 .dist.rt:{[nn;df]
-  .dist.validate[nn>=0;"n must be non-negative"];
   .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
-  .dist.validate[(df>0f)&df<0w;"df must be finite and positive"];
+  .dist.validate[(nn>=0) and (not nn~0W) and not nn~0Wi;"n must be non-negative and finite"];
+  .dist.validate[.dist._is_pos_finite df;"df must be finite and positive"];
   if[nn=0; :`float$()];
   z:.dist.rnorm[nn;0f;1f];
   $[df<2f; z*exp -0.5*(.dist._log_rchisq[nn;df])-log df; z%sqrt (.dist.rchisq[nn;df])%df]
@@ -389,16 +401,23 @@
 
 / @desc F-distribution random variates via ratio of chi-squareds
 / @param nn:long — number of samples (>= 0)
-/ @param df1:float — numerator degrees of freedom (> 0)
-/ @param df2:float — denominator degrees of freedom (> 0)
+/ @param df1:float — numerator degrees of freedom (0 < df1 < 0w, finite)
+/ @param df2:float — denominator degrees of freedom (0 < df2 < 0w, finite)
 / @return float[] — random samples
 .dist.rf:{[nn;df1;df2]
-  .dist.validate[nn>=0;"n must be non-negative"];
   .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
-  .dist.validate[(df1>0f)&df1<0w;"df1 must be finite and positive"];
-  .dist.validate[(df2>0f)&df2<0w;"df2 must be finite and positive"];
+  .dist.validate[(nn>=0) and (not nn~0W) and not nn~0Wi;"n must be non-negative and finite"];
+  .dist.validate[.dist._is_pos_finite df1;"df1 must be finite and positive"];
+  .dist.validate[.dist._is_pos_finite df2;"df2 must be finite and positive"];
   if[nn=0; :`float$()];
-  $[(df1<2f) or df2<2f;
+  $[(df1<2f) and df2<2f;
+    [a1:("f"$df1)%2f; a2:("f"$df2)%2f; s:a1&a2;
+     gdiff:((log .dist.rgamma[nn;a1+1f;1f])-log df1)-((log .dist.rgamma[nn;a2+1f;1f])-log df2);
+     ediff:$[s<=0f;
+       $[a1=a2; [ed:(.dist.rexp[nn;1f])-.dist.rexp[nn;1f]; ?[ed=0f;0f;ed%0f]]; a1<a2; nn#neg 0w; nn#0w];
+       (((.dist.rexp[nn;1f])*s%a2)-(.dist.rexp[nn;1f])*s%a1)%s];
+     exp gdiff+ediff];
+    (df1<2f) or df2<2f;
     exp ((.dist._log_rchisq[nn;df1])-log df1)-(.dist._log_rchisq[nn;df2])-log df2;
     (.dist.rchisq[nn;df1]%df1)%.dist.rchisq[nn;df2]%df2]
  };
@@ -579,9 +598,9 @@
    ]
  };
 .dist.rgamma:{[nn;aa;bb]
-  .dist.validate[nn>=0;"n must be non-negative"];
   .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
-  .dist.validate[(aa>0f) and (aa<0w) and (bb>0f) and bb<0w;"alpha and beta must be finite and positive"];
+  .dist.validate[(nn>=0) and (not nn~0W) and not nn~0Wi;"n must be non-negative and finite"];
+  .dist.validate[.dist._is_pos_finite[aa] and .dist._is_pos_finite bb;"alpha and beta must be finite and positive"];
   if[nn=0; :`float$()];
   .dist.rgamma_scalar[;bb] each nn#aa
  };

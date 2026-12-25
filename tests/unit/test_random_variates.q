@@ -4,6 +4,7 @@
 
 -1 "\n--- Random Variate Statistical Tests ---";
 
+orig_s_rv:system "S";
 system "S 2026";
 N:10000;
 TOL:0.015;
@@ -32,6 +33,8 @@ test_rchisq:{[df]
 test_rchisq each 0.4,1f,1.5,2f,2.5,5f,10f,20f;
 .tst.assert_equal["rgamma n=0 float[]";.dist.rgamma[0;1.5;0.5];`float$()];
 .tst.assert_equal["rchisq n=0 float[]";.dist.rchisq[0;2.5];`float$()];
+.tst.assert_equal["qchisq_scalar subnormal df=5e-324 returns 0f";.dist.qchisq_scalar[0.5;5e-324];0f];
+.tst.assert_equal["rchisq subnormal df=5e-324 returns 5#0f";.dist.rchisq[5;5e-324];5#0f];
 
 samp_c:.dist.rchisq[N;10f];
 .tst.assert_approx["rchisq df=10 mean";avg samp_c;10f;0.2];
@@ -75,7 +78,13 @@ test_rf[5f;10f];
 test_rf[10f;10f];
 test_rf[20f;20f];
 .tst.assert_equal["rf n=0 float[]";.dist.rf[0;2.5;5.5];`float$()];
-.tst.assert_equal["rf small df=(0.005,0.005) no nulls";sum null .dist.rf[2000;0.005;0.005];0i];
+samp_f_tiny:.dist.rf[2000;0.005;0.005];
+.tst.assert_equal["rf small df=(0.005,0.005) no nulls";sum null samp_f_tiny;0i];
+.tst.assert["rf small df=(0.005,0.005) finite above 1e100 and below 1e-100";(0<sum (samp_f_tiny>1e100)&samp_f_tiny<0w) and 0<sum (samp_f_tiny>0f)&samp_f_tiny<1e-100];
+system "S 42";
+.tst.assert_equal["rf near-DBL_MIN df=(3e-308,3e-308) no nulls";sum null .dist.rf[500;3e-308;3e-308];0i];
+.tst.assert_equal["rf subnormal df=(5e-324,5e-324) no nulls";sum null .dist.rf[5;5e-324;5e-324];0i];
+system "S 2026";
 
 / ====================================================================
 / UNIFORM
@@ -97,3 +106,4 @@ samp_u2:.dist.runif[N;5f;10f];
 
 samp_u3:.dist.runif[N;-2f;3f];
 .tst.assert_approx["runif(-2,3) mean";avg samp_u3;0.5;0.1];
+system "S ",string orig_s_rv;
