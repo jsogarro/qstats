@@ -2,8 +2,8 @@
 / Usage: q tests/run_all.q
 / Exit code: 0 = all pass, 1 = any fail
 
-/ Load library
-\l src/load.q
+/ Load library (QSTATS_LIB names another build of it, e.g. the single-file bundle)
+system "l ",{$[count x;x;"src/load.q"]} getenv `QSTATS_LIB;
 
 / Test framework
 .tst.pass:0;
