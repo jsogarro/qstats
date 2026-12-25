@@ -29,3 +29,6 @@ CLAUDE.md
 
 # Logs
 *.log
+
+# Release build output
+dist/

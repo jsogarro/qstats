@@ -4,7 +4,7 @@ All notable changes to qstats are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.1.0] — 2026-12-24
+## [1.1.0] — 2026-12-25
 
 ### Added
 
@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Hodges-Lehmann confidence intervals in the `ci` key of `.htest.mannwhitney`, `.htest.wilcoxon` and their `_alt` siblings, for all three alternatives. They equal R's `wilcox.test(exact=FALSE, correct=TRUE, conf.int=TRUE)` up to R's root tolerance `tol.root` (exact at `tol.root=1e-12`). A bound R can only give at a lower confidence level is `0n`; above 1e7 pairs the CI is `(0n; 0n)`.
 - `.htest.hl_shift[x;y]` and `.htest.hl_pseudomedian[x;y]`: the Hodges-Lehmann point estimates (R's "difference in location" and "(pseudo)median").
 - `.diag.durbin_watson_alt[model;alt]`: `less` is 1 − p and `two.sided` is 2·min(p, 1 − p), as `lmtest::dwtest`. `durbin_watson` is the `greater` call.
+- `qstats.q`, a single-file build of the library attached to each release, with a SHA-256 checksum. It loads no other file.
 
 ### Fixed
 
@@ -25,6 +26,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `.diag.durbin_watson` p-value was wrong (≈1 for most inputs): it used a one-sided difference matrix instead of D'D, and a beta parameter divisor of 2 instead of 4. It now matches `lmtest::dwtest` (exact Pan at n=30: 0.5508 vs the old 0.99984; Monte Carlo 0.5504) to ~1e-3. The `alternative` field is now `"greater"` (the p-value is P(DW <= d)) instead of `"two.sided"`.
 - `.diag.durbin_watson` raises `invalid_arg` when n = p + 1, where the null distribution of DW is a point mass and no p-value exists.
 - `.diag.durbin_watson` is O(n p²) instead of O(n³): n=1000 takes ~1 ms instead of 23 s, n=2000 ~1 ms instead of 96 s.
+- `src/load.q` loaded its modules relative to the working directory, so it failed unless q was started in the repository root. It now loads them from its own directory.
 
 ## [1.0.0] — 2026-06-09
 
