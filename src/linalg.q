@@ -107,6 +107,15 @@
    };
   if[not all (is_num_row each mat) and nn=count each mat;
     'prefix,": ",shape_msg];
+  has_int_inf:{[r]
+    t:type r;
+    $[5h=t; any 0Wh=abs r;
+      6h=t; any 0Wi=abs r;
+      7h=t; any 0W=abs r;
+      0h=t; any {[x] tx:type x; $[-5h=tx; 0Wh=abs x; -6h=tx; 0Wi=abs x; -7h=tx; 0W=abs x; 0b]} each r;
+      0b]
+   };
+  if[any has_int_inf each mat; 'prefix,": non-finite input"];
   M:"f"$mat;
   r:raze M;
   if[any (null r) or 0w=abs r; 'prefix,": non-finite input"];
