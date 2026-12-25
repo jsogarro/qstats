@@ -4,6 +4,14 @@ All notable changes to qstats are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- `.diag.durbin_watson` p-value was wrong (≈1 for most inputs): it used a one-sided difference matrix instead of D'D, and a beta parameter divisor of 2 instead of 4. It now matches `lmtest::dwtest` (exact Pan at n=30: 0.5508 vs the old 0.99984; Monte Carlo 0.5504) to ~1e-3. The `alternative` field is now `"greater"` (the p-value is P(DW <= d)) instead of `"two.sided"`.
+- `.diag.durbin_watson` raises `invalid_arg` when n = p + 1, where the null distribution of DW is a point mass and no p-value exists.
+- `.diag.durbin_watson` is O(n p²) instead of O(n³): n=1000 takes ~1 ms instead of 23 s, n=2000 ~1 ms instead of 96 s.
+
 ## [1.0.0] — 2026-06-09
 
 First stable release. 106 public functions across 7 namespaces, validated against scipy / statsmodels by 1162 automated tie-out tests.
