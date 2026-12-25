@@ -121,3 +121,6 @@ dw_m:.lm.fit[(8#1f),'1 2 3 4 5 6 7 8f;1 3 2 5 4 6 8 7f];
 .tst.assert_signal["durbin_watson_alt string";{.diag.durbin_watson_alt[dw_m;"less"]};"invalid_arg: alternative must be one of*"];
 .tst.assert_signal["durbin_watson_alt n = p + 1";{.diag.durbin_watson_alt[.lm.fit[(1 1f;1 2f;1 4f);1 2.5 2f];`less]};"invalid_arg: durbin_watson needs n > p + 1"];
 .tst.assert_equal["durbin_watson = durbin_watson_alt greater";.diag.durbin_watson dw_m;.diag.durbin_watson_alt[dw_m;`greater]];
+/ long inputs still give a float CI, as every other .htest result does
+.tst.assert_equal["mannwhitney ci is float for long inputs (two.sided)";type (.htest.mannwhitney_alt[1 2 3 7;4 5 6 9;`two.sided])`ci;9h];
+.tst.assert_equal["mannwhitney ci is float for long inputs (greater)";type (.htest.mannwhitney_alt[1 2 3 7;4 5 6 9;`greater])`ci;9h];

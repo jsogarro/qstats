@@ -342,7 +342,7 @@
   / ponytail: materializes all nx*ny differences (~1.4 s, ~80 MB at the cap);
   / above 1e7 the CI is not computed. Upgrade: O(n log n) selection (Monahan 1984).
   ci:$[1e7<nx*ny;0n 0n;
-    .htest._hl_ci[asc raze x-\:y;sqrt ((nx*ny)%12f)*(Nt+1f)-((.htest._ties x)+.htest._ties y)%Nt*Nt-1f;alt;1b]];
+    .htest._hl_ci[asc "f"$raze x-\:y;sqrt ((nx*ny)%12f)*(Nt+1f)-((.htest._ties x)+.htest._ties y)%Nt*Nt-1f;alt;1b]];
   `statistic`df`p_value`method`alternative`ci!(U1;0n;pval;"Mann-Whitney U test (Wilcoxon rank-sum)";string alt;ci)
  };
 .htest.mannwhitney:{[x;y] .htest.mannwhitney_alt[x;y;`two.sided]};

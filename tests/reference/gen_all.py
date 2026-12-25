@@ -873,7 +873,9 @@ def gen_nonparam():
          {"x": paired_x_ties, "y": paired_y_ties},   # R lowers the level: null bounds
          # R tests less against z(0.975): W(max d) = -1.888 fails it, z(0.95) would not
          {"x": [-1.3, 0.6, 0.7, -0.3, -0.4, 0.1], "y": [0.0] * 6},
-         {"x": [2.0, 2.0, 2.0], "y": [1.0, 1.0, 1.0]}],  # all d equal: R gives NaN
+         {"x": [2.0, 2.0, 2.0], "y": [1.0, 1.0, 1.0]},  # all d equal: R gives NaN
+         # two.sided check fails only with R's sign(zd) correction at the extremes
+         {"x": [1.5, 1.0, 1.5, 1.0, -0.5, -1.5, 1.5], "y": [0.0] * 7}],
         paired=True)
 
     with open("nonparam.json", "w") as f:
@@ -1004,8 +1006,9 @@ def gen_diagnostics():
         "exact_pvalue": dw_exact_pvalue(Xl, dwl),
     }
 
-    # Alternatives (wave 10). n=30: lmtest exact. n=1000: the Imhof value P
-    # with lmtest's definitions less = 1 - P, two.sided = 2 min(P, 1 - P).
+    # Alternatives (wave 10). n=30: lmtest exact, the independent check of the
+    # less / two.sided transforms. n=1000: the Imhof value P with lmtest's
+    # definitions less = 1 - P, two.sided = 2 min(P, 1 - P).
     pl = data["durbin_watson_large"]["exact_pvalue"]
     data["durbin_watson_alt"] = {
         "n30": {a: r_dwtest_pvalue(X, y, a) for a in ("greater", "less", "two.sided")},

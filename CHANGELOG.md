@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Hodges-Lehmann confidence intervals in the `ci` key of `.htest.mannwhitney`, `.htest.wilcoxon` and their `_alt` siblings, for all three alternatives. They equal R's `wilcox.test(exact=FALSE, correct=TRUE, conf.int=TRUE)`. A bound R can only give at a lower confidence level is `0n`; above 1e7 pairs the CI is `(0n; 0n)`.
+- Hodges-Lehmann confidence intervals in the `ci` key of `.htest.mannwhitney`, `.htest.wilcoxon` and their `_alt` siblings, for all three alternatives. They equal R's `wilcox.test(exact=FALSE, correct=TRUE, conf.int=TRUE)` up to R's root tolerance `tol.root` (exact at `tol.root=1e-12`). A bound R can only give at a lower confidence level is `0n`; above 1e7 pairs the CI is `(0n; 0n)`.
 - `.htest.hl_shift[x;y]` and `.htest.hl_pseudomedian[x;y]`: the Hodges-Lehmann point estimates (R's "difference in location" and "(pseudo)median").
 - `.diag.durbin_watson_alt[model;alt]`: `less` is 1 − p and `two.sided` is 2·min(p, 1 − p), as `lmtest::dwtest`. `durbin_watson` is the `greater` call.
 

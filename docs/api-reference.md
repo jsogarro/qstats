@@ -137,7 +137,7 @@ Source: `src/tests.q`. **All tests return the same 6-key dictionary:**
 `statistic`df`p_value`method`alternative`ci ! (stat; df; pval; method_str; alt_str; (lo; hi))
 ```
 
-Six tests compute real confidence intervals; the rest return `(0n; 0n)` where a single-parameter CI is not statistically meaningful.
+Nine tests compute real confidence intervals; the rest return `(0n; 0n)` where a single-parameter CI is not statistically meaningful.
 
 ### Parametric
 
@@ -163,10 +163,10 @@ Six tests compute real confidence intervals; the rest return `(0n; 0n)` where a 
 | `wilcoxon` | `[x; y]` | Wilcoxon signed-rank (paired; tie + continuity correction) | Yes (Hodges-Lehmann, for the pseudomedian of x − y) |
 | `hl_shift` | `[x; y]` | Hodges-Lehmann shift estimate: median of all x_i − y_j (R "difference in location"); O(nx·ny) | — |
 | `hl_pseudomedian` | `[x; y]` | Hodges-Lehmann pseudomedian: median of the Walsh averages of the non-zero x − y (R "(pseudo)median"); O(n²) | — |
-
-The `mannwhitney` and `wilcoxon` CIs (and those of their `_alt` siblings) equal R's `wilcox.test(exact=FALSE, correct=TRUE, conf.int=TRUE)`: each bound is the pairwise difference (or Walsh average) where R's continuity-corrected normal statistic crosses the critical value. The paired CI drops zero differences, as R does. Where R lowers the confidence level of the paired CI with a "requested conf.level not achievable" warning (small or heavily tied samples), or returns NaN, that bound is `0n`. The two-sample bound is clamped to the extreme difference, as R does. Above 1e7 pairs (nx·ny, or n(n+1)/2 for `wilcoxon`) the CI is not computed and is `(0n; 0n)`.
 | `shapiro` | `[x]` | Shapiro-Wilk normality (Royston 1992 small-n + large-n branches) | No (omnibus normality) |
 | `jarque_bera` | `[x]` | Jarque-Bera normality (biased moments to match scipy) | No (omnibus normality) |
+
+The `mannwhitney` and `wilcoxon` CIs (and those of their `_alt` siblings) equal R's `wilcox.test(exact=FALSE, correct=TRUE, conf.int=TRUE)` up to R's root tolerance `tol.root` (exact at `tol.root=1e-12`): each bound is the pairwise difference (or Walsh average) where R's continuity-corrected normal statistic crosses the critical value. The paired CI drops zero differences, as R does. Where R lowers the confidence level of the paired CI with a "requested conf.level not achievable" warning (small or heavily tied samples), or returns NaN, that bound is `0n`. The two-sample bound is clamped to the extreme difference, as R does. Above 1e7 pairs (nx·ny, or n(n+1)/2 for `wilcoxon`) the CI is not computed and is `(0n; 0n)`.
 
 ---
 
