@@ -5,7 +5,7 @@
 / Every test returns a dictionary with these keys:
 /   statistic   — test statistic
 /   df          — degrees of freedom (atom, pair, or null)
-/   p_value     — two-sided p-value
+/   p_value     — p-value for the requested alternative
 /   method      — string description
 /   alternative — "two.sided" | "less" | "greater"
 /   ci          — 2-element list (lo, hi); (0n;0n) when not computed
@@ -15,30 +15,47 @@
   if[not check;'`$"invalid_arg: ",msg];
  };
 
+/ alt must be the symbol two.sided, less or greater. Short-circuits on type:
+/ `and` evaluates both sides, and `in` on a string is a vector.
+.htest.validate_alt:{[alt]
+  .htest.validate[$[-11h=type alt;alt in `two.sided`less`greater;0b];"alternative must be one of two.sided, less, greater"];
+ };
+
 /=============================================================================
 / 1. t-Tests
 /=============================================================================
 
+/ t-based p-value and 95% CI for the requested alternative. A one-sided CI
+/ has an infinite bound (0w / -0w).
+.htest._tp:{[alt;tstat;df]
+  $[alt=`greater;.dist.pt[neg tstat;df];alt=`less;.dist.pt[tstat;df];2f*.dist.pt[neg abs tstat;df]]
+ };
+.htest._tci:{[alt;df;est;se]
+  $[alt=`greater;(est-.dist.qt[0.95;df]*se;0w);
+    alt=`less;(-0w;est+.dist.qt[0.95;df]*se);
+    [tcrit:.dist.qt[0.975;df];est+(neg tcrit*se;tcrit*se)]]
+ };
+
 / One-sample t-test: t = (mx - mu0) / (s / sqrt(n)), df = n - 1.
-.htest.ttest1:{[x;mu0]
+.htest.ttest1_alt:{[x;mu0;alt]
   n:count x;
   .htest.validate[n>1;"ttest1 requires at least 2 observations"];
+  .htest.validate_alt alt;
   mx:avg x;
   s:.desc.sd x;
   se:s%sqrt n;
   tstat:(mx-mu0)%se;
   df:n-1;
-  pval:2f*.dist.pt[neg abs tstat;df];
-  tcrit:.dist.qt[0.975;df];
-  ci:(mx-tcrit*se;mx+tcrit*se);
-  `statistic`df`p_value`method`alternative`ci!(tstat;df;pval;"One Sample t-test";"two.sided";ci)
+  `statistic`df`p_value`method`alternative`ci!(tstat;df;.htest._tp[alt;tstat;df];"One Sample t-test";string alt;.htest._tci[alt;df;mx;se])
  };
+.htest.ttest1:{[x;mu0] .htest.ttest1_alt[x;mu0;`two.sided]};
 
 / Two-sample t-test, equal variance (pooled SD), df = nx + ny - 2.
-.htest.ttest2:{[x;y]
+.htest.ttest2_alt:{[x;y;alt]
   nx:count x;
   ny:count y;
   .htest.validate[(nx>1) and ny>1;"ttest2 requires at least 2 observations per group"];
+  .htest.validate_alt alt;
   mx:avg x;
   my:avg y;
   vx:.desc.var x;
@@ -47,17 +64,16 @@
   se:sp*sqrt (1f%nx)+1f%ny;
   tstat:(mx-my)%se;
   df:nx+ny-2;
-  pval:2f*.dist.pt[neg abs tstat;df];
-  tcrit:.dist.qt[0.975;df];
-  ci:(mx-my)+(neg tcrit*se;tcrit*se);
-  `statistic`df`p_value`method`alternative`ci!(tstat;df;pval;"Two Sample t-test (equal variance)";"two.sided";ci)
+  `statistic`df`p_value`method`alternative`ci!(tstat;df;.htest._tp[alt;tstat;df];"Two Sample t-test (equal variance)";string alt;.htest._tci[alt;df;mx-my;se])
  };
+.htest.ttest2:{[x;y] .htest.ttest2_alt[x;y;`two.sided]};
 
 / Welch's t-test (unequal variance), Welch-Satterthwaite df.
-.htest.welch:{[x;y]
+.htest.welch_alt:{[x;y;alt]
   nx:count x;
   ny:count y;
   .htest.validate[(nx>1) and ny>1;"welch requires at least 2 observations per group"];
+  .htest.validate_alt alt;
   mx:avg x;
   my:avg y;
   vx:.desc.var x;
@@ -69,42 +85,44 @@
   num:(vx_n+vy_n) xexp 2;
   den:((vx_n xexp 2)%nx-1)+(vy_n xexp 2)%ny-1;
   df:num%den;
-  pval:2f*.dist.pt[neg abs tstat;df];
-  tcrit:.dist.qt[0.975;df];
-  ci:(mx-my)+(neg tcrit*se;tcrit*se);
-  `statistic`df`p_value`method`alternative`ci!(tstat;df;pval;"Welch Two Sample t-test";"two.sided";ci)
+  `statistic`df`p_value`method`alternative`ci!(tstat;df;.htest._tp[alt;tstat;df];"Welch Two Sample t-test";string alt;.htest._tci[alt;df;mx-my;se])
  };
+.htest.welch:{[x;y] .htest.welch_alt[x;y;`two.sided]};
 
 / Paired t-test: reduces to one-sample t-test on differences.
-.htest.ttest_paired:{[x;y]
+.htest.ttest_paired_alt:{[x;y;alt]
   .htest.validate[(count x)=count y;"x and y must have the same length"];
-  res:.htest.ttest1[x-y;0f];
+  res:.htest.ttest1_alt[x-y;0f;alt];
   res[`method]:"Paired t-test";
   res
  };
+.htest.ttest_paired:{[x;y] .htest.ttest_paired_alt[x;y;`two.sided]};
 
 /=============================================================================
 / 2. F-Test for Variance Ratio
 /=============================================================================
 
 / F-test for equality of variances: F = var(x) / var(y).
-/ Two-sided p-value via the standard min(cdf, 1-cdf) construction.
-.htest.ftest:{[x;y]
+/ Two-sided p-value via the standard min(cdf, 1-cdf) construction. One-sided
+/ CIs follow R's var.test: (F/qf(0.95), Inf) for greater, (0, F/qf(0.05)) for less.
+.htest.ftest_alt:{[x;y;alt]
   nx:count x;
   ny:count y;
   .htest.validate[(nx>1) and ny>1;"ftest requires at least 2 observations per group"];
+  .htest.validate_alt alt;
   vx:.desc.var x;
   vy:.desc.var y;
   fstat:vx%vy;
   df1:nx-1;
   df2:ny-1;
   cdf:.dist.pf[fstat;df1;df2];
-  pval:2f*$[cdf<0.5;cdf;1f-cdf];
-  f_lo:.dist.qf[0.025;df1;df2];
-  f_hi:.dist.qf[0.975;df1;df2];
-  ci:(fstat%f_hi;fstat%f_lo);
-  `statistic`df`p_value`method`alternative`ci!(fstat;(df1;df2);pval;"F test to compare two variances";"two.sided";ci)
+  pval:$[alt=`greater;1f-cdf;alt=`less;cdf;2f*$[cdf<0.5;cdf;1f-cdf]];
+  ci:$[alt=`greater;(fstat%.dist.qf[0.95;df1;df2];0w);
+    alt=`less;(0f;fstat%.dist.qf[0.05;df1;df2]);
+    [f_lo:.dist.qf[0.025;df1;df2];f_hi:.dist.qf[0.975;df1;df2];(fstat%f_hi;fstat%f_lo)]];
+  `statistic`df`p_value`method`alternative`ci!(fstat;(df1;df2);pval;"F test to compare two variances";string alt;ci)
  };
+.htest.ftest:{[x;y] .htest.ftest_alt[x;y;`two.sided]};
 
 /=============================================================================
 / 3. Chi-Squared Tests
@@ -173,26 +191,26 @@
 /=============================================================================
 
 / t = r * sqrt(n - 2) / sqrt(1 - r^2), df = n - 2.
-.htest.cortest:{[x;y]
+.htest.cortest_alt:{[x;y;alt]
   .htest.validate[(count x)=count y;"x and y must have the same length"];
   n:count x;
   .htest.validate[n>2;"cortest requires at least 3 observations"];
+  .htest.validate_alt alt;
   r:.desc.cor[x;y];
   tstat:(r*sqrt n-2)%sqrt 1f-r*r;
   df:n-2;
-  pval:2f*.dist.pt[neg abs tstat;df];
   / Fisher z-transformation CI
   r_clamp:$[r>0.9999999;0.9999999;r<neg 0.9999999;neg 0.9999999;r];
   z:0.5*log (1f+r_clamp)%(1f-r_clamp);
   se_z:1f%sqrt n-3f;
-  z_crit:.dist.qnorm[0.975;0f;1f];
-  z_lo:z-(z_crit*se_z);
-  z_hi:z+(z_crit*se_z);
   / Transform back via tanh(z) = (exp(2z) - 1) / (exp(2z) + 1)
   tanh:{[zz] e2z:exp 2f*zz; (e2z-1f)%(e2z+1f)};
-  ci:(tanh z_lo;tanh z_hi);
-  `statistic`df`p_value`method`alternative`ci!(tstat;df;pval;"Pearson's product-moment correlation";"two.sided";ci)
+  ci:$[alt=`greater;(tanh z-.dist.qnorm[0.95;0f;1f]*se_z;1f);
+    alt=`less;(-1f;tanh z+.dist.qnorm[0.95;0f;1f]*se_z);
+    [z_crit:.dist.qnorm[0.975;0f;1f];z_lo:z-(z_crit*se_z);z_hi:z+(z_crit*se_z);(tanh z_lo;tanh z_hi)]];
+  `statistic`df`p_value`method`alternative`ci!(tstat;df;.htest._tp[alt;tstat;df];"Pearson's product-moment correlation";string alt;ci)
  };
+.htest.cortest:{[x;y] .htest.cortest_alt[x;y;`two.sided]};
 
 /=============================================================================
 / Wave 5 helpers
@@ -213,25 +231,27 @@
 
 / One-sample z-test for a proportion (normal approximation, no continuity
 / correction). z = (phat - p0) / sqrt(p0 (1 - p0) / n).
-.htest.proptest:{[xx;n;p0]
+.htest.proptest_alt:{[xx;n;p0;alt]
   .htest.validate[(p0>0f) and p0<1f;"p0 must be in (0, 1)"];
   .htest.validate[n>0;"n must be positive"];
   .htest.validate[(xx>=0) and xx<=n;"successes must be in [0, n]"];
+  .htest.validate_alt alt;
   phat:xx%n;
   se:sqrt (p0*1f-p0)%n;
   zstat:(phat-p0)%se;
-  pval:2f*.dist.pnorm[neg abs zstat;0f;1f];
-  / Wilson score CI
-  z_crit:.dist.qnorm[0.975;0f;1f];
+  pval:$[alt=`greater;.dist.pnorm[neg zstat;0f;1f];alt=`less;.dist.pnorm[zstat;0f;1f];2f*.dist.pnorm[neg abs zstat;0f;1f]];
+  / Wilson score CI (one-sided: z at 0.95, the unbounded side is 1 or 0)
+  z_crit:.dist.qnorm[$[alt=`two.sided;0.975;0.95];0f;1f];
   z2:z_crit*z_crit;
   denom:1f+(z2%n);
   center_num:phat+(z2%(2f*n));
   center:center_num%denom;
   var_term:(phat*(1f-phat)%n)+(z2%(4f*n*n));
   margin:(z_crit*sqrt var_term)%denom;
-  ci:(0f|center-margin;1f&center+margin);
-  `statistic`df`p_value`method`alternative`ci!(zstat;0n;pval;"1-sample test for proportion (no continuity correction)";"two.sided";ci)
+  ci:$[alt=`greater;(0f|center-margin;1f);alt=`less;(0f;1f&center+margin);(0f|center-margin;1f&center+margin)];
+  `statistic`df`p_value`method`alternative`ci!(zstat;0n;pval;"1-sample test for proportion (no continuity correction)";string alt;ci)
  };
+.htest.proptest:{[xx;n;p0] .htest.proptest_alt[xx;n;p0;`two.sided]};
 
 /=============================================================================
 / 7. Kolmogorov-Smirnov Test (Wave 5)
@@ -241,27 +261,38 @@
 / Asymptotic p-value via Kolmogorov distribution series with Stephens (1970)
 / finite-sample correction lambda = (en + 0.12 + 0.11/en) * D, which is what
 / scipy.stats.ks_2samp(method='asymp') uses for the p-value.
-.htest.ks:{[x;y]
+/ One-sided: the statistic is D+ = max(Fx-Fy) for greater and D- = max(Fy-Fx)
+/ for less. The p-value follows scipy's Hodges approximation (not R's
+/ exp(-2 n D^2)): z = sqrt(mn/(m+n)) D, m = max(nx,ny), n = min(nx,ny),
+/ p = exp(-2 z^2 - 2 z (m+2n) / (3 sqrt(m n (m+n)))), clipped to [0,1].
+.htest.ks_alt:{[x;y;alt]
   nx:count x;
   ny:count y;
   .htest.validate[(nx>0) and ny>0;"both samples must be non-empty"];
+  .htest.validate_alt alt;
   pts:asc distinct x,y;
   fx:{[xs;t] (sum xs<=t)%count xs}[x;] each pts;
   fy:{[ys;t] (sum ys<=t)%count ys}[y;] each pts;
-  d:max abs fx-fy;
+  d:$[alt=`greater;max fx-fy;alt=`less;max fy-fx;max abs fx-fy];
   en:sqrt (nx*ny)%nx+ny;
   / scipy.ks_2samp(method='asymp') uses lam = en * D (no Stephens correction).
   / Edge case: D=0 (samples have identical empirical CDFs) -> SF(0) = 1.
   / The asymptotic series sum (-1)^(k-1) at lam=0 doesn't converge, so handle
   / explicitly.
   lam:en*d;
-  pval:$[d=0f;
+  pval:$[alt<>`two.sided;
+    [m:`float$nx|ny;
+     n:`float$nx&ny;
+     z:(sqrt (m*n)%m+n)*d;
+     0f|1f&exp (neg 2f*z*z)-(2f*z*m+2f*n)%3f*sqrt m*n*m+n];
+    d=0f;
     1f;
     [ks_terms:1+til 100;
      signs:`float$xexp[-1f;ks_terms-1];
      0f|1f&2f*sum signs*exp neg 2f*(ks_terms*ks_terms)*lam*lam]];
-  `statistic`df`p_value`method`alternative`ci!(d;0n;pval;"Two-sample Kolmogorov-Smirnov test";"two.sided";(0n;0n))
+  `statistic`df`p_value`method`alternative`ci!(d;0n;pval;"Two-sample Kolmogorov-Smirnov test";string alt;(0n;0n))
  };
+.htest.ks:{[x;y] .htest.ks_alt[x;y;`two.sided]};
 
 /=============================================================================
 / 8. Mann-Whitney U Test (Wave 5)
@@ -271,10 +302,11 @@
 / tie correction and continuity correction, matching scipy.stats.mannwhitneyu
 / with method='asymptotic' and use_continuity=True. Returns U1 (sum of ranks
 / of x minus the offset), which is what scipy reports.
-.htest.mannwhitney:{[x;y]
+.htest.mannwhitney_alt:{[x;y;alt]
   nx:count x;
   ny:count y;
   .htest.validate[(nx>0) and ny>0;"both samples must be non-empty"];
+  .htest.validate_alt alt;
   Nt:nx+ny;
   combined:x,y;
   ranks:.htest._ranks combined;
@@ -286,11 +318,14 @@
   tsz:`float$value count each g;
   tie_adj:sum (tsz*tsz*tsz)-tsz;
   var_u:((nx*ny)%12f)*((Nt+1f)-tie_adj%Nt*Nt-1f);
-  / Continuity correction
-  z:((abs U1-mu)-0.5)%sqrt var_u;
-  pval:2f*1f-.dist.pnorm[abs z;0f;1f];
-  `statistic`df`p_value`method`alternative`ci!(U1;0n;pval;"Mann-Whitney U test (Wilcoxon rank-sum)";"two.sided";(0n;0n))
+  / Continuity correction; the upper tail is the CDF of the negated z.
+  sig:sqrt var_u;
+  pval:$[alt=`greater;.dist.pnorm[neg ((U1-mu)-0.5)%sig;0f;1f];
+    alt=`less;.dist.pnorm[((U1-mu)+0.5)%sig;0f;1f];
+    [z:((abs U1-mu)-0.5)%sig;2f*1f-.dist.pnorm[abs z;0f;1f]]];
+  `statistic`df`p_value`method`alternative`ci!(U1;0n;pval;"Mann-Whitney U test (Wilcoxon rank-sum)";string alt;(0n;0n))
  };
+.htest.mannwhitney:{[x;y] .htest.mannwhitney_alt[x;y;`two.sided]};
 
 /=============================================================================
 / 9. Wilcoxon Signed-Rank Test (Wave 5)
@@ -301,12 +336,13 @@
 / tie correction and continuity correction, matching
 / scipy.stats.wilcoxon(method='approx', correction=True). Returns W+ as the
 / statistic (scipy reports min(W+, W-); we adjust in the tieout test).
-.htest.wilcoxon:{[x;y]
+.htest.wilcoxon_alt:{[x;y;alt]
   .htest.validate[(count x)=count y;"x and y must have the same length"];
   d:x-y;
   d:d where not d=0f;
   n:count d;
   .htest.validate[n>0;"all paired differences are zero"];
+  .htest.validate_alt alt;
   ad:abs d;
   ranks:.htest._ranks ad;
   W_plus:sum ranks where d>0f;
@@ -318,11 +354,14 @@
   tsz:`float$value count each g;
   tie_adj:(sum (tsz*tsz*tsz)-tsz)%48f;
   var_w:var_w-tie_adj;
-  / Continuity correction
-  z:((abs W_plus-mu)-0.5)%sqrt var_w;
-  pval:2f*1f-.dist.pnorm[abs z;0f;1f];
-  `statistic`df`p_value`method`alternative`ci!(W_plus;0n;pval;"Wilcoxon signed-rank test";"two.sided";(0n;0n))
+  / Continuity correction; the upper tail is the CDF of the negated z.
+  sig:sqrt var_w;
+  pval:$[alt=`greater;.dist.pnorm[neg ((W_plus-mu)-0.5)%sig;0f;1f];
+    alt=`less;.dist.pnorm[((W_plus-mu)+0.5)%sig;0f;1f];
+    [z:((abs W_plus-mu)-0.5)%sig;2f*1f-.dist.pnorm[abs z;0f;1f]]];
+  `statistic`df`p_value`method`alternative`ci!(W_plus;0n;pval;"Wilcoxon signed-rank test";string alt;(0n;0n))
  };
+.htest.wilcoxon:{[x;y] .htest.wilcoxon_alt[x;y;`two.sided]};
 
 /=============================================================================
 / 10. Jarque-Bera Normality Test (Wave 5)

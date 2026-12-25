@@ -4,18 +4,23 @@ All notable changes to qstats are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.1.0] — 2026-12-24
+
+### Added
+
+- One-sided alternatives for ten hypothesis tests. Each has a sibling `<name>_alt` taking a trailing `alt` symbol (`` `two.sided ``, `` `less ``, `` `greater ``): `ttest1_alt`, `ttest2_alt`, `welch_alt`, `ttest_paired_alt`, `ftest_alt`, `cortest_alt`, `proptest_alt`, `mannwhitney_alt`, `wilcoxon_alt`, `ks_alt`. The plain functions are unchanged and equal the `` `two.sided `` call.
+- One-sided 95% confidence intervals for the t-tests, `ftest`, `cortest` and `proptest`, with an infinite or capped bound on the open side.
+- `ks_alt` one-sided p-values follow scipy's Hodges approximation.
+- Moment-matching tests (mean and variance, 5 standard errors at N = 100000) for the `.dist` random-variate generators.
 
 ### Fixed
+
 - `.dist.rgamma`, `.dist.rbeta` and `.dist.rpois` raised `'type` for any `n ≥ 1`; they now return `n` draws.
 - `.dist.rgamma` Marsaglia-Tsang acceptance test had an operator-precedence error that inflated the variance by about 4%.
 - `.dist.rpois` underflowed `exp(-λ)` for λ above about 745 (λ = 1000 averaged 746); draws are now generated in log space.
 - `.diag.durbin_watson` p-value was wrong (≈1 for most inputs): it used a one-sided difference matrix instead of D'D, and a beta parameter divisor of 2 instead of 4. It now matches `lmtest::dwtest` (exact Pan at n=30: 0.5508 vs the old 0.99984; Monte Carlo 0.5504) to ~1e-3. The `alternative` field is now `"greater"` (the p-value is P(DW <= d)) instead of `"two.sided"`.
 - `.diag.durbin_watson` raises `invalid_arg` when n = p + 1, where the null distribution of DW is a point mass and no p-value exists.
 - `.diag.durbin_watson` is O(n p²) instead of O(n³): n=1000 takes ~1 ms instead of 23 s, n=2000 ~1 ms instead of 96 s.
-
-### Added
-- Moment-matching tests (mean and variance, 5 standard errors at N = 100000) for the `.dist` random-variate generators.
 
 ## [1.0.0] — 2026-06-09
 
