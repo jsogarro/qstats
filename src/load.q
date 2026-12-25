@@ -3,12 +3,19 @@
 / License: MIT
 / https://github.com/jsogarro/qstats
 
-\l src/linalg.q
-\l src/special.q
-\l src/distributions.q
-\l src/descriptive.q
-\l src/tests.q
-\l src/diagnostics.q
+/ The modules load from this file's own directory, so \l of this file works from
+/ any working directory. `value` on a lambda gives the path of the file that
+/ defined it; where q records no path, the modules load from src/ under the
+/ working directory. \l rejects a path containing a space ('nyi) and \cd does
+/ not, hence: cd to the directory, load by bare name, cd back.
+{[p]
+  d:$[(10h=type p) and 0<count p;1_string first ` vs hsym `$p;"src"];
+  o:system "cd";
+  system "cd ",d;
+  r:@[{system each "l ",/:x;`ok};("linalg.q";"special.q";"distributions.q";"descriptive.q";"tests.q";"diagnostics.q");{x}];
+  system "cd ",o;
+  if[not r~`ok;'r];
+ }[{(reverse value x) 2}{}];
 
 -1 "";
 -1 "qstats loaded. Namespaces: .special .dist .la .desc .htest .lm .diag";
