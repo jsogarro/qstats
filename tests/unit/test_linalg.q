@@ -30,7 +30,7 @@ det_actual:.la.det mat4x4;
 / Test inverse fixture (exercises matrix_4x4.inv reference)
 inv_expected:mat4x4_data`inv;
 inv_actual:inv mat4x4;
-.tst.assert_approx["inv(A) max_err";max raze abs inv_actual-inv_expected;0f;1e-10];
+.tst.assert_approx["inv(A)";raze inv_actual;raze inv_expected;1e-10];
 
 / Test condition number
 cond_actual:.la.cond mat4x4;
@@ -50,9 +50,15 @@ cond_actual:.la.cond mat4x4;
 .tst.assert_approx["cond(scale 1e-8)";.la.cond (2e-8 0f;0 1e-8);2f;1e-10];
 .tst.assert_approx["cond(scale 1e30)";.la.cond (2e30 0f;0 1e30);2f;1e-10];
 .tst.assert_approx["cond(scale 1e80)";.la.cond (2e80 0f;0 1e80);2f;1e-10];
+.tst.assert_approx["cond(diag(1,1e-8)) rel_err";(abs (.la.cond (1 0f;0 1e-8))-1e8)%1e8;0f;1e-10];
+hilb6:{[n;i] 1f%1+i+til n}[6;] each til 6;
+.tst.assert_approx["cond(hilb 6) rel_err";(abs (.la.cond hilb6)-14951058.642254734)%14951058.642254734;0f;1e-6];
+.tst.assert_approx["cond(clustered (1,0.999,0.1))";.la.cond (1 0 0f;0 0.999 0f;0 0 0.1);10f;1e-10];
 .tst.assert["cond non-finite signals";@[{.la.cond x;0b};(1 0n;0 1f);{x~"cond: non-finite input"}]];
 .tst.assert["cond empty signals";@[{.la.cond x;0b};();{x~"cond: empty matrix"}]];
 .tst.assert["cond rectangular signals";@[{.la.cond x;0b};(1 0 0f;0 1 0f);{x~"cond: mat must be a square matrix"}]];
+.tst.assert["cond char matrix signals";@[{.la.cond x;0b};("ab";"cd");{x~"cond: mat must be a square matrix"}]];
+.tst.assert["cond symbol atom signals";@[{.la.cond x;0b};`a;{x~"cond: mat must be a square matrix"}]];
 
 / Test solve 3x3
 -1 "\nTesting solve 3x3:";
@@ -115,14 +121,16 @@ eig2:asc .la.eigen_jacobi ((3;1);(1;1));
 .tst.assert_equal["eigen_jacobi(zero 2x2)";asc .la.eigen_jacobi (0 0f;0 0f);0 0f];
 .tst.assert_equal["eigen_jacobi(diag(-3,5,-3))";asc .la.eigen_jacobi (-3 0 0f;0 5 0f;0 0 -3f);-3 -3 5f];
 eig_big:asc .la.eigen_jacobi (1.5e154 1e153;1e153 1.5e154);
-.tst.assert_approx["eigen_jacobi(1e154 scale) rel_err";max (abs eig_big-1.4e154 1.6e154)%1.4e154 1.6e154;0f;1e-12];
+.tst.assert_approx["eigen_jacobi(1e154 scale) rel_err";(abs eig_big-1.4e154 1.6e154)%1.4e154 1.6e154;0 0f;1e-12];
 eig_tiny:asc .la.eigen_jacobi (2e-165 1e-165;1e-165 2e-165);
-.tst.assert_approx["eigen_jacobi(1e-165 scale) rel_err";max (abs eig_tiny-1e-165 3e-165)%1e-165 3e-165;0f;1e-12];
+.tst.assert_approx["eigen_jacobi(1e-165 scale) rel_err";(abs eig_tiny-1e-165 3e-165)%1e-165 3e-165;0 0f;1e-12];
 .tst.assert["eigen_jacobi 0n signals non-finite";@[{.la.eigen_jacobi x;0b};(1 0n;0n 1f);{x~"eigen_jacobi: non-finite input"}]];
 .tst.assert["eigen_jacobi 0w signals non-finite";@[{.la.eigen_jacobi x;0b};(1f,0w;0w,1f);{x~"eigen_jacobi: non-finite input"}]];
 .tst.assert["eigen_jacobi rectangular 2x3 signals";@[{.la.eigen_jacobi x;0b};(1 2 3f;4 5 6f);{x~"eigen_jacobi: A must be a symmetric square matrix"}]];
 .tst.assert["eigen_jacobi asymmetric signals";@[{.la.eigen_jacobi x;0b};(1 4f;0 2f);{x~"eigen_jacobi: matrix must be symmetric"}]];
 .tst.assert["eigen_jacobi atom signals";@[{.la.eigen_jacobi x;0b};5f;{x~"eigen_jacobi: A must be a symmetric square matrix"}]];
+.tst.assert["eigen_jacobi char matrix signals";@[{.la.eigen_jacobi x;0b};("ab";"cd");{x~"eigen_jacobi: A must be a symmetric square matrix"}]];
+.tst.assert["eigen_jacobi symbol atom signals";@[{.la.eigen_jacobi x;0b};`a;{x~"eigen_jacobi: A must be a symmetric square matrix"}]];
 
 / Test power_iter (Rayleigh quotient preserves eigenvalue sign)
 -1 "\nTesting power_iter:";
@@ -141,3 +149,9 @@ eig_tiny:asc .la.eigen_jacobi (2e-165 1e-165;1e-165 2e-165);
 .tst.assert_approx["power_iter(scale 1e-165) rel_err";(abs .la.power_iter[(2e-165 0f;0 1e-165);500;1e-12]-2e-165)%2e-165;0f;1e-10];
 .tst.assert["power_iter non-finite signals";@[{.la.power_iter[x;500;1e-12];0b};(1 0n;0 1f);{x~"power_iter: non-finite input"}]];
 .tst.assert["power_iter non-square signals";@[{.la.power_iter[x;500;1e-12];0b};(1 2 3f;4 5 6f);{x~"power_iter: A must be a square matrix"}]];
+.tst.assert["power_iter char matrix signals";@[{.la.power_iter[x;500;1e-12];0b};("ab";"cd");{x~"power_iter: A must be a square matrix"}]];
+.tst.assert["power_iter symbol atom signals";@[{.la.power_iter[x;500;1e-12];0b};`a;{x~"power_iter: A must be a square matrix"}]];
+.tst.assert["power_iter maxiter=0 signals";@[{.la.power_iter[(3 0f;0 1f);x;1e-12];0b};0;{x like "power_iter: maxiter*"}]];
+.tst.assert["power_iter maxiter=0W signals";@[{.la.power_iter[(3 0f;0 1f);x;1e-12];0b};0W;{x like "power_iter: maxiter*"}]];
+.tst.assert["power_iter tol=-1f signals";@[{.la.power_iter[(3 0f;0 1f);500;x];0b};-1f;{x like "power_iter: tol*"}]];
+.tst.assert["power_iter tol=0nf signals";@[{.la.power_iter[(3 0f;0 1f);500;x];0b};0nf;{x like "power_iter: tol*"}]];

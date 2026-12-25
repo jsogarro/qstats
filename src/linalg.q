@@ -87,19 +87,50 @@
   (inv aa) mmu bb
  };
 
+/ @desc Validate that mat is a square finite numeric matrix and cast rows to float.
+/ Rejects atoms, 1-D vectors, non-numeric rows (chars, symbols, booleans),
+/ ragged/rectangular shapes, and null or infinite entries before floating-point cast.
+/ @param mat:any — candidate matrix
+/ @param prefix:string — caller signal prefix (e.g. "cond", "power_iter")
+/ @param shape_msg:string — error detail for shape/type failures
+/ @param allow_empty:boolean — 1b to return () on empty input, 0b to signal
+/ @return float[][] — validated float matrix (or () when empty and allowed)
+.la._check_sq_finite:{[mat;prefix;shape_msg;allow_empty]
+  if[0h<>type mat; 'prefix,": ",shape_msg];
+  nn:count mat;
+  if[nn=0;
+    if[not allow_empty; 'prefix,": empty matrix"];
+    :()];
+  is_num_row:{[r]
+    t:type r;
+    (t in 5 6 7 8 9h) or (0h=t) and all (type each r) in -5 -6 -7 -8 -9h
+   };
+  if[not all (is_num_row each mat) and nn=count each mat;
+    'prefix,": ",shape_msg];
+  M:"f"$mat;
+  r:raze M;
+  if[any (null r) or 0w=abs r; 'prefix,": non-finite input"];
+  M
+ };
+
 / @desc Power iteration: dominant eigenvalue (largest in magnitude, with sign) of A.
 / Requires a square finite matrix with a strictly dominant real eigenvalue
 / (|lambda_1| > |lambda_2|). Uses the Rayleigh quotient v^T A v so negative
-/ dominant eigenvalues keep their sign; does not signal on non-convergence.
+/ dominant eigenvalues keep their sign; returns 0f on empty input and returns
+/ the final iterate without signaling on non-convergence.
+/ @param A:float[][] — square finite numeric matrix (or () for empty)
+/ @param maxiter:long — positive finite iteration cap (int or long)
+/ @param tol:float — finite non-negative convergence tolerance
+/ @return float — dominant eigenvalue (0f for empty or zero matrix)
 .la.power_iter:{[A;maxiter;tol]
-  nn:count A;
+  if[not ((-7h=type maxiter)|(-6h=type maxiter)) and (maxiter>0) and (not maxiter~0W) and not maxiter~0Wi;
+    '"power_iter: maxiter must be a positive finite integer"];
+  if[not (0>type tol) and ((abs type tol) within 5 9h) and (not tol~0W) and (not tol~0Wi) and (not tol~0Wh) and (tol>=0f) and tol<0w;
+    '"power_iter: tol must be a finite non-negative number"];
+  Af:.la._check_sq_finite[A;"power_iter";"A must be a square matrix";1b];
+  nn:count Af;
   if[nn=0; :0f];
-  Af:"f"$A;
-  if[(0h<>type Af) or not all (9h=type each Af) and nn=count each Af;
-    '"power_iter: A must be a square matrix"];
-  r:raze Af;
-  if[any (null r) or 0w=abs r; '"power_iter: non-finite input"];
-  s:max abs r;
+  s:max abs raze Af;
   if[s=0f; :0f];
   M:Af%s;
   v:sin 1f+1.6180339887498949*til nn;
@@ -127,36 +158,29 @@
  };
 
 / @desc 2-norm condition number: sigma_max / sigma_min.
-/ Computed via power iteration on M = A^T A (whose eigenvalues are the squared
-/ singular values of A): sigma_max = sqrt(lambda_max(M)),
-/ sigma_min = sqrt(1 / lambda_max(M^-1)).
-/ Returns 0w when M is singular (inv M yields nulls/infinities, M is zero, or
-/ numerical indefiniteness gives non-positive lambda_max(M^-1)). For exact
-/ singular matrices such as ((1;1);(1;1)), q's inv returns nulls directly so
-/ cond returns 0w (numpy.linalg.cond's SVD returns inf or ~1/eps depending on
-/ rounding).
+/ Scale-normalizes A by max|A|, inverts A directly (avoiding squaring kappa(A)
+/ via A^T A), scale-normalizes B = A^-1 / max|A^-1|, and extracts the top
+/ eigenvalue of A^T A and B^T B via .la.eigen_jacobi for n <= 32 (falling back
+/ to .la.power_iter[G;2000;1e-14] for n > 32). Returns 0w when A is singular
+/ or zero.
 / @param mat:float[][] — non-empty square finite input matrix
 / @return float — 2-norm condition number (0w if singular)
 .la.cond:{[mat]
-  nn:count mat;
-  if[nn=0; '"cond: empty matrix"];
-  A:"f"$mat;
-  if[(0h<>type A) or not all (9h=type each A) and nn=count each A;
-    '"cond: mat must be a square matrix"];
-  rA:raze A;
-  if[any (null rA) or 0w=abs rA; '"cond: non-finite input"];
-  s:max abs rA;
+  A:.la._check_sq_finite[mat;"cond";"mat must be a square matrix";0b];
+  s:max abs raze A;
   if[s=0f; :0w];
   A%:s;
-  M:(flip A) mmu A;
-  lam_max:.la.power_iter[M;500;1e-14];
-  if[(null lam_max) or lam_max<=0f; :0w];
-  Minv:"f"$inv M;
-  r:raze Minv;
+  Ainv:"f"$inv A;
+  r:raze Ainv;
   if[any (null r) or 0w=abs r; :0w];
-  lam_max_inv:.la.power_iter[Minv;500;1e-14];
-  if[(null lam_max_inv) or lam_max_inv<=0f; :0w];
-  sqrt lam_max*lam_max_inv
+  sinv:max abs r;
+  if[sinv=0f; :0w];
+  B:Ainv%sinv;
+  top_eig:{[G] $[32>=count G; max .la.eigen_jacobi G; .la.power_iter[G;2000;1e-14]]};
+  lam1:top_eig (flip A) mmu A;
+  lam2:top_eig (flip B) mmu B;
+  if[(null lam1) or (lam1<=0f) or (null lam2) or lam2<=0f; :0w];
+  sinv*sqrt lam1*lam2
  };
 
 / @desc Cross-product X'X (efficiently)
@@ -191,22 +215,18 @@
  };
 
 / @desc Eigenvalues of a symmetric square finite matrix via cyclic Jacobi sweeps
-/ @param A:float[][] — symmetric square finite matrix (n x n)
-/ @return float[] — eigenvalues (unsorted)
-/ Sweeps all upper-triangle pairs with Givens rotations until the off-diagonal
-/ Frobenius norm falls below 1e-12 * ||A||_F; signals on invalid input or if
-/ maxsweeps is exceeded.
+/ @param A:float[][] — symmetric square finite matrix (n x n, or () for empty)
+/ @return float[] — unsorted eigenvalues (`float$() for empty input)
+/ Checks symmetry at relative tolerance 1e-10 on A / max|A| and sweeps all
+/ upper-triangle pairs with Givens rotations until the off-diagonal Frobenius
+/ norm falls below 1e-12 * ||A||_F; signals on invalid input or if maxsweeps
+/ (100) is exceeded.
 .la.eigen_jacobi:{[A]
-  if[0>type A; '"eigen_jacobi: A must be a symmetric square matrix"];
-  nn:count A;
+  M:.la._check_sq_finite[A;"eigen_jacobi";"A must be a symmetric square matrix";1b];
+  nn:count M;
   if[nn=0; :`float$()];
-  M:"f"$A;
-  if[(0h<>type M) or not all (9h=type each M) and nn=count each M;
-    '"eigen_jacobi: A must be a symmetric square matrix"];
-  r:raze M;
-  if[any (null r) or 0w=abs r; '"eigen_jacobi: non-finite input"];
   if[nn=1; :enlist M[0;0]];
-  s:max abs r;
+  s:max abs raze M;
   if[s=0f; :nn#0f];
   M%:s;
   if[not .la.is_symmetric[M;1e-10]; '"eigen_jacobi: matrix must be symmetric"];
