@@ -41,6 +41,8 @@ dw_stat:dw_res`statistic;
 dw_pval:dw_res`p_value;
 .tst.assert["dw statistic in [0, 4]";((dw_stat)>=0f) and dw_stat<=4f];
 .tst.assert["dw p_value in [0, 1]";((dw_pval)>=0f) and dw_pval<=1f];
+/ n = p + 1 leaves one residual degree of freedom: the null distribution of DW is a point mass
+.tst.assert_equal["dw rejects n = p + 1";@[.diag.durbin_watson;.lm.fit[(1 1f;1 2f;1 4f);1 2.5 2f];::];"invalid_arg: durbin_watson needs n > p + 1"];
 
 / Cook's distance / DFFITS / DFBETAS shapes
 .tst.assert["cooks_distance length = n";N=count .diag.cooks_distance mdl];

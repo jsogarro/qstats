@@ -40,9 +40,23 @@ dfb_ref:`float$ref`dfbetas;
 dw_res:.diag.durbin_watson model;
 expected_dw:`float$ref`durbin_watson;
 .tst.assert_approx["durbin_watson_stat";`float$dw_res`statistic;expected_dw;1e-10];
-/ p-value (Pan's beta approximation, tolerance 1e-2 per plan)
-expected_p:`float$ref`durbin_watson_pvalue;
-.tst.assert_approx["durbin_watson_pvalue";`float$dw_res`p_value;expected_p;1e-2];
+/ p-value = P(DW <= d), lmtest::dwtest(alternative="greater"). Reference is R's
+/ exact Pan method; the q beta approximation misses it by ~1e-3 at n=30 (tol 2e-3).
+.tst.assert_approx["durbin_watson_pvalue vs R exact";`float$dw_res`p_value;`float$ref`durbin_watson_pvalue;2e-3];
+/ Fixed-seed Monte Carlo (400k draws): tolerance 5 standard errors
+mc:ref`durbin_watson_pvalue_mc;
+.tst.assert_approx["durbin_watson_pvalue vs Monte Carlo";`float$dw_res`p_value;`float$mc`p;5f*`float$mc`se];
+.tst.assert_equal["durbin_watson alternative";dw_res`alternative;"greater"];
+
+/ n=1000, AR(1) errors. Reference is the exact p-value by Imhof inversion: R's
+/ default there is a normal approximation that is 3.7e-5 off, and its exact Pan
+/ method fails at n=1000. The beta approximation misses exact by 2.8e-7 (tol 1e-6).
+dwl:ref`durbin_watson_large;
+nl:count dwl`y;
+model_l:.lm.fit[(nl#1f),'"f"$dwl`X;"f"$dwl`y];
+dw_l:.diag.durbin_watson model_l;
+.tst.assert_approx["durbin_watson_stat n=1000";`float$dw_l`statistic;`float$dwl`durbin_watson;1e-10];
+.tst.assert_approx["durbin_watson_pvalue n=1000 vs exact";`float$dw_l`p_value;`float$dwl`exact_pvalue;1e-6];
 
 / ----- Breusch-Pagan -----
 -1 "\n.diag.breusch_pagan:";
