@@ -78,7 +78,7 @@ qstats uses a different PRNG than scipy / R, so deterministic tie-out tests are 
 | `.desc` | `src/descriptive.q` | Central tendency, dispersion, shape (skewness/kurtosis type-2), order statistics (quantile type-7), correlation (Pearson/Spearman/Kendall), covariance + cor/cov matrices, summary/freq/crosstab |
 | `.htest` | `src/tests.q` | 15 hypothesis tests with consistent return shape: t-tests (1-sample, 2-sample, Welch, paired), F-test (variance), χ² (GoF + independence w/ Yates), one-way ANOVA, Pearson correlation, proportion z-test, KS (2-sample), Mann-Whitney U, Wilcoxon signed-rank, Shapiro-Wilk, Jarque-Bera |
 | `.lm` | `src/diagnostics.q` | `lm.fit[X; y]` — minimal OLS, returns model dictionary consumed by `.diag.*` |
-| `.diag` | `src/diagnostics.q` | Regression diagnostics: VIF, Cook's distance, leverage, DFBETAS, DFFITS, Durbin-Watson (with p-value via Pan), Breusch-Pagan (Koenker), White's test, R² / adjusted R², AIC, BIC, residual-plot data |
+| `.diag` | `src/diagnostics.q` | Regression diagnostics: VIF, Cook's distance, leverage, DFBETAS, DFFITS, Durbin-Watson (with p-value via beta approximation), Breusch-Pagan (Koenker), White's test, R² / adjusted R², AIC, BIC, residual-plot data |
 
 Every `.htest.*` returns the same dictionary shape:
 
@@ -103,7 +103,7 @@ qstats targets parity with scipy / statsmodels reference implementations, valida
 | Descriptive statistics | 1e-12 absolute | |
 | Parametric tests (statistic + p-value + CI) | 1e-10 | `proptest` p-value at 1e-6 (pnorm precision floor) |
 | Nonparametric tests | 1e-10 statistic; 1e-6 / 5e-6 p-value (pnorm / KS series truncation) | Shapiro-Wilk W at 1e-4, p-value at 1e-2 (Royston 1992 approximation) |
-| Regression diagnostics | 1e-10 / 1e-12 | Durbin-Watson p-value at 1e-2 (Pan's beta approximation) |
+| Regression diagnostics | 1e-10 / 1e-12 | Durbin-Watson p-value at 1e-8 (beta approximation, exact null moments) |
 
 ### Known precision floors
 

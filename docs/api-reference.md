@@ -196,7 +196,7 @@ Source: `src/diagnostics.q`. All accept a model dict returned by `.lm.fit`.
 
 | Function | Signature | Returns |
 |---|---|---|
-| `durbin_watson` | `[model]` | Standard `.htest` dict — DW statistic in [0, 4] plus p-value via Pan's beta approximation (~1e-2 tolerance) |
+| `durbin_watson` | `[model]` | Standard `.htest` dict — DW statistic in [0, 4] plus left-tail p-value P(DW < observed) via a beta approximation with exact null mean and variance; O(n p²) |
 
 ### Heteroskedasticity
 

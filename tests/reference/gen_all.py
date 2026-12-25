@@ -660,6 +660,45 @@ def gen_nonparam():
     print(f"  nonparam.json: {n_cases} test groups across {len(data)} functions")
 
 
+def dw_beta_pvalue(X, dw_stat):
+    """P(DW < dw_stat) by the Durbin-Watson beta approximation.
+
+    Moments come from the eigenvalues of M A M with A = D'D (the DW
+    quadratic form), computed densely so the q trace formulas are checked
+    against an independent route.
+    """
+    n, p = X.shape
+    k = n - p
+    D = np.diff(np.eye(n), axis=0)
+    M = np.eye(n) - X @ np.linalg.solve(X.T @ X, X.T)
+    lam = np.linalg.eigvalsh(M @ (D.T @ D) @ M)
+    mu = lam.sum() / k
+    var = 2 * (k * np.sum(lam**2) - lam.sum()**2) / (k**2 * (k + 2))
+    a = mu * (mu * (4 - mu) / var - 1) / 4
+    b = (4 - mu) * a / mu
+    return float(st.beta.cdf(dw_stat / 4.0, a, b))
+
+
+def r_dwtest_pvalue(X, y):
+    """P(DW < d) from R lmtest::dwtest(alternative='greater'); None if R is absent."""
+    import subprocess
+    import tempfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "d.csv"
+        np.savetxt(path, np.column_stack([y, X[:, 1:]]), delimiter=",")
+        code = ('suppressMessages(library(lmtest));'
+                f'd<-read.csv("{path}",header=FALSE);'
+                'm<-lm(V1~.,data=d);'
+                'cat(format(dwtest(m,alternative="greater")$p.value,digits=15))')
+        try:
+            out = subprocess.run(["Rscript", "-e", code], capture_output=True,
+                                 text=True, check=True).stdout
+            return float(out)
+        except (OSError, subprocess.CalledProcessError, ValueError):
+            return None
+
+
 def gen_diagnostics():
     """Generate reference values for Wave 6 regression diagnostics."""
     import statsmodels.api as sm
@@ -708,38 +747,24 @@ def gen_diagnostics():
 
     data["durbin_watson"] = float(durbin_watson(model.resid))
 
-    # Durbin-Watson p-value via Pan's beta approximation (eigenvalue-based)
-    # statsmodels doesn't compute this, so implement it here
-    def durbin_watson_pvalue(dw_stat, X, n, p):
-        # Construct A (differencing matrix)
-        A = np.zeros((n, n))
-        for i in range(1, n):
-            A[i, i] = 1
-            A[i, i-1] = -1
-        # Compute M = I - H
-        H = X @ np.linalg.inv(X.T @ X) @ X.T
-        M = np.eye(n) - H
-        # Eigenvalues of M @ A @ M
-        MAM = M @ A @ M
-        eigvals = np.linalg.eigvalsh(MAM)  # symmetric, so eigvalsh
-        # Mean and variance
-        mu = eigvals.sum() / (n - p)
-        var = 2 * (np.sum(eigvals**2) - eigvals.sum()**2 / (n - p)) / (n - p)**2
-        # Guard against zero variance
-        if var < 1e-12:
-            var = 1e-12
-        # Beta parameters
-        a = mu * (mu * (4 - mu) / var - 1) / 2
-        b = (4 - mu) * a / mu if mu > 1e-12 else a
-        # p-value
-        x = dw_stat / 4.0
-        from scipy.stats import beta
-        pval = beta.cdf(x, a, b)
-        return float(pval)
+    data["durbin_watson_pvalue"] = dw_beta_pvalue(
+        X, data["durbin_watson"])
 
-    data["durbin_watson_pvalue"] = durbin_watson_pvalue(
-        data["durbin_watson"], X, n, X.shape[1]
-    )
+    # n=1000 case: AR(1) errors so the p-value is not saturated at 0 or 1.
+    # Guards the trace-based moments in .diag.durbin_watson at large n.
+    nl = 1000
+    Xl = np.hstack([np.ones((nl, 1)), rng.standard_normal((nl, 2))])
+    el = np.zeros(nl)
+    for i in range(1, nl):
+        el[i] = 0.05 * el[i - 1] + rng.standard_normal()
+    yl = Xl @ np.array([1.0, 2.0, -1.0]) + el
+    ml = sm.OLS(yl, Xl).fit()
+    dwl = float(durbin_watson(ml.resid))
+    data["durbin_watson_large"] = {
+        "X": Xl[:, 1:].tolist(), "y": yl.tolist(), "durbin_watson": dwl,
+        "pvalue": dw_beta_pvalue(Xl, dwl),
+        "r_pvalue": r_dwtest_pvalue(Xl, yl),
+    }
 
     bp = het_breuschpagan(model.resid, X)
     # statsmodels het_breuschpagan returns (lm_stat, lm_pvalue, fvalue, f_pvalue)
