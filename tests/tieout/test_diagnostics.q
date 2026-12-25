@@ -40,18 +40,20 @@ dfb_ref:`float$ref`dfbetas;
 dw_res:.diag.durbin_watson model;
 expected_dw:`float$ref`durbin_watson;
 .tst.assert_approx["durbin_watson_stat";`float$dw_res`statistic;expected_dw;1e-10];
-/ p-value: beta approximation matched to the exact null mean/variance of DW
-expected_p:`float$ref`durbin_watson_pvalue;
-.tst.assert_approx["durbin_watson_pvalue";`float$dw_res`p_value;expected_p;1e-8];
+/ p-value = P(DW <= d), lmtest::dwtest(alternative="greater"). Reference is R's
+/ exact Pan method; the q beta approximation misses it by ~1e-3 at n=30 (tol 2e-3).
+.tst.assert_approx["durbin_watson_pvalue vs R exact";`float$dw_res`p_value;`float$ref`durbin_watson_pvalue;2e-3];
+/ Fixed-seed Monte Carlo (400k draws): tolerance 5 standard errors
+mc:ref`durbin_watson_pvalue_mc;
+.tst.assert_approx["durbin_watson_pvalue vs Monte Carlo";`float$dw_res`p_value;`float$mc`p;5f*`float$mc`se];
+.tst.assert_equal["durbin_watson alternative";dw_res`alternative;"greater"];
 
-/ n=1000, AR(1) errors: p-value is not saturated, and the eigenvalue route is O(n^3)
+/ n=1000, AR(1) errors; R switches to a normal approximation at n>=100
 dwl:ref`durbin_watson_large;
 nl:count dwl`y;
 model_l:.lm.fit[(nl#1f),'"f"$dwl`X;"f"$dwl`y];
 dw_l:.diag.durbin_watson model_l;
 .tst.assert_approx["durbin_watson_stat n=1000";`float$dw_l`statistic;`float$dwl`durbin_watson;1e-10];
-.tst.assert_approx["durbin_watson_pvalue n=1000";`float$dw_l`p_value;`float$dwl`pvalue;1e-8];
-/ R lmtest::dwtest uses a normal approximation at n>=100, so only loose agreement
 .tst.assert_approx["durbin_watson_pvalue n=1000 vs R dwtest";`float$dw_l`p_value;`float$dwl`r_pvalue;1e-4];
 
 / ----- Breusch-Pagan -----

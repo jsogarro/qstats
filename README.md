@@ -103,7 +103,7 @@ qstats targets parity with scipy / statsmodels reference implementations, valida
 | Descriptive statistics | 1e-12 absolute | |
 | Parametric tests (statistic + p-value + CI) | 1e-10 | `proptest` p-value at 1e-6 (pnorm precision floor) |
 | Nonparametric tests | 1e-10 statistic; 1e-6 / 5e-6 p-value (pnorm / KS series truncation) | Shapiro-Wilk W at 1e-4, p-value at 1e-2 (Royston 1992 approximation) |
-| Regression diagnostics | 1e-10 / 1e-12 | Durbin-Watson p-value at 1e-8 (beta approximation, exact null moments) |
+| Regression diagnostics | 1e-10 / 1e-12 | Durbin-Watson p-value at 2e-3 (beta approximation vs lmtest exact) |
 
 ### Known precision floors
 

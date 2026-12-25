@@ -573,7 +573,11 @@
     ]
   ],
   "durbin_watson": 2.029119982030056,
-  "durbin_watson_pvalue": 0.5517773498392015,
+  "durbin_watson_pvalue": 0.550806004647156,
+  "durbin_watson_pvalue_mc": {
+    "p": 0.55039,
+    "se": 0.0007865444168958292
+  },
   "durbin_watson_large": {
     "X": [
       [
@@ -5580,7 +5584,6 @@
       -0.17570701530985278
     ],
     "durbin_watson": 1.8526388412691184,
-    "pvalue": 0.009803869834747746,
     "r_pvalue": 0.00984129976969104
   },
   "breusch_pagan": {

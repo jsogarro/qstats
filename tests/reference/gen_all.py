@@ -660,27 +660,25 @@ def gen_nonparam():
     print(f"  nonparam.json: {n_cases} test groups across {len(data)} functions")
 
 
-def dw_beta_pvalue(X, dw_stat):
-    """P(DW < dw_stat) by the Durbin-Watson beta approximation.
+def dw_monte_carlo_pvalue(X, dw_stat, draws=400_000, seed=20260101):
+    """P(DW <= dw_stat) under H0 by simulation: e = M eps, eps ~ N(0, I).
 
-    Moments come from the eigenvalues of M A M with A = D'D (the DW
-    quadratic form), computed densely so the q trace formulas are checked
-    against an independent route.
+    Returns (p, standard error). Independent of any moment approximation.
     """
-    n, p = X.shape
-    k = n - p
-    D = np.diff(np.eye(n), axis=0)
+    n = X.shape[0]
+    rng = np.random.default_rng(seed)
     M = np.eye(n) - X @ np.linalg.solve(X.T @ X, X.T)
-    lam = np.linalg.eigvalsh(M @ (D.T @ D) @ M)
-    mu = lam.sum() / k
-    var = 2 * (k * np.sum(lam**2) - lam.sum()**2) / (k**2 * (k + 2))
-    a = mu * (mu * (4 - mu) / var - 1) / 4
-    b = (4 - mu) * a / mu
-    return float(st.beta.cdf(dw_stat / 4.0, a, b))
+    e = rng.standard_normal((draws, n)) @ M
+    d = (np.diff(e, axis=1)**2).sum(axis=1) / (e**2).sum(axis=1)
+    p = float(np.mean(d <= dw_stat))
+    return p, float(np.sqrt(p * (1 - p) / draws))
 
 
 def r_dwtest_pvalue(X, y):
-    """P(DW < d) from R lmtest::dwtest(alternative='greater'); None if R is absent."""
+    """P(DW <= d) from R lmtest::dwtest(alternative='greater'), default method.
+
+    Pan's exact method below n=100, a normal approximation above.
+    """
     import subprocess
     import tempfile
     from pathlib import Path
@@ -691,12 +689,9 @@ def r_dwtest_pvalue(X, y):
                 f'd<-read.csv("{path}",header=FALSE);'
                 'm<-lm(V1~.,data=d);'
                 'cat(format(dwtest(m,alternative="greater")$p.value,digits=15))')
-        try:
-            out = subprocess.run(["Rscript", "-e", code], capture_output=True,
-                                 text=True, check=True).stdout
-            return float(out)
-        except (OSError, subprocess.CalledProcessError, ValueError):
-            return None
+        out = subprocess.run(["Rscript", "-e", code], capture_output=True,
+                             text=True, check=True).stdout
+        return float(out)
 
 
 def gen_diagnostics():
@@ -747,8 +742,10 @@ def gen_diagnostics():
 
     data["durbin_watson"] = float(durbin_watson(model.resid))
 
-    data["durbin_watson_pvalue"] = dw_beta_pvalue(
-        X, data["durbin_watson"])
+    # Independent references: lmtest::dwtest (exact Pan at n=30) and simulation.
+    data["durbin_watson_pvalue"] = r_dwtest_pvalue(X, y)
+    mc_p, mc_se = dw_monte_carlo_pvalue(X, data["durbin_watson"])
+    data["durbin_watson_pvalue_mc"] = {"p": mc_p, "se": mc_se}
 
     # n=1000 case: AR(1) errors so the p-value is not saturated at 0 or 1.
     # Guards the trace-based moments in .diag.durbin_watson at large n.
@@ -762,7 +759,6 @@ def gen_diagnostics():
     dwl = float(durbin_watson(ml.resid))
     data["durbin_watson_large"] = {
         "X": Xl[:, 1:].tolist(), "y": yl.tolist(), "durbin_watson": dwl,
-        "pvalue": dw_beta_pvalue(Xl, dwl),
         "r_pvalue": r_dwtest_pvalue(Xl, yl),
     }
 
