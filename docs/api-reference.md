@@ -43,10 +43,11 @@ Source: `src/distributions.q`. Every distribution exposes four functions followi
 | Exponential | `dexp`, `pexp`, `qexp`, `rexp` | `[x or p or n; rate]` | scipy.stats.expon |
 
 **Algorithm notes:**
-- Quantile functions `qchisq`, `qt`, `qf`, `qbeta`, `qgamma` use **Halley's method** (3rd-order) with Cornish-Fisher / Wilson-Hilferty initial guess; safeguarded with bisection fallback. Tail precision ≤ 1e-10 vs scipy.
+
+- Quantile functions `qchisq`, `qt`, `qf`, `qbeta`, `qgamma` use **Halley's method** (3rd-order) with Cornish-Fisher / Wilson-Hilferty initial guess; safeguarded with bisection fallback (`qchisq` solves in `log(x)` for all `df > 0`). Tail precision ≤ 1e-10 vs scipy.
 - `qnorm` uses the Beasley-Springer-Moro closed form.
 - `qbinom`, `qpois` use binary search on the CDF.
-- `rnorm` uses Box-Muller; `rgamma` uses Marsaglia-Tsang (2000); `rbinom` is sum-of-Bernoullis; `rpois` is Knuth's multiplicative algorithm.
+- `rnorm` uses Box-Muller; `rgamma` uses Marsaglia-Tsang (2000); `rchisq` draws from `rgamma[n; df/2; 0.5]` (supporting any `df > 0`, inherited by `rt` and `rf`); `rbinom` is sum-of-Bernoullis; `rpois` is Knuth's multiplicative algorithm.
 
 ---
 
@@ -65,9 +66,9 @@ Source: `src/linalg.q`
 | `outer` | `[x; y]` | Outer product `x · y'` |
 | `eye` | `[n]` | n×n identity |
 | `is_symmetric` | `[mat; tol]` | Symmetry check within `tol` |
-| `cond` | `[mat]` | 2-norm condition number `σ_max / σ_min` via power iteration on `AᵀA` (matches `numpy.linalg.cond` default) |
-| `power_iter` | `[A; maxiter; tol]` | Dominant eigenvalue of `A` via power iteration |
-| `eigen_jacobi` | `[A]` | Eigenvalues of a symmetric matrix via Jacobi sweeps |
+| `cond` | `[mat]` | 2-norm condition number `σ_max / σ_min` via power iteration on `AᵀA`; returns `0w` on singular matrices |
+| `power_iter` | `[A; maxiter; tol]` | Dominant eigenvalue of `A` (largest in magnitude, signed via Rayleigh quotient) |
+| `eigen_jacobi` | `[A]` | Eigenvalues of a symmetric matrix via cyclic Jacobi sweeps (signals if not converged) |
 
 ---
 
@@ -113,7 +114,7 @@ Source: `src/descriptive.q`
 | Function | Signature | Description |
 |---|---|---|
 | `cor` | `[x; y]` | Pearson product-moment correlation |
-| `spearman` | `[x; y]` | Spearman rank correlation |
+| `spearman` | `[x; y]` | Spearman rank correlation (average ranks for ties) |
 | `kendall` | `[x; y]` | Kendall tau-b rank correlation (O(n²)) |
 | `cov` | `[x; y]` | Sample covariance (n−1 denominator) |
 | `cov_matrix` | `[X]` | Covariance matrix of a data matrix |

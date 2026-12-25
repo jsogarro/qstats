@@ -9,6 +9,7 @@ must match. Run from the tests/reference/ directory:
 This regenerates ALL reference JSON files.
 """
 import json
+import sys
 
 import numpy as np
 import scipy.special as sp
@@ -203,7 +204,7 @@ def gen_distributions():
 
     with open("distributions.json", "w") as f:
         json.dump(data, f, indent=2)
-    print("  distributions.json: normal, chisq, t, F, uniform")
+    sys.stdout.write("  distributions.json: normal, chisq, t, F, uniform\n")
 
 
 def gen_linalg():
@@ -260,7 +261,7 @@ def gen_linalg():
 
     with open("linalg.json", "w") as f:
         json.dump(data, f, indent=2)
-    print(f"  linalg.json: 4x4 matrix ops + 3x3 solve + {len(data['eigen_jacobi'])} eigen_jacobi cases")
+    sys.stdout.write(f"  linalg.json: 4x4 matrix ops + 3x3 solve + {len(data['eigen_jacobi'])} eigen_jacobi cases\n")
 
 
 def gen_descriptive():

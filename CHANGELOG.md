@@ -25,6 +25,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `.diag.durbin_watson` p-value was wrong (≈1 for most inputs): it used a one-sided difference matrix instead of D'D, and a beta parameter divisor of 2 instead of 4. It now matches `lmtest::dwtest` (exact Pan at n=30: 0.5508 vs the old 0.99984; Monte Carlo 0.5504) to ~1e-3. The `alternative` field is now `"greater"` (the p-value is P(DW <= d)) instead of `"two.sided"`.
 - `.diag.durbin_watson` raises `invalid_arg` when n = p + 1, where the null distribution of DW is a point mass and no p-value exists.
 - `.diag.durbin_watson` is O(n p²) instead of O(n³): n=1000 takes ~1 ms instead of 23 s, n=2000 ~1 ms instead of 96 s.
+- `.la.eigen_jacobi` computes symmetric eigenvalues via cyclic Jacobi sweeps until off-diagonal norm falls below `1e-12 * ||A||_F`, signaling if the sweep cap is reached.
+- `.la.power_iter` computes the dominant eigenvalue via the Rayleigh quotient so negative eigenvalues keep their sign.
+- `.desc.spearman` assigns average ranks to tied values.
+- `.dist.rchisq` generates draws via `.dist.rgamma[n; df/2; 0.5]` for any positive real `df` (`.dist.rt` and `.dist.rf` inherit non-integer `df` support).
+- `.dist.qchisq` solves in `log(x)` via safeguarded Halley's method with bisection fallback for all `df > 0`.
+- `.la.cond` returns `0w` for singular matrices.
 
 ## [1.0.0] — 2026-06-09
 
