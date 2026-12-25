@@ -84,11 +84,12 @@ A fresh clone of your project needs `git clone --recurse-submodules`, or `git su
 Single file:
 
 ```bash
-mkdir -p lib
-curl -fsSLO https://github.com/jsogarro/qstats/releases/download/v1.1.0/qstats.q
-curl -fsSLO https://github.com/jsogarro/qstats/releases/download/v1.1.0/qstats.q.sha256
-shasum -a 256 -c qstats.q.sha256      # Linux: sha256sum -c qstats.q.sha256
-mv qstats.q lib/qstats.q
+# Linux: replace `shasum -a 256` with `sha256sum`
+mkdir -p lib &&
+curl -fsSLO https://github.com/jsogarro/qstats/releases/download/v1.1.0/qstats.q &&
+curl -fsSLO https://github.com/jsogarro/qstats/releases/download/v1.1.0/qstats.q.sha256 &&
+shasum -a 256 -c qstats.q.sha256 &&
+mv qstats.q lib/qstats.q &&
 rm qstats.q.sha256
 ```
 
@@ -99,8 +100,10 @@ rm qstats.q.sha256
 Or the full source of a release:
 
 ```bash
-mkdir -p lib/qstats
-curl -fsSL https://github.com/jsogarro/qstats/archive/refs/tags/v1.1.0.tar.gz | tar xz -C lib/qstats --strip-components 1
+mkdir -p lib/qstats &&
+curl -fsSLo qstats-v1.1.0.tar.gz https://github.com/jsogarro/qstats/archive/refs/tags/v1.1.0.tar.gz &&
+tar xzf qstats-v1.1.0.tar.gz -C lib/qstats --strip-components 1 &&
+rm qstats-v1.1.0.tar.gz
 ```
 
 ```q
@@ -112,10 +115,11 @@ curl -fsSL https://github.com/jsogarro/qstats/archive/refs/tags/v1.1.0.tar.gz | 
 When the working directory does not have the file, q also looks for a `\l` file under `QHOME`, so one copy can serve every project on the machine:
 
 ```bash
-curl -fsSLO https://github.com/jsogarro/qstats/releases/download/v1.1.0/qstats.q
-curl -fsSLO https://github.com/jsogarro/qstats/releases/download/v1.1.0/qstats.q.sha256
-shasum -a 256 -c qstats.q.sha256      # Linux: sha256sum -c qstats.q.sha256
-mv qstats.q "${QHOME:?set QHOME to your q home directory}/qstats.q"
+# Linux: replace `shasum -a 256` with `sha256sum`
+curl -fsSLO https://github.com/jsogarro/qstats/releases/download/v1.1.0/qstats.q &&
+curl -fsSLO https://github.com/jsogarro/qstats/releases/download/v1.1.0/qstats.q.sha256 &&
+shasum -a 256 -c qstats.q.sha256 &&
+mv qstats.q "${QHOME:?set QHOME to your q home directory}/qstats.q" &&
 rm qstats.q.sha256
 ```
 
@@ -141,12 +145,12 @@ git clone --branch v1.1.0 https://github.com/jsogarro/qstats.git "${QHOME:?set Q
 |--------|------------|---------|
 | Submodule | the commit your repository records for `lib/qstats` | `git -C lib/qstats fetch --tags && git -C lib/qstats checkout v1.2.0`, then `git add lib/qstats` and commit |
 | Release download | the file you committed; its first line names the version | download the new `qstats.q`, check the checksum, replace the file, commit |
-| Source archive | the tree in `lib/qstats`; its `CHANGELOG.md` names the version | `rm -rf lib/qstats`, then the two commands with the new tag, commit |
+| Source archive | the tree in `lib/qstats`; its `CHANGELOG.md` names the version | `rm -rf lib/qstats`, then the commands above with the new tag, commit |
 | QHOME | whatever is installed on that machine | replace `$QHOME/qstats.q`, or `git -C "$QHOME/qstats" fetch --tags && git -C "$QHOME/qstats" checkout v1.2.0` |
 
 Versions follow semantic versioning; `CHANGELOG.md` lists what each one changes. v1.1.0 is the first version that loads from outside its own directory.
 
-q's `\l` does not accept a path that contains a space. If your project path has one, give `\l` a relative path.
+q's `\l` does not accept a path that contains a space. If your project path has one, give `\l` a relative path that contains no spaces.
 
 ## Testing
 
