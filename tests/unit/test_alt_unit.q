@@ -72,7 +72,7 @@ sw_tol:1e-12;
 .tst.assert_approx["ks p_less[x;y]=p_greater[y;x]";(.htest.ks_alt[tx;ty;`less])`p_value;(.htest.ks_alt[ty;tx;`greater])`p_value;sw_tol];
 
 / Sign anchors: the swap property cannot see a direction swap applied to both
-/ arguments orders, so check one case where H1 "greater" clearly holds.
+/ argument orders, so check one case where H1 "greater" clearly holds.
 -1 "\nsign anchors:";
 .tst.sign_anchor:{[nm;f]
   .tst.assert[nm," p(greater)<0.05";((f`greater)`p_value)<0.05];
