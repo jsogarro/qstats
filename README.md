@@ -78,7 +78,7 @@ q tests/run_all.q
 
 ### Random-Variate Generators
 
-qstats uses a different PRNG than scipy / R, so deterministic tie-out tests are not applicable for `.dist.r*` functions. Correctness is verified via statistical properties: empirical quantile coverage matches theoretical values within ±0.015 at n=10,000 (>99% confidence). This approach aligns with NIST SP 800-22 and provides equivalent guarantees to deterministic tests for continuous distributions.
+qstats uses a different PRNG than scipy / R, so deterministic tie-out tests are not applicable for `.dist.r*` functions. Correctness is verified via statistical properties with fixed seeds: the sample mean and variance of every generator match scipy's theoretical moments within 5 standard errors at n=100,000, and empirical quantile coverage for `runif`, `rchisq`, `rt` and `rf` matches theoretical values within ±0.015 at n=10,000.
 
 ## Namespaces
 
