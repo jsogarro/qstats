@@ -17,7 +17,7 @@ Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R r
 .dist.pnorm[1.96; 0; 1]                / 0.975 (CDF)
 .dist.qt[0.975; 10]                    / 2.228 (Student's t quantile)
 .dist.pchisq[3.84; 1]                  / 0.95  (chi-squared CDF)
-.dist.pbeta[enlist 0.5; 2.0; 5.0]      / 0.891 (Beta CDF)
+.dist.pbeta[0.5; 2.0; 5.0]             / 0.891 (Beta CDF)
 .dist.dpois[3f; 5.0]                   / 0.140 (Poisson PMF)
 .dist.pexp[1.0; 2.0]                   / 0.865 (Exponential CDF)
 
@@ -32,7 +32,7 @@ Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R r
 .htest.welch    [.dist.rnorm[100;0f;1f]; .dist.rnorm[100;2f;1f]]   / Welch's t-test
 .htest.cortest  [1 2 3 4 5f; 2 4 6 8 10f]                          / Pearson correlation test
 .htest.ks       [.dist.rnorm[50;0f;1f]; .dist.rnorm[50;1f;1f]]     / 2-sample Kolmogorov-Smirnov
-before: 1 2 3 4 5 6f; after: 1.5 2.4 3.2 4.8 5.1 6.3f
+before: 1 2 3 4 5 6 7 8f; after: 1.5 2.4 3.2 4.8 5.1 6.3 7.5 8.4f
 .htest.wilcoxon [before; after]                                    / paired signed-rank
 
 / ---- OLS + regression diagnostics ----
@@ -71,12 +71,12 @@ q src/load.q
 ## Testing
 
 ```bash
-# Generate scipy / statsmodels reference values (one-time; requires scipy, numpy, statsmodels)
+# Optional: regenerate committed reference JSONs (requires Python: scipy, numpy, statsmodels; and R: jsonlite, lmtest)
 cd tests/reference && python gen_all.py && cd ../..
 
 # Run the full tie-out + unit suite
 q tests/run_all.q
-# Expected: 1656 passed, 0 failed
+# Expected: 1697 passed, 0 failed
 ```
 
 ### Random-Variate Generators
@@ -89,11 +89,11 @@ qstats uses a different PRNG than scipy / R, so deterministic tie-out tests are 
 |-----------|--------|---------|
 | `.special` | `src/special.q` | Log-gamma (Lanczos), regularized incomplete beta (Cephes-style dispatch: power series + Lentz CF), regularized incomplete gamma |
 | `.dist` | `src/distributions.q` | 10 distributions × {d, p, q, r}: normal, chi-squared, Student's t, F, uniform, beta, gamma, binomial, Poisson, exponential |
-| `.la` | `src/linalg.q` | Matrix utilities: diag, trace, det, solve, crossprod, outer, eye, is_symmetric, 2-norm condition number (power iteration), Jacobi eigenvalue solver |
+| `.la` | `src/linalg.q` | Matrix utilities: diag, diag_matrix, trace, det, solve, crossprod, outer, eye, is_symmetric, 2-norm condition number, power_iter, Jacobi eigenvalue solver |
 | `.desc` | `src/descriptive.q` | Central tendency, dispersion, shape (skewness/kurtosis type-2), order statistics (quantile type-7), correlation (Pearson/Spearman/Kendall), covariance + cor/cov matrices, summary/freq/crosstab |
 | `.htest` | `src/tests.q` | 15 hypothesis tests, 10 `_alt` one-sided siblings, and 2 Hodges-Lehmann estimators (`hl_shift`, `hl_pseudomedian`): t-tests (1-sample, 2-sample, Welch, paired), F-test (variance), χ² (GoF + independence w/ Yates), one-way ANOVA, Pearson correlation, proportion z-test, KS (2-sample), Mann-Whitney U and Wilcoxon signed-rank (with Hodges-Lehmann CI), Shapiro-Wilk, Jarque-Bera |
 | `.lm` | `src/diagnostics.q` | `.lm.fit[X; y]` — minimal OLS, returns model dictionary consumed by `.diag.*` |
-| `.diag` | `src/diagnostics.q` | Regression diagnostics: VIF, Cook's distance, leverage, DFBETAS, DFFITS, Durbin-Watson (p-value via beta approximation, any alternative), Breusch-Pagan (Koenker), White's test, R² / adjusted R², AIC, BIC, residual-plot data |
+| `.diag` | `src/diagnostics.q` | Regression diagnostics: VIF, Cook's distance, leverage, DFBETAS, DFFITS, Durbin-Watson (p-value via beta approximation, any alternative), Breusch-Pagan (Koenker), White's test, Jarque-Bera (residuals), R² / adjusted R², AIC, BIC, residual-plot data |
 
 Every hypothesis-test function in `.htest` returns the same dictionary shape (`.htest.hl_shift` and `.htest.hl_pseudomedian` return scalar float estimates):
 
@@ -110,20 +110,21 @@ qstats is validated via automated reference comparisons against SciPy, NumPy, st
 | Function class | Tolerance vs reference | Notes |
 |---|---|---|
 | Special functions (`lgamma`, `betainc`, `gammainc`) | 1e-10 (`lgamma`); 1e-8 (`betainc`, `gammainc`) | `betainc` dispatches to power series for small parameters (Cephes gate `b·x ≤ 1 ∧ x ≤ 0.5`) and Lentz CF otherwise |
-| PDFs / PMFs (`d*`) | 1e-10 absolute (1e-12 for `dexp`) | Log-domain computation for `dchisq`, `df`, `dbeta`, `dgamma`, `dbinom`, `dpois`; direct formulas for `dnorm`, `dunif`, `dexp` |
+| PDFs / PMFs (`d*`) | 1e-10 absolute (1e-12 for `dexp`) | Log-domain computation for `dchisq`, `dt` (log-gamma ratio), `df`, `dbeta`, `dgamma`, `dbinom`, `dpois`; direct formulas for `dnorm`, `dunif`, `dexp` |
 | CDFs (`p*`) | 1e-10 absolute (5e-7 for `pnorm`; 1e-12 for `pexp`) | Built on regularized incomplete beta / gamma; Abramowitz-Stegun rational approximation for `pnorm`; direct formulas for `punif`, `pexp` |
 | Quantile functions (`qchisq`, `qt`, `qf`, `qbeta`, `qgamma`) | 1e-6 (5e-8 for `qt` extreme tails) | Halley's method for `qchisq` (squared-normal shortcut at `df = 1`) and `qt`; safeguarded Newton-Raphson with bisection fallback for `qf`, `qbeta`, `qgamma` |
 | Quantile functions (`qnorm`, `qunif`, `qexp`, `qbinom`, `qpois`) | 1e-7 (`qnorm`); 1e-10 (`qunif`); 1e-12 (`qexp`); exact integer (`qbinom`, `qpois`) | Acklam rational approximation (`qnorm`); direct inverse formulas (`qunif`, `qexp`); CDF binary search (`qbinom`, `qpois`) |
 | Random variates | Property-based (see Random-Variate Generators) | Box-Muller, Marsaglia-Tsang, log-space Knuth (`rpois`), transformation method |
+| Linear algebra (`.la`) | 1e-10 (`diag`, `trace`, `solve`); 1e-6 (`det`, `cond`) | Exact match on `crossprod`, `outer`, `eye`, `diag_matrix` vs NumPy (`tests/unit/test_linalg.q`) |
 | Descriptive statistics | 1e-12 absolute | Exact match on `mode` and table structures |
 | Parametric tests (statistic + p-value + CI) | 1e-10 two-sided stat/p-value; 1e-9 CIs and one-sided p-values | `proptest` statistic and p-value at 1e-6 (`pnorm` precision floor) |
-| Nonparametric tests | 1e-10 statistic; 1e-9 (`ks_alt`), 1e-6 (`mannwhitney`/`wilcoxon`), 5e-6 (`ks`) p-value; Hodges-Lehmann CI and estimate 1e-9 vs R `wilcox.test` | Shapiro-Wilk W at 3e-4 (`n = 4`) and 1e-4 (`n ≥ 5`); p-value at 5e-3 (`n = 4..11`) and 1e-2 (`n ≥ 12`) |
+| Nonparametric tests | 1e-10 statistic; 1e-10 (`jarque_bera`), 1e-9 (`ks_alt`), 1e-6 (`mannwhitney`/`wilcoxon`), 5e-6 (`ks`) p-value; Hodges-Lehmann CI and estimate 1e-9 vs R `wilcox.test` | Shapiro-Wilk W at 3e-4 (`n = 4`) and 1e-4 (`n ≥ 5`); p-value at 5e-3 (`n = 4..11`) and 1e-2 (`n ≥ 12`) |
 | Regression diagnostics | 1e-12 to 1e-8 | `1e-12` (`rsquared`), `1e-10` (fit, influence, LM/JB tests), `1e-8` (`rss`, `tss`, `aic`, `bic`); Durbin-Watson p-value at `2e-3` (`n = 30`) and `1e-6` (`n = 1000`), doubled for two-sided |
 
-### Known precision floors
+### Known limitations
 
 - **`.htest.shapiro` small-sample W statistic** — tested against SciPy within `3e-4` at `n = 4` and `1e-4` for `n ≥ 5` (Royston weight polynomial approximation); p-values match within `5e-3` for `n = 4..11` and `1e-2` for `n ≥ 12`.
-- **`.la.eigen_jacobi` performance** — O(n³) Jacobi sweeps. Fine for typical regression problems (n ≤ 500); slower than ideal for very large matrices. Optimization (Lanczos / QR algorithm) is a candidate for a future wave.
+- **`.la.eigen_jacobi` scaling** — Iterative Jacobi solver in pure q, intended for small-to-moderate symmetric matrices (not used by `.diag.durbin_watson`, which computes exact moments in `O(n p²)`). Optimization (Lanczos / QR algorithm) is a candidate for a future wave.
 
 ## Roadmap
 

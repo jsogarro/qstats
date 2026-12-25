@@ -48,7 +48,7 @@ First stable release. 106 public functions across 7 namespaces, validated agains
 
 #### `.la` — Linear algebra utilities (Wave 1, Wave 6)
 - `diag`, `diag_matrix`, `trace`, `det`, `solve`, `crossprod`, `outer`, `eye`, `is_symmetric`
-- `cond` — 2-norm condition number via power iteration on `AᵀA` (matches `numpy.linalg.cond` default)
+- `cond` — 2-norm condition number via power iteration on `AᵀA`
 - `power_iter` — dominant-eigenvalue helper
 - `eigen_jacobi` — symmetric-matrix eigenvalue solver (used by Durbin-Watson p-value)
 
@@ -93,7 +93,7 @@ First stable release. 106 public functions across 7 namespaces, validated agains
 
 ### Acknowledged limitations
 
-- `.la.eigen_jacobi` is O(n³); fine to n ≈ 500.
+- `.la.eigen_jacobi` uses iterative Jacobi rotations in pure q, intended for small-to-moderate symmetric matrices.
 - `.htest.shapiro` uses a wider `3e-4` W comparison tolerance vs scipy at `n = 4` (`1e-4` for `n ≥ 5`).
 - Random variates use q's PRNG (not Mersenne Twister), so seed-matched scipy tie-outs aren't possible; correctness is verified via property-based tests at large n.
 

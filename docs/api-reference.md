@@ -14,7 +14,7 @@ Source: `src/special.q`
 
 | Function | Signature | Description |
 |---|---|---|
-| `lgamma` | `[z]` | Log absolute gamma `ln \|Γ(z)\|` via Lanczos approximation (g=7, n=9), with recurrence for `0 < z < 0.1` and reflection when the adjusted argument is `< 0.5` |
+| `lgamma` | `[z]` | Log absolute gamma `ln \|Γ(z)\|` (`z ∉ {0, -1, -2, ...}`) via Lanczos approximation (g=7, n=9), with recurrence for `0 < z < 0.1` and reflection when the adjusted argument is `< 0.5` |
 | `betainc` | `[x; a; b]` | Regularized incomplete beta `I_x(a, b)` — dispatches to power series for small parameters (`b·x ≤ 1 ∧ x ≤ 0.5`) and Lentz CF otherwise (Cephes-style) |
 | `gammainc` | `[a; x]` | Regularized incomplete gamma `P(a, x)` — series expansion for small x, continued fraction for large x |
 
@@ -66,7 +66,7 @@ Source: `src/linalg.q`
 | `outer` | `[x; y]` | Outer product `x · y'` |
 | `eye` | `[n]` | n×n identity |
 | `is_symmetric` | `[mat; tol]` | Symmetry check within `tol` |
-| `cond` | `[mat]` | 2-norm condition number `σ_max / σ_min` of a full-column-rank matrix via power iteration on `AᵀA` and `(AᵀA)⁻¹` |
+| `cond` | `[mat]` | 2-norm condition number `σ_max / σ_min` via power iteration on `AᵀA` |
 | `power_iter` | `[A; maxiter; tol]` | Dominant eigenvalue of `A` via power iteration |
 | `eigen_jacobi` | `[A]` | Eigenvalues of a symmetric matrix via Jacobi sweeps |
 
@@ -179,7 +179,7 @@ Source: `src/diagnostics.q`
 |---|---|---|
 | `fit` | `[X; y]` | Minimal OLS: returns a model dictionary `{X, y, beta, residuals, fitted, leverage, n, p, rss, tss, XtX_inv}` consumed by `.diag.*` |
 
-**Note:** `.lm.fit` does not add or validate an intercept column. Supply an intercept as column 0 (typically `(n#1f),'X_raw`) for the documented `.diag.*` functions (`rsquared`, `breusch_pagan`, and `vif` assume an intercept is present, and `vif` always skips column 0).
+**Note:** `.lm.fit` does not add or validate an intercept column. Supply an intercept as column 0 (typically `(n#1f),'X_raw`) for the documented `.diag.*` functions (`rsquared`, `breusch_pagan`, `white_test`, and `vif` assume an intercept is present, and `vif` always skips column 0).
 
 ---
 
@@ -215,7 +215,7 @@ Source: `src/diagnostics.q`. All accept a model dict returned by `.lm.fit`.
 
 | Function | Signature | Returns |
 |---|---|---|
-| `jarque_bera` | `[model]` | Thin wrapper over `.htest.jarque_bera model``residuals` |
+| `jarque_bera` | `[model]` | Thin wrapper over ``.htest.jarque_bera model`residuals`` |
 
 ### Model selection
 
