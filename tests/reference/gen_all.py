@@ -577,9 +577,6 @@ def gen_htest():
         return {"statistic": float(z), "p_value": float(p),
                 **({"ci_lo": float(ci.low)} if a == "greater" else {"ci_hi": float(ci.high)})}
 
-    def ins(**kw):
-        return kw
-
     x_a = rng_alt.standard_normal(12).tolist()
     y_a = (rng_alt.standard_normal(15) * 1.5 + 0.5).tolist()
     pa_x = rng_alt.standard_normal(10).tolist()
@@ -593,19 +590,19 @@ def gen_htest():
     y15 = [2.0, 3.0, 4.0, 5.0, 6.0]
 
     data["ttest1_alt"] = alt_cases(
-        [ins(x=x1, mu0=5.0), ins(x=x2, mu0=0.0)], ttest1_alt_ref)
+        [{"x": x1, "mu0": 5.0}, {"x": x2, "mu0": 0.0}], ttest1_alt_ref)
     data["ttest2_alt"] = alt_cases(
-        [ins(x=x1, y=y15), ins(x=x_a, y=y_a)], ttest2_alt_ref)
+        [{"x": x1, "y": y15}, {"x": x_a, "y": y_a}], ttest2_alt_ref)
     data["welch_alt"] = alt_cases(
-        [ins(x=x1, y=y15), ins(x=x_norm0, y=data["welch"][2]["y"])], welch_alt_ref)
+        [{"x": x1, "y": y15}, {"x": x_norm0, "y": data["welch"][2]["y"]}], welch_alt_ref)
     data["ttest_paired_alt"] = alt_cases(
-        [ins(x=pa_x, y=pa_y), ins(x=pb_x, y=pb_y)], ttest_paired_alt_ref)
+        [{"x": pa_x, "y": pa_y}, {"x": pb_x, "y": pb_y}], ttest_paired_alt_ref)
     data["ftest_alt"] = alt_cases(
-        [ins(x=x_norm0, y=x_norm2), ins(x=ft_x, y=ft_y)], ftest_alt_ref)
+        [{"x": x_norm0, "y": x_norm2}, {"x": ft_x, "y": ft_y}], ftest_alt_ref)
     data["cortest_alt"] = alt_cases(
-        [ins(x=cor_x2, y=cor_y2), ins(x=ca_x, y=ca_y)], cortest_alt_ref)
+        [{"x": cor_x2, "y": cor_y2}, {"x": ca_x, "y": ca_y}], cortest_alt_ref)
     data["proptest_alt"] = alt_cases(
-        [ins(x=60, n=100, p0=0.5), ins(x=45, n=100, p0=0.5), ins(x=530, n=1000, p0=0.5)],
+        [{"x": 60, "n": 100, "p0": 0.5}, {"x": 45, "n": 100, "p0": 0.5}, {"x": 530, "n": 1000, "p0": 0.5}],
         proptest_alt_ref)
 
     with open("htest.json", "w") as f:
@@ -771,9 +768,6 @@ def gen_nonparam():
             raise ValueError(f"wilcoxon statistic {res.statistic} != W+ {w_plus} ({a})")
         return {"statistic": w_plus, "p_value": float(res.pvalue)}
 
-    def ins(**kw):
-        return kw
-
     pw_x = rng_alt.standard_normal(14).tolist()
     pw_y = (np.array(pw_x) + 0.3 + rng_alt.standard_normal(14) * 0.8).tolist()
     ks_a = rng_alt.standard_normal(12).tolist()
@@ -782,12 +776,12 @@ def gen_nonparam():
     ks_d = (rng_alt.standard_normal(11) + 0.3).tolist()
 
     data["ks_alt"] = alt_cases(
-        [ins(x=x_norm, y=y_norm), ins(x=ks_a, y=ks_b), ins(x=ks_c, y=ks_d)], ks_alt_ref)
+        [{"x": x_norm, "y": y_norm}, {"x": ks_a, "y": ks_b}, {"x": ks_c, "y": ks_d}], ks_alt_ref)
     data["mannwhitney_alt"] = alt_cases(
-        [ins(x=x_norm, y=y_norm), ins(x=x_small, y=y_small), ins(x=x_ties, y=y_ties)],
+        [{"x": x_norm, "y": y_norm}, {"x": x_small, "y": y_small}, {"x": x_ties, "y": y_ties}],
         mw_alt_ref)
     data["wilcoxon_alt"] = alt_cases(
-        [ins(x=paired_x_ties, y=paired_y_ties), ins(x=pw_x, y=pw_y)], wcx_alt_ref)
+        [{"x": paired_x_ties, "y": paired_y_ties}, {"x": pw_x, "y": pw_y}], wcx_alt_ref)
 
     with open("nonparam.json", "w") as f:
         json.dump(data, f, indent=2)

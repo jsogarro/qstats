@@ -70,3 +70,25 @@ sw_tol:1e-12;
 .tst.assert_approx["mannwhitney p_less[x;y]=p_greater[y;x]";(.htest.mannwhitney_alt[tx;ty;`less])`p_value;(.htest.mannwhitney_alt[ty;tx;`greater])`p_value;sw_tol];
 .tst.assert_approx["ks p_greater[x;y]=p_less[y;x]";(.htest.ks_alt[tx;ty;`greater])`p_value;(.htest.ks_alt[ty;tx;`less])`p_value;sw_tol];
 .tst.assert_approx["ks p_less[x;y]=p_greater[y;x]";(.htest.ks_alt[tx;ty;`less])`p_value;(.htest.ks_alt[ty;tx;`greater])`p_value;sw_tol];
+
+/ Sign anchors: the swap property cannot see a direction swap applied to both
+/ arguments orders, so check one case where H1 "greater" clearly holds.
+-1 "\nsign anchors:";
+.tst.sign_anchor:{[nm;f]
+  .tst.assert[nm," p(greater)<0.05";((f`greater)`p_value)<0.05];
+  .tst.assert[nm," p(less)>0.5";((f`less)`p_value)>0.5];
+ };
+ah:10 11 12 13 14 15f;
+al:1 3 2 4 4 5f;
+aw:1 5 10 15 20 25f;
+.tst.sign_anchor["ttest1";{[a] .htest.ttest1_alt[ah;0f;a]}];
+.tst.sign_anchor["ttest2";{[a] .htest.ttest2_alt[ah;al;a]}];
+.tst.sign_anchor["welch";{[a] .htest.welch_alt[ah;al;a]}];
+.tst.sign_anchor["ttest_paired";{[a] .htest.ttest_paired_alt[ah;al;a]}];
+.tst.sign_anchor["ftest";{[a] .htest.ftest_alt[aw;ah;a]}];
+.tst.sign_anchor["cortest";{[a] .htest.cortest_alt[ah;ah+al;a]}];
+.tst.sign_anchor["proptest";{[a] .htest.proptest_alt[80;100;0.5;a]}];
+.tst.sign_anchor["mannwhitney";{[a] .htest.mannwhitney_alt[ah;al;a]}];
+.tst.sign_anchor["wilcoxon";{[a] .htest.wilcoxon_alt[ah;al;a]}];
+/ ks: greater means the ECDF of x lies above that of y, i.e. x tends to be smaller.
+.tst.sign_anchor["ks";{[a] .htest.ks_alt[al;ah;a]}];

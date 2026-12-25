@@ -244,7 +244,7 @@ This shape is contractual — programmatic consumers can rely on it.
 
 ### One-sided alternatives
 
-Ten tests have a sibling named `<name>_alt` with one extra trailing argument `alt`, a symbol: `` `two.sided ``, `` `less `` or `` `greater ``. Any other value (including `` `$"two-sided" `` and the string `"less"`) raises `'invalid_arg: alternative must be one of two.sided, less, greater`. The plain function is the two-sided call of its sibling. `greater` means the first sample (or the correlation, proportion or variance ratio) is larger than under the null.
+Ten tests have a sibling named `<name>_alt` with one extra trailing argument `alt`, a symbol: `` `two.sided ``, `` `less `` or `` `greater ``. Any other value (including `` `$"two-sided" `` and the string `"less"`) raises `'invalid_arg: alternative must be one of two.sided, less, greater`. The plain function is the two-sided call of its sibling. Except for `ks_alt`, `greater` means the first sample (or the correlation, proportion or variance ratio) is larger than under the null.
 
 | Function | Signature |
 |---|---|
@@ -264,5 +264,5 @@ Conventions:
 - **One-sided CIs have one finite bound.** The t-tests (`ttest1`, `ttest2`, `welch`, `ttest_paired`) return `(lo; 0w)` for `greater` and `(-0w; hi)` for `less`. `ftest` returns `(lo; 0w)` and `(0f; hi)`. `cortest` returns `(lo; 1f)` and `(-1f; hi)`. `proptest` returns `(lo; 1f)` and `(0f; hi)`. Arithmetic on these bounds sees infinities.
 - **`proptest` CI** is the Wilson score interval, no continuity correction, at the one-sided 95% level.
 - **`mannwhitney`, `wilcoxon` and `ks`** return `(0n; 0n)` for every alternative.
-- **`ks_alt`** statistic is D⁺ = max(Fx − Fy) for `greater` and D⁻ = max(Fy − Fx) for `less`. The one-sided p-value follows scipy's Hodges approximation, not R's `exp(−2nD²)`.
-- **Not included:** `chisq_gof`, `chisq_ind`, `anova1`, `jarque_bera`, `shapiro`, `breusch_pagan`, `white_test` and `durbin_watson` have no one-sided form.
+- **`ks_alt`** statistic is D⁺ = max(Fx − Fy) for `greater` and D⁻ = max(Fy − Fx) for `less`. The one-sided p-value follows scipy's Hodges approximation, not R's `exp(−2nD²)`. For `ks_alt`, `greater` means the ECDF of x lies above that of y, i.e. x tends to be smaller (R and scipy convention).
+- **Not included:** `chisq_gof`, `chisq_ind`, `anova1`, `jarque_bera`, `shapiro`, `breusch_pagan` and `white_test` have no one-sided form. `durbin_watson` has no `_alt` sibling.
