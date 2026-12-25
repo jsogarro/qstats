@@ -87,19 +87,22 @@
   (inv aa) mmu bb
  };
 
-/ @desc Power iteration: largest eigenvalue (in absolute value) of A.
-/ For symmetric A (in particular A^T A), returns the dominant eigenvalue.
+/ @desc Power iteration: dominant eigenvalue (largest in magnitude, with sign) of A.
+/ Uses the Rayleigh quotient v^T A v so negative dominant eigenvalues keep their sign.
 .la.power_iter:{[A;maxiter;tol]
-  n:count A;
+  Af:"f"$A;
+  n:count Af;
   v:`float$1+til n;
   v%:sqrt sum v*v;
   lam:0f;
   i:0;
   while[i<maxiter;
-    vn:A mmu v;
-    lam_new:sqrt sum vn*vn;
-    vn%:lam_new;
-    if[tol>abs lam_new-lam; i:maxiter];
+    vn:Af mmu v;
+    nrm:sqrt sum vn*vn;
+    if[nrm=0f; :0f];
+    lam_new:sum v*vn;
+    vn%:nrm;
+    if[(i>0) and tol>abs lam_new-lam; i:maxiter];
     lam:lam_new;
     v:vn;
     i+:1];

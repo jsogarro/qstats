@@ -91,3 +91,12 @@ eig2:asc .la.eigen_jacobi ((3;1);(1;1));
 eig0:asc .la.eigen_jacobi (0 0f;0 0f);
 .tst.assert_approx["eigen_jacobi(zero 2x2) max_err";$[any null eig0;0n;max abs eig0];0f;1e-12];
 .tst.assert["eigen_jacobi non-finite signals";@[{.la.eigen_jacobi x;0b};(1 0n;0n 1f);{1b}]];
+
+/ Test power_iter (Rayleigh quotient preserves eigenvalue sign)
+-1 "\nTesting power_iter:";
+.tst.assert_approx["power_iter((-3 0;0 1) floats)";.la.power_iter[(-3 0f;0 1f);500;1e-12];-3f;1e-10];
+.tst.assert_approx["power_iter((-3 0;0 1) ints)";.la.power_iter[((-3;0);(0;1));500;1e-12];-3f;1e-10];
+.tst.assert_approx["power_iter((-4 0;0 1))";.la.power_iter[(-4 0f;0 1f);500;1e-12];-4f;1e-10];
+.tst.assert_approx["power_iter((5 0;0 -2))";.la.power_iter[(5 0f;0 -2f);500;1e-12];5f;1e-10];
+.tst.assert_approx["power_iter((-5 1;1 -2))";.la.power_iter[(-5 1f;1 -2f);500;1e-12];(-7f-sqrt 13f)%2f;1e-10];
+.tst.assert_approx["power_iter(zero 2x2)";.la.power_iter[(0 0f;0 0f);500;1e-12];0f;1e-12];
