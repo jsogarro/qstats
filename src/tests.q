@@ -322,7 +322,7 @@
   Nt:nx+ny;
   combined:x,y;
   ranks:.htest._ranks combined;
-  Rx:sum nx#ranks;
+  Rx:$[any null ranks;0n;sum nx#ranks];
   U1:Rx-(nx*nx+1f)%2f;
   mu:(nx*ny)%2f;
   var_u:((nx*ny)%12f)*((Nt+1f)-(.htest._ties combined)%Nt*Nt-1f);
@@ -358,7 +358,8 @@
   d:d where not d=0f;
   n:count d;
   ranks:.htest._ranks abs d;
-  (sum `float$ranks where d>0f;(n*n+1f)%4f;sqrt ((n*(n+1f)*(2f*n)+1f)%24f)-(.htest._ties abs d)%48f)
+  wp:$[any null ranks;0n;sum `float$ranks where d>0f];
+  (wp;(n*n+1f)%4f;sqrt ((n*(n+1f)*(2f*n)+1f)%24f)-(.htest._ties abs d)%48f)
  };
 
 / Walsh averages (d_i + d_j)/2 for i <= j

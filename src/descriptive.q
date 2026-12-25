@@ -137,15 +137,18 @@
 
 / Tie-averaged ranks (1-indexed). Matches scipy.stats.rankdata default.
 .desc._ranks:{[xs]
+  if[0=count xs; :`float$()];
+  if[any null xs; :(count xs)#0n];
   raw:1f+iasc iasc xs;
   g:group xs;
-  mean_per_val:{[r;ix] avg r ix}[raw;] each g;
-  mean_per_val xs
+  if[(count xs)=count g; :raw];
+  (avg each raw g) xs
  };
 
 / Spearman rank correlation (Pearson on tie-averaged ranks).
 .desc.spearman:{[x;y]
   .desc.validate[(count x)=count y;"x and y must have the same length"];
+  if[(0=count x) or (any null x) or any null y; :0n];
   .desc.cor[.desc._ranks x;.desc._ranks y]
  };
 

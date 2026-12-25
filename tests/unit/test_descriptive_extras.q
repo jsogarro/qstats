@@ -74,3 +74,18 @@ ct2:.desc.crosstab[xx2;yy2];
 .tst.assert_throws["spearman length mismatch";{.desc.spearman[1 2 3f;1 2f]}];
 .tst.assert_throws["kendall length mismatch";{.desc.kendall[1 2 3f;1 2f]}];
 .tst.assert_throws["cov_matrix n=1 row";{.desc.cov_matrix enlist 1 2 3f}];
+
+/ -----------------------------------------------------------------------------
+/ _ranks & spearman edge cases (null propagation, empty, constant, ints)
+/ -----------------------------------------------------------------------------
+-1 "\n.desc._ranks and .desc.spearman edge cases:";
+
+.tst.assert_equal["_ranks propagates null";.desc._ranks 100 0n 200f;0n 0n 0n];
+.tst.assert_equal["_ranks empty float[]";.desc._ranks `float$();`float$()];
+.tst.assert_equal["spearman propagates null in x";.desc.spearman[100 0n 200f;10 20 30f];0n];
+.tst.assert_equal["spearman propagates null in both";.desc.spearman[100 0n 200f;10 0n 30f];0n];
+.tst.assert_equal["spearman empty float[] returns 0n";.desc.spearman[`float$();`float$()];0n];
+.tst.assert_equal["spearman constant vector returns 0n";.desc.spearman[2 2 2 2f;1 2 3 4f];0n];
+.tst.assert_approx["spearman integer inputs with ties";.desc.spearman[1 2 2 3;1 2 3 4];0.9486832980505139;1e-12];
+.tst.assert["mannwhitney propagates null statistic";null (.htest.mannwhitney[1 0n 3f;2 4 6f])`statistic];
+.tst.assert["wilcoxon _wsr propagates null W+";null first .htest._wsr 1 0n 3f];
