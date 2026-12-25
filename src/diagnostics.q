@@ -144,8 +144,9 @@
 / DW in [0, 4]; DW=2 means no autocorrelation.
 / p_value = P(DW <= observed), i.e. lmtest::dwtest(alternative="greater").
 / Beta approximation on DW/4 matched to the exact null mean and variance;
-/ measured error vs lmtest's exact Pan p-value is ~1e-3 (n=30), ~4e-5 (n=1000). With M = I - X (X'X)^-1 X', A = D'D (D = row
-/ differencing), k = n - p, t1 = tr(MA), t2 = tr(MAMA):
+/ measured error vs the exact p-value is ~1e-3 at n=30 and ~3e-7 at n=1000.
+/ With M = I - X (X'X)^-1 X', A = D'D (D = row differencing), k = n - p,
+/ t1 = tr(MA), t2 = tr(MAMA):
 /   mean = t1/k,  var = 2(k t2 - t1^2) / (k^2 (k+2)).
 / The traces use X'AX and X'A^2X, so cost is O(n p^2) with no n x n matrices.
 .diag.durbin_watson:{[model]
@@ -154,6 +155,7 @@
   nn:model`n;
   pp:model`p;
   kk:nn-pp;
+  .diag.validate[kk>1;"durbin_watson needs n > p + 1"];
   numer:sum ((1_ee)-(-1_ee)) xexp 2;
   denom:sum ee*ee;
   dw:numer%denom;

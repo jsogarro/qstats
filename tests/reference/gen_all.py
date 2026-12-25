@@ -674,6 +674,24 @@ def dw_monte_carlo_pvalue(X, dw_stat, draws=400_000, seed=20260101):
     return p, float(np.sqrt(p * (1 - p) / draws))
 
 
+def dw_exact_pvalue(X, dw_stat):
+    """P(DW <= dw_stat) under H0 by Imhof (1961) inversion over the eigenvalues
+    of M A M. Agrees with lmtest's exact Pan p-value to 1e-13 at n=30.
+    """
+    from scipy.integrate import quad
+    n, p = X.shape
+    M = np.eye(n) - X @ np.linalg.solve(X.T @ X, X.T)
+    D = np.diff(np.eye(n), axis=0)
+    c = np.sort(np.linalg.eigvalsh(M @ D.T @ D @ M))[p:] - dw_stat
+
+    def integrand(u):
+        log_rho = 0.25 * np.log1p((c * u)**2).sum()
+        return np.sin(0.5 * np.arctan(c * u).sum()) * np.exp(-log_rho) / u
+
+    val, _ = quad(integrand, 0, np.inf, limit=2000, epsabs=1e-13)
+    return 0.5 - val / np.pi
+
+
 def r_dwtest_pvalue(X, y):
     """P(DW <= d) from R lmtest::dwtest(alternative='greater'), default method.
 
@@ -748,7 +766,9 @@ def gen_diagnostics():
     data["durbin_watson_pvalue_mc"] = {"p": mc_p, "se": mc_se}
 
     # n=1000 case: AR(1) errors so the p-value is not saturated at 0 or 1.
-    # Guards the trace-based moments in .diag.durbin_watson at large n.
+    # Guards the trace-based moments in .diag.durbin_watson at large n. lmtest
+    # cannot serve here: its exact method fails at n=1000 and its normal
+    # approximation is 3.7e-5 off, so the reference is the Imhof exact value.
     nl = 1000
     Xl = np.hstack([np.ones((nl, 1)), rng.standard_normal((nl, 2))])
     el = np.zeros(nl)
@@ -759,7 +779,7 @@ def gen_diagnostics():
     dwl = float(durbin_watson(ml.resid))
     data["durbin_watson_large"] = {
         "X": Xl[:, 1:].tolist(), "y": yl.tolist(), "durbin_watson": dwl,
-        "r_pvalue": r_dwtest_pvalue(Xl, yl),
+        "exact_pvalue": dw_exact_pvalue(Xl, dwl),
     }
 
     bp = het_breuschpagan(model.resid, X)

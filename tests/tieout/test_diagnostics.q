@@ -48,13 +48,15 @@ mc:ref`durbin_watson_pvalue_mc;
 .tst.assert_approx["durbin_watson_pvalue vs Monte Carlo";`float$dw_res`p_value;`float$mc`p;5f*`float$mc`se];
 .tst.assert_equal["durbin_watson alternative";dw_res`alternative;"greater"];
 
-/ n=1000, AR(1) errors; R switches to a normal approximation at n>=100
+/ n=1000, AR(1) errors. Reference is the exact p-value by Imhof inversion: R's
+/ default there is a normal approximation that is 3.7e-5 off, and its exact Pan
+/ method fails at n=1000. The beta approximation misses exact by 2.8e-7 (tol 1e-6).
 dwl:ref`durbin_watson_large;
 nl:count dwl`y;
 model_l:.lm.fit[(nl#1f),'"f"$dwl`X;"f"$dwl`y];
 dw_l:.diag.durbin_watson model_l;
 .tst.assert_approx["durbin_watson_stat n=1000";`float$dw_l`statistic;`float$dwl`durbin_watson;1e-10];
-.tst.assert_approx["durbin_watson_pvalue n=1000 vs R dwtest";`float$dw_l`p_value;`float$dwl`r_pvalue;1e-4];
+.tst.assert_approx["durbin_watson_pvalue n=1000 vs exact";`float$dw_l`p_value;`float$dwl`exact_pvalue;1e-6];
 
 / ----- Breusch-Pagan -----
 -1 "\n.diag.breusch_pagan:";
