@@ -162,10 +162,10 @@
   sm:1%aa;
   term:1%aa;
   nn:1;
-  while[nn<200;
+  while[nn<5000;
     term:term*xx%(aa+nn);
     sm:sm+term;
-    if[(abs term)<1e-12*abs sm; nn:200];
+    if[(abs term)<1e-12*abs sm; nn:5000];
     nn+:1;
   ];
   (exp lnpre)*sm
@@ -187,7 +187,7 @@
   ff:dd;
   /
   nn:1;
-  while[nn<=200;
+  while[nn<=5000;
     an:neg nn*(nn-aa);
     bb_cf:bb_cf+2;
     dd:bb_cf+an*dd;
@@ -197,7 +197,7 @@
     dd:1%dd;
     delta:dd*cc;
     ff:ff*delta;
-    if[1e-12>abs delta-1; nn:201];
+    if[1e-12>abs delta-1; nn:5001];
     nn+:1;
   ];
   /

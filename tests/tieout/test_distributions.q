@@ -75,20 +75,19 @@ test_chisq_df:{[df_key]
   pchisq_actual:.dist.pchisq[pchisq_x;df];
   {.tst.assert_approx["pchisq(x=",string[x],")";y;z;1e-10]}'[pchisq_x;pchisq_actual;pchisq_expected];
 
-  / Test qchisq (keep original 1e-6 tolerance for df=1 exact formula)
+  / Test qchisq (1e-10 matches documented Halley log-space precision)
   qchisq_data:df_data`qchisq;
   qchisq_p:qchisq_data`p;
   qchisq_expected:qchisq_data`y;
   qchisq_actual:.dist.qchisq[qchisq_p;df];
-  {.tst.assert_approx["qchisq(p=",string[x],")";y;z;1e-6]}'[qchisq_p;qchisq_actual;qchisq_expected];
+  {.tst.assert_approx["qchisq(p=",string[x],")";y;z;1e-10]}'[qchisq_p;qchisq_actual;qchisq_expected];
 
-  / Test qchisq extreme tails (Wave 8 Halley precision)
+  / Test qchisq extreme tails (Halley log-space precision <= 1e-10)
   qchisq_ext_data:df_data`qchisq_extreme;
   qchisq_ext_p:qchisq_ext_data`p;
   qchisq_ext_expected:qchisq_ext_data`y;
   qchisq_ext_actual:.dist.qchisq[qchisq_ext_p;df];
-  / Use 1e-6 tolerance to accommodate df=1 exact formula precision floor
-  {.tst.assert_approx["qchisq_extreme(p=",string[x],")";y;z;1e-6]}'[qchisq_ext_p;qchisq_ext_actual;qchisq_ext_expected];
+  {.tst.assert_approx["qchisq_extreme(p=",string[x],")";y;z;1e-10]}'[qchisq_ext_p;qchisq_ext_actual;qchisq_ext_expected];
  };
 
 test_chisq_df each `df_1`df_2`df_5`df_10`df_20;
@@ -101,12 +100,37 @@ test_chisq_df each `df_1`df_2`df_5`df_10`df_20;
   ey:c`y;
   ay:.dist.qchisq[ps;df];
   rt:.dist.pchisq[ay;df];
-  {[df;p;r] .tst.assert_approx["pchisq(qchisq(",string[p],",",string[df],"))";r;p;1e-10]}[df]'[ps;rt];
+  {[df;p;r] .tst.assert_approx["pchisq(qchisq(",string[p],",",string[df],"))";r;p;1e-10*p&1f-p]}[df]'[ps;rt];
   {[df;p;a;e]
     rel:$[null a;0n;(abs a-e)%e];
     .tst.assert_approx["qchisq(p=",string[p],",df=",string[df],") rel_err";rel;0f;1e-8]
    }[df]'[ps;ay;ey]
  } each ref`chisq_small_df;
+
+/ Test qchisq at large df, non-integer df > 2 with small/large p, and flat tail
+-1 "\nTesting .dist.qchisq large df and non-integer df > 2:";
+q5000:.dist.qchisq_scalar[0.5;5000f];
+.tst.assert_approx["qchisq(0.5, df=5000) rel_err";(abs q5000-4999.33334913811)%4999.33334913811;0f;1e-9];
+.tst.assert_approx["pchisq(qchisq(0.5, 5000))";.dist.pchisq[q5000;5000f];0.5;1e-10];
+q10000:.dist.qchisq_scalar[0.5;10000f];
+.tst.assert_approx["qchisq(0.5, df=10000) rel_err";(abs q10000-9999.333341235144)%9999.333341235144;0f;1e-9];
+.tst.assert_approx["pchisq(qchisq(0.5, 10000))";.dist.pchisq[q10000;10000f];0.5;1e-10];
+q25_lo:.dist.qchisq_scalar[1e-8;2.5];
+.tst.assert_approx["qchisq(1e-8, df=2.5) rel_err";(abs q25_lo-8.7986280312983511e-7)%8.7986280312983511e-7;0f;1e-9];
+.tst.assert_approx["pchisq(qchisq(1e-8, 2.5))";.dist.pchisq[q25_lo;2.5];1e-8;1e-18];
+q25_hi:.dist.qchisq_scalar[0.9999;2.5];
+.tst.assert_approx["qchisq(0.9999, df=2.5) rel_err";(abs q25_hi-19.810399317201707)%19.810399317201707;0f;1e-9];
+q1000_lo:.dist.qchisq_scalar[1e-12;1000f];
+.tst.assert_approx["qchisq(1e-12, df=1000) rel_err";(abs q1000_lo-716.94947878949768)%716.94947878949768;0f;1e-9];
+q1000_hi:.dist.qchisq_scalar[1f-1e-12;1000f];
+.tst.assert_approx["qchisq(1-1e-12, df=1000) rel_err";(abs q1000_hi-1347.6202217584653)%1347.6202217584653;0f;1e-5];
+.tst.assert_approx["pchisq(qchisq(1-1e-12, 1000))";.dist.pchisq[q1000_hi;1000f];1f-1e-12;1e-13];
+q1e6_lo:.dist.qchisq_scalar[1e-12;1e6];
+.tst.assert_approx["qchisq(1e-12, df=1e6) rel_err";(abs q1e6_lo-990084.03669372469)%990084.03669372469;0f;1e-9];
+.tst.assert_approx["pchisq(qchisq(1e-12, 1e6))";.dist.pchisq[q1e6_lo;1e6];1e-12;1e-20];
+q1e10_hi:.dist.qchisq_scalar[1f-1e-12;1e10];
+.tst.assert_approx["qchisq(1-1e-12, df=1e10) rel_err";(abs q1e10_hi-10000994859.002157)%10000994859.002157;0f;1e-9];
+.tst.assert_approx["pchisq(qchisq(1-1e-12, 1e10))";.dist.pchisq[q1e10_hi;1e10];1f-1e-12;1e-13];
 
 /=============================================================================
 / STUDENT'S T DISTRIBUTION TESTS
