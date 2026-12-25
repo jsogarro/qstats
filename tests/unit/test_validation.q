@@ -15,7 +15,13 @@
 
 -1 "\nTesting chi-squared distribution validation:";
 .tst.assert_throws["dchisq with df=0"; {.dist.dchisq[1f;0f]}];
+.tst.assert_throws["dchisq with vector df"; {.dist.dchisq[1f;1 2f]}];
+.tst.assert_throws["dchisq with df=0w"; {.dist.dchisq[1f;0w]}];
+.tst.assert_throws["dchisq with df=0W"; {.dist.dchisq[1f;0W]}];
 .tst.assert_throws["pchisq with df=-1"; {.dist.pchisq[1f;-1f]}];
+.tst.assert_throws["pchisq with vector df"; {.dist.pchisq[1f;1 2f]}];
+.tst.assert_throws["pchisq with df=0w"; {.dist.pchisq[1f;0w]}];
+.tst.assert_throws["pchisq with df=0W"; {.dist.pchisq[1f;0W]}];
 .tst.assert_throws["qchisq with p=0"; {.dist.qchisq[0f;1f]}];
 .tst.assert_throws["qchisq with p=1"; {.dist.qchisq[1f;2f]}];
 .tst.assert_throws["qchisq with p=0n"; {.dist.qchisq[0n;2f]}];

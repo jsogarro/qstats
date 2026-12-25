@@ -161,6 +161,12 @@ q1e308_50:.dist.qchisq_scalar[0.5;1e308];
 q1e308_99:.dist.qchisq_scalar[0.99;1e308];
 .tst.assert["qchisq(0.5, df=1e308) exact without lgamma overflow";0f=q1e308_50-1e308];
 .tst.assert["qchisq(0.99, df=1e308) finite and >= median";(not null q1e308_99) and (q1e308_99<0w) and q1e308_99>=q1e308_50];
+/ Upper-tail near-1 probability (q tolerant comparison bypass), underflow to 0, and df=9e14 accuracy
+q_near1:.dist.qchisq_scalar[0.999999999999999;2f];
+.tst.assert_approx["qchisq(0.999999999999999, df=2) rel_err";(abs q_near1-neg 2f*log 1f-0.999999999999999)%neg 2f*log 1f-0.999999999999999;0f;1e-10];
+.tst.assert_equal["qchisq(0.5, df=0.001) underflows to 0f";.dist.qchisq_scalar[0.5;0.001];0f];
+.tst.assert_approx["pchisq(qchisq(0.5, 9e14))";first .dist.pchisq[.dist.qchisq_scalar[0.5;9e14];9e14];0.5;1e-8];
+.tst.assert_approx["qchisq(1-1e-12, df=20)";.dist.qchisq_scalar[1f-1e-12;20f];100.55982261205966;1e-10];
 
 /=============================================================================
 / STUDENT'S T DISTRIBUTION TESTS

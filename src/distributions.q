@@ -14,14 +14,8 @@
   if[not check; '"invalid_arg: ",msg];
  };
 
-/ @desc Check that v is a finite positive numeric scalar (rejects vectors,
-/ non-numeric types, nulls, float infinities 0w/-0w, and integer infinities
-/ 0W/0Wi/0Wh).
-.dist._is_pos_finite:{[v]
-  $[(0>type v) and (abs type v) within 5 9h;
-    (not v~0W) and (not v~0Wi) and (not v~0Wh) and (v>0f) and v<0w;
-    0b]
- };
+/ @desc Check that v is a finite positive numeric scalar (delegates to .special).
+.dist._is_pos_finite:{[v] .special._is_pos_finite v};
 
 / @desc Normal probability density function
 / @param xx:float — input value(s)
@@ -59,7 +53,7 @@
 / @param sigma:float — standard deviation (> 0)
 / @return float — quantile value
 .dist.qnorm_scalar:{[p;mu;sigma]
-  .dist.validate[(p>0f)&p<1f;"p must be in (0,1)"];
+  .dist.validate[(p>0f) and (1f-p)>0f;"p must be in (0,1)"];
   .dist.validate[sigma>0f;"sigma must be positive"];
   / Acklam coefficients
   a1:-3.969683028665376e+01;
@@ -148,7 +142,7 @@
 / @param df:float — degrees of freedom (> 0)
 / @return float — PDF value(s)
 .dist.dchisq:{[xx;df]
-  .dist.validate[df>0f;"df must be positive"];
+  .dist.validate[.dist._is_pos_finite df;"df must be finite and positive"];
   a:df%2f;
   / Compute log PDF for positive x
   t1:(a-1f)*log xx;
@@ -163,10 +157,10 @@
 
 / @desc Chi-squared cumulative distribution function
 / @param xx:float — input value(s) (>= 0)
-/ @param df:float — degrees of freedom (> 0)
+/ @param df:float — degrees of freedom (0 < df < 0w, finite)
 / @return float — CDF value(s)
 .dist.pchisq:{[xx;df]
-  .dist.validate[df>0f;"df must be positive"];
+  .dist.validate[.dist._is_pos_finite df;"df must be finite and positive"];
   a:df%2f;
   .special.gammainc[a;] each xx%2f
  };
@@ -176,7 +170,7 @@
 / @param df:float — degrees of freedom (0 < df < 0w, finite)
 / @return float — quantile value
 .dist.qchisq_scalar:{[p;df]
-  .dist.validate[$[(0>type p) and (abs type p) within 5 9h; (p>0f) and p<1f; 0b];"p must be in (0,1)"];
+  .dist.validate[$[(0>type p) and (abs type p) within 5 9h; (p>0f) and (1f-p)>0f; 0b];"p must be in (0,1)"];
   .dist.validate[.dist._is_pos_finite df;"df must be finite and positive"];
   dff:"f"$df;
   a:dff%2f;
@@ -184,12 +178,12 @@
   z:.dist.qnorm_scalar[p;0f;1f];
   c:(2f%9f)%dff;
   wh:(1f-c)+z*sqrt c;
-  if[dff>=1e15; :dff*xexp[wh;3]];
+  if[dff>=1e12; :dff*xexp[wh;3]];
   lga:.special.lgamma a;
   ln2:log 2f;
-  y:$[(dff>=2f) and wh>0f;
-    log dff*xexp[wh;3];
-    ln2+((log p)+(log a)+lga)%a];
+  y0:ln2+((log p)+.special._lgamma1p a)%a;
+  if[(a<1f) and y0<-745.1332191019411; :0f];
+  y:$[(dff>=2f) and wh>0f; log dff*xexp[wh;3]; y0];
   cdf_diff:{[a;p;x] pq:.special._gammainc_pq[a;0.5*x]; $[p<=0.5; (pq 0)-p; (1f-p)-pq 1]};
   hw:1f&4f%sqrt dff;
   lo:y-hw;
@@ -203,7 +197,7 @@
     hi:709f&hi+2f*hw2; hw2*:2f; bk+:1];
   / Solve g(y) = P(a, e^y/2) - p = 0 (or (1-p) - Q for p > 0.5);
   / g'(y) = x f(x), g''(y)/g'(y) = a - x/2
-  ii:0; maxiter:80; tol:1e-12;
+  ii:0; maxiter:80; tol:1e-12&1e-10%sqrt dff;
   while[(ii<maxiter) and (hi-lo)>tol;
     x:exp y;
     fx:cdf_diff[a;p;x];
@@ -238,7 +232,10 @@
   .dist.validate[(nn>=0) and (not nn~0W) and not nn~0Wi;"n must be non-negative and finite"];
   .dist.validate[.dist._is_pos_finite df;"df must be finite and positive"];
   if[nn=0; :`float$()];
-  a:("f"$df)%2f;
+  dff:"f"$df;
+  if[dff=1f; z:.dist.rnorm[nn;0f;1f]; :z*z];
+  if[dff=2f; :.dist.rexp[nn;0.5]];
+  a:dff%2f;
   if[a<=0f; :nn#0f];
   .dist.rgamma[nn;a;0.5]
  };
@@ -415,11 +412,9 @@
   .dist.validate[.dist._is_pos_finite df2;"df2 must be finite and positive"];
   if[nn=0; :`float$()];
   $[(df1<2f) and df2<2f;
-    [a1:("f"$df1)%2f; a2:("f"$df2)%2f; s:a1&a2;
-     gdiff:((log .dist.rgamma[nn;a1+1f;1f])-log df1)-((log .dist.rgamma[nn;a2+1f;1f])-log df2);
-     ediff:$[s<=0f;
-       $[a1=a2; [ed:(.dist.rexp[nn;1f])-.dist.rexp[nn;1f]; ?[ed=0f;0f;ed%0f]]; a1<a2; nn#neg 0w; nn#0w];
-       (((.dist.rexp[nn;1f])*s%a2)-(.dist.rexp[nn;1f])*s%a1)%s];
+    [d1:"f"$df1; d2:"f"$df2; a1:d1%2f; a2:d2%2f; s:d1&d2;
+     gdiff:((log .dist.rgamma[nn;a1+1f;1f])-log d1)-((log .dist.rgamma[nn;a2+1f;1f])-log d2);
+     ediff:2f*(((.dist.rexp[nn;1f])*s%d2)-(.dist.rexp[nn;1f])*s%d1)%s;
      exp gdiff+ediff];
     (df1<2f) or df2<2f;
     exp ((.dist._log_rchisq[nn;df1])-log df1)-(.dist._log_rchisq[nn;df2])-log df2;
@@ -581,25 +576,35 @@
 / Gamma random variates via Marsaglia-Tsang (2000) for alpha >= 1; for
 / alpha < 1 use the shape-boost X * U^(1/alpha) with X ~ Gamma(alpha+1).
 .dist.rgamma_scalar:{[aa;bb]
-  $[aa<1f;
-    [g_boost:.dist.rgamma_scalar[aa+1f;1f];
+  aaf:"f"$aa; bbf:"f"$bb;
+  $[aaf<1f;
+    [g_boost:.dist.rgamma_scalar[aaf+1f;1f];
      u:first 1?1f;
-     v:g_boost*xexp[u;1f%aa];
-     v%bb];
-    [d:aa-1f%3f;
-     c:1f%sqrt 9f*d;
+     (g_boost*xexp[u;1f%aaf])%bbf];
+    aaf>=1e15;
+    [d:aaf-1f%3f;
+     sd:sqrt d;
+     z:first .dist.rnorm[1;0f;1f];
+     uz:z%3f;
+     0f|((d%bbf)+z*sd%bbf)+((uz*uz)%bbf)*3f+uz%sd];
+    [d:aaf-1f%3f;
+     c:1f%3f*sqrt d;
      accepted:0b;
      result:0f;
      while[not accepted;
        z:first .dist.rnorm[1;0f;1f];
-       vv:xexp[1f+c*z;3];
-       if[vv>0f;
+       cz:c*z;
+       if[cz>-1f;
+         vm1:cz*3f+cz*3f+cz;
+         vv:1f+vm1;
          u:first 1?1f;
-         if[(log u)<(((0.5*z*z)+d)-d*vv)+d*log vv;
+         l1p_m1:$[1e-4>abs vm1;
+           neg vm1*vm1*0.5+vm1*(-1f%3f)+0.25*vm1;
+           (log vv)-vm1];
+         if[(log u)<(0.5*z*z)+d*l1p_m1;
            accepted:1b;
            result:d*vv]]];
-     result%bb]
-   ]
+     result%bbf]]
  };
 .dist.rgamma:{[nn;aa;bb]
   .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
