@@ -127,7 +127,6 @@
 
 / Single-start power iteration on pre-scaled M; returns (converged; lam).
 .la._power_run:{[M;v;maxiter;tol]
-  nn:count M;
   vn0:.la._norm2 v;
   if[vn0=0f; :(0b;0f)];
   v%:vn0;

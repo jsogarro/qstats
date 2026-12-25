@@ -17,6 +17,12 @@
 / @desc Check that v is a finite positive numeric scalar (delegates to .special).
 .dist._is_pos_finite:{[v] .special._is_pos_finite v};
 
+/ @desc Validate sample count n is a finite non-negative integer.
+.dist._validate_n:{[nn]
+  .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
+  .dist.validate[(nn>=0) and (not nn~0W) and not nn~0Wi;"n must be non-negative and finite"];
+ };
+
 / @desc Normal probability density function
 / @param xx:float — input value(s)
 / @param mu:float — mean
@@ -179,10 +185,10 @@
   c:(2f%9f)%dff;
   wh:(1f-c)+z*sqrt c;
   if[dff>=1e12; :dff*xexp[wh;3]];
-  lga:.special.lgamma a;
   ln2:log 2f;
   y0:ln2+((log p)+.special._lgamma1p a)%a;
   if[(a<1f) and y0<-745.1332191019411; :0f];
+  lga:.special.lgamma a;
   y:$[(dff>=2f) and wh>0f; log dff*xexp[wh;3]; y0];
   cdf_diff:{[a;p;x] pq:.special._gammainc_pq[a;0.5*x]; $[p<=0.5; (pq 0)-p; (1f-p)-pq 1]};
   hw:1f&4f%sqrt dff;
@@ -228,8 +234,7 @@
 / @param df:float — degrees of freedom (0 < df < 0w, finite)
 / @return float[] — random samples
 .dist.rchisq:{[nn;df]
-  .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
-  .dist.validate[(nn>=0) and (not nn~0W) and not nn~0Wi;"n must be non-negative and finite"];
+  .dist._validate_n nn;
   .dist.validate[.dist._is_pos_finite df;"df must be finite and positive"];
   if[nn=0; :`float$()];
   dff:"f"$df;
@@ -315,8 +320,7 @@
 / @param df:float — degrees of freedom (0 < df < 0w, finite)
 / @return float[] — random samples
 .dist.rt:{[nn;df]
-  .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
-  .dist.validate[(nn>=0) and (not nn~0W) and not nn~0Wi;"n must be non-negative and finite"];
+  .dist._validate_n nn;
   .dist.validate[.dist._is_pos_finite df;"df must be finite and positive"];
   if[nn=0; :`float$()];
   z:.dist.rnorm[nn;0f;1f];
@@ -406,8 +410,7 @@
 / @param df2:float — denominator degrees of freedom (0 < df2 < 0w, finite)
 / @return float[] — random samples
 .dist.rf:{[nn;df1;df2]
-  .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
-  .dist.validate[(nn>=0) and (not nn~0W) and not nn~0Wi;"n must be non-negative and finite"];
+  .dist._validate_n nn;
   .dist.validate[.dist._is_pos_finite df1;"df1 must be finite and positive"];
   .dist.validate[.dist._is_pos_finite df2;"df2 must be finite and positive"];
   if[nn=0; :`float$()];
@@ -607,8 +610,7 @@
      result%bbf]]
  };
 .dist.rgamma:{[nn;aa;bb]
-  .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
-  .dist.validate[(nn>=0) and (not nn~0W) and not nn~0Wi;"n must be non-negative and finite"];
+  .dist._validate_n nn;
   .dist.validate[.dist._is_pos_finite[aa] and .dist._is_pos_finite bb;"alpha and beta must be finite and positive"];
   if[nn=0; :`float$()];
   .dist.rgamma_scalar[;bb] each nn#aa
