@@ -74,3 +74,20 @@ diag_vec:1 2 3f;
 diag_mat_actual:.la.diag_matrix diag_vec;
 diag_mat_expected:(1 0 0f;0 2 0f;0 0 3f);
 .tst.assert_equal["diag_matrix([1,2,3])";diag_mat_actual;diag_mat_expected];
+
+/ Test eigen_jacobi against numpy.linalg.eigvalsh
+-1 "\nTesting eigen_jacobi:";
+eig_cases:ref`eigen_jacobi;
+{[c]
+  actual:asc .la.eigen_jacobi c`A;
+  expected:`float$c`eigenvalues;
+  err:$[(count actual)<>count expected;0w;any null actual;0n;max abs actual-expected];
+  .tst.assert_approx["eigen_jacobi(",c[`name],") max_err";err;0f;1e-10]
+ } each eig_cases;
+eig2:asc .la.eigen_jacobi ((3;1);(1;1));
+.tst.assert_approx["eigen_jacobi(2x2 ints)[0]";eig2 0;2f-sqrt 2f;1e-12];
+.tst.assert_approx["eigen_jacobi(2x2 ints)[1]";eig2 1;2f+sqrt 2f;1e-12];
+.tst.assert_approx["eigen_jacobi(1x1)";first .la.eigen_jacobi enlist enlist 7f;7f;1e-12];
+eig0:asc .la.eigen_jacobi (0 0f;0 0f);
+.tst.assert_approx["eigen_jacobi(zero 2x2) max_err";$[any null eig0;0n;max abs eig0];0f;1e-12];
+.tst.assert["eigen_jacobi non-finite signals";@[{.la.eigen_jacobi x;0b};(1 0n;0n 1f);{1b}]];

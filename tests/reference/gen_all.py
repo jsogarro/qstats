@@ -9,6 +9,7 @@ must match. Run from the tests/reference/ directory:
 This regenerates ALL reference JSON files.
 """
 import json
+
 import numpy as np
 import scipy.special as sp
 import scipy.stats as st
@@ -195,7 +196,7 @@ def gen_distributions():
 
     with open("distributions.json", "w") as f:
         json.dump(data, f, indent=2)
-    print(f"  distributions.json: normal, chisq, t, F, uniform")
+    print("  distributions.json: normal, chisq, t, F, uniform")
 
 
 def gen_linalg():
@@ -224,9 +225,35 @@ def gen_linalg():
         "x": np.linalg.solve(B, b).tolist()
     }
 
+    # Symmetric eigenvalue fixtures for .la.eigen_jacobi (sorted ascending)
+    rng = np.random.default_rng(2026)
+
+    def sym_case(name, M):
+        S = 0.5 * (M + M.T)
+        return {
+            "name": name,
+            "A": S.tolist(),
+            "eigenvalues": np.linalg.eigvalsh(S).tolist(),
+        }
+
+    Q16, _ = np.linalg.qr(rng.standard_normal((16, 16)))
+    rep_eigs = np.array([-2.0, -2.0, -2.0, 0.0, 0.0, 1.0, 1.0, 1.0,
+                         1.0, 3.0, 3.0, 5.0, 5.0, 5.0, 10.0, 10.0])
+    S16_rep = Q16 @ np.diag(rep_eigs) @ Q16.T
+
+    data["eigen_jacobi"] = [
+        sym_case("sym_2x2", np.array([[3.0, 1.0], [1.0, 1.0]])),
+        sym_case("sym_2x2_equal_diag", np.array([[2.0, 3.0], [3.0, 2.0]])),
+        sym_case("sym_4x4_spd", A),
+        sym_case("sym_4x4_indef", rng.standard_normal((4, 4))),
+        sym_case("sym_8x8", rng.standard_normal((8, 8))),
+        sym_case("sym_16x16", rng.standard_normal((16, 16))),
+        sym_case("sym_16x16_repeated", S16_rep),
+    ]
+
     with open("linalg.json", "w") as f:
         json.dump(data, f, indent=2)
-    print(f"  linalg.json: 4x4 matrix ops + 3x3 solve")
+    print(f"  linalg.json: 4x4 matrix ops + 3x3 solve + {len(data['eigen_jacobi'])} eigen_jacobi cases")
 
 
 def gen_descriptive():
@@ -940,8 +967,8 @@ def gen_diagnostics():
     """Generate reference values for Wave 6 regression diagnostics."""
     import statsmodels.api as sm
     from statsmodels.stats.diagnostic import het_breuschpagan, het_white
-    from statsmodels.stats.stattools import durbin_watson
     from statsmodels.stats.outliers_influence import variance_inflation_factor
+    from statsmodels.stats.stattools import durbin_watson
 
     rng = np.random.default_rng(42)
     n = 30
