@@ -169,29 +169,35 @@
 .dist.qchisq_scalar:{[p;df]
   .dist.validate[(p>0f)&p<1f;"p must be in (0,1)"];
   .dist.validate[(df>0f)&df<0w;"df must be finite and positive"];
-  a:df%2f;
+  dff:"f"$df;
+  a:dff%2f;
+  if[a<=0f; :0f];
+  z:.dist.qnorm_scalar[p;0f;1f];
+  c:(2f%9f)%dff;
+  wh:(1f-c)+z*sqrt c;
+  if[a>1e150; :dff*xexp[wh;3]];
   lga:.special.lgamma a;
   ln2:log 2f;
-  z:.dist.qnorm_scalar[p;0f;1f];
-  wh:(1f-2f%9f*df)+z*sqrt 2f%9f*df;
-  y:$[(df>=2f) and wh>0f;
-    log df*xexp[wh;3];
+  y:$[(dff>=2f) and wh>0f;
+    log dff*xexp[wh;3];
     ln2+((log p)+(log a)+lga)%a];
-  hw:1f&4f%sqrt df;
+  cdf_diff:{[a;p;x] pq:.special._gammainc_pq[a;0.5*x]; $[p<=0.5; (pq 0)-p; (1f-p)-pq 1]};
+  hw:1f&4f%sqrt dff;
   lo:y-hw;
   hi:y+hw;
   bk:0;
-  while[(bk<60) and (.special.gammainc[a;0.5*exp lo]>=p) and lo>-745f;
+  while[(bk<60) and (cdf_diff[a;p;exp lo]>=0f) and lo>-745f;
     lo:-745f|lo-2f*hw; hw*:2f; bk+:1];
-  hw2:1f&4f%sqrt df;
+  hw2:1f&4f%sqrt dff;
   bk:0;
-  while[(bk<60) and (.special.gammainc[a;0.5*exp hi]<=p) and hi<709f;
+  while[(bk<60) and (cdf_diff[a;p;exp hi]<=0f) and hi<709f;
     hi:709f&hi+2f*hw2; hw2*:2f; bk+:1];
-  / Solve g(y) = P(a, e^y/2) - p = 0; g'(y) = x f(x), g''(y)/g'(y) = a - x/2
+  / Solve g(y) = P(a, e^y/2) - p = 0 (or (1-p) - Q for p > 0.5);
+  / g'(y) = x f(x), g''(y)/g'(y) = a - x/2
   ii:0; maxiter:80; tol:1e-12;
   while[(ii<maxiter) and (hi-lo)>tol;
     x:exp y;
-    fx:.special.gammainc[a;0.5*x]-p;
+    fx:cdf_diff[a;p;x];
     if[(abs fx)<=1e-13*p&1f-p; :x];
     $[fx<0f; lo:y; hi:y];
     gp:exp ((a*(y-ln2))-0.5*x)-lga;

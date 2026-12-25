@@ -165,7 +165,7 @@
   while[nn<5000;
     term:term*xx%(aa+nn);
     sm:sm+term;
-    if[(abs term)<1e-12*abs sm; nn:5000];
+    if[(abs term)<1e-14*abs sm; nn:5000];
     nn+:1;
   ];
   (exp lnpre)*sm
@@ -182,6 +182,7 @@
   /
   tiny:1e-30;
   bb_cf:xx+1-aa;
+  if[(abs bb_cf)<tiny; bb_cf:tiny];
   cc:1%tiny;
   dd:1%bb_cf;
   ff:dd;
@@ -197,11 +198,45 @@
     dd:1%dd;
     delta:dd*cc;
     ff:ff*delta;
-    if[1e-12>abs delta-1; nn:5001];
+    if[1e-14>abs delta-1; nn:5001];
     nn+:1;
   ];
   /
   (exp lnpre)*ff
+ };
+
+/ @desc Temme (1979) uniform asymptotic (P; Q) for large shape a >= 1e5.
+/ Avoids O(sqrt(a)) series/CF non-convergence and lgamma overflow near x ~ a.
+/ @param aa:float — shape parameter a >= 1e5
+/ @param xx:float — upper limit of integration x > 0
+/ @return float[] — (P(a,x); Q(a,x))
+.special._gammainc_temme_pq:{[aa;xx]
+  mu:(xx-aa)%aa;
+  if[mu<=-1f; :(0f;1f)];
+  w:$[1e-3>abs mu;
+    mu*mu*0.5+mu*(-1f%3f)+mu*0.25+mu*(-0.2)+mu*(1f%6f)+mu*(-1f%7f)+0.125*mu;
+    mu-log 1f+mu];
+  eta:(signum mu)*sqrt 2f*0f|w;
+  z:eta*sqrt aa;
+  c0:$[1e-3>abs eta;
+    (1f%3f)+eta*(-1f%12f)+eta*(2f%135f)+eta*-1f%864f;
+    (1f%eta)-1f%mu];
+  corr:(exp -0.5*z*z)*c0%sqrt 2f*.special.PI*aa;
+  hz:0.5*z*z;
+  erfc_half:$[hz<1.5; 0.5*1f-.special.gammainc_series[0.5;hz]; 0.5*.special.gammainc_cf[0.5;hz]];
+  $[z>=0f; [q:0f|1f&erfc_half-corr; (1f-q;q)]; [p:0f|1f&erfc_half+corr; (p;1f-p)]]
+ };
+
+/ @desc Regularized incomplete gamma pair (P(a,x); Q(a,x))
+/ @param aa:float — shape parameter a > 0
+/ @param xx:float — upper limit of integration x >= 0
+/ @return float[] — (P(a,x); Q(a,x))
+.special._gammainc_pq:{[aa;xx]
+  if[xx<=0f; :(0f;1f)];
+  if[aa>=1e5; :.special._gammainc_temme_pq[aa;xx]];
+  $[xx<aa+1f;
+    [p:.special.gammainc_series[aa;xx]; (p;1f-p)];
+    [q:.special.gammainc_cf[aa;xx]; (1f-q;q)]]
  };
 
 / @desc Regularized incomplete gamma function P(a,x)
@@ -209,11 +244,5 @@
 / @param xx:float — upper limit of integration x >= 0
 / @return float — P(a,x)
 .special.gammainc:{[aa;xx]
-  if[xx<=0f; :0f];
-  if[xx<aa+1;
-    / Series expansion: P(a,x) = exp(-x + a*ln(x) - lgamma(a)) * sum
-    :.special.gammainc_series[aa;xx]
-  ];
-  / Continued fraction: Q(a,x) = 1-P(a,x)
-  :1-.special.gammainc_cf[aa;xx]
+  first .special._gammainc_pq[aa;xx]
  };

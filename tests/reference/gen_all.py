@@ -206,13 +206,13 @@ def gen_distributions():
 
     with (OUT_DIR / "distributions.json").open("w") as f:
         json.dump(data, f, indent=2)
-    sys.stdout.write("  distributions.json: normal, chisq, t, F, uniform\n")
+    sys.stdout.write("  distributions.json: normal, chisq, chisq_small_df, t, F, uniform\n")
 
 
 def gen_linalg():
     """Generate reference values for linear algebra functions."""
-    np.random.seed(42)
-    A = np.random.randn(4, 4)
+    legacy_rng = np.random.RandomState(42)
+    A = legacy_rng.randn(4, 4)
     A = A @ A.T  # Make symmetric positive definite
 
     data = {
