@@ -6,8 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Hodges-Lehmann confidence intervals in the `ci` key of `.htest.mannwhitney`, `.htest.wilcoxon` and their `_alt` siblings, for all three alternatives. They equal R's `wilcox.test(exact=FALSE, correct=TRUE, conf.int=TRUE)`. A bound R can only give at a lower confidence level is `0n`; above 1e7 pairs the CI is `(0n; 0n)`.
+- `.htest.hl_shift[x;y]` and `.htest.hl_pseudomedian[x;y]`: the Hodges-Lehmann point estimates (R's "difference in location" and "(pseudo)median").
+- `.diag.durbin_watson_alt[model;alt]`: `less` is 1 − p and `two.sided` is 2·min(p, 1 − p), as `lmtest::dwtest`. `durbin_watson` is the `greater` call.
+
 ### Fixed
 
+- `.htest.mannwhitney` and `.htest.wilcoxon` (two-sided) returned p < 1 when U1 or W+ equals its null mean (e.g. 0.70 for x = 1 4, y = 2 3). They now return 1, as R and scipy do.
 - `.diag.durbin_watson` p-value was wrong (≈1 for most inputs): it used a one-sided difference matrix instead of D'D, and a beta parameter divisor of 2 instead of 4. It now matches `lmtest::dwtest` (exact Pan at n=30: 0.5508 vs the old 0.99984; Monte Carlo 0.5504) to ~1e-3. The `alternative` field is now `"greater"` (the p-value is P(DW <= d)) instead of `"two.sided"`.
 - `.diag.durbin_watson` raises `invalid_arg` when n = p + 1, where the null distribution of DW is a point mass and no p-value exists.
 - `.diag.durbin_watson` is O(n p²) instead of O(n³): n=1000 takes ~1 ms instead of 23 s, n=2000 ~1 ms instead of 96 s.

@@ -8,7 +8,7 @@
 /   p_value     — p-value for the requested alternative
 /   method      — string description
 /   alternative — "two.sided" | "less" | "greater"
-/   ci          — 2-element list (lo, hi); (0n;0n) when not computed
+/   ci          — 2-element list (lo, hi); 0n for a bound not computed
 /=============================================================================
 
 .htest.validate:{[check;msg]
