@@ -135,7 +135,7 @@
   .htest.validate[k>1;"chisq_gof requires at least 2 categories"];
   chi:sum ((observed-expected) xexp 2)%expected;
   df:k-1;
-  pval:1f-.dist.pchisq[chi;df];
+  pval:last .special._gammainc_pq[df%2f;chi%2f];
   `statistic`df`p_value`method`alternative`ci!(chi;df;pval;"Chi-squared goodness-of-fit test";"two.sided";(0n;0n))
  };
 
@@ -156,7 +156,7 @@
   if[(r=2) and c=2; diff:0f|diff-0.5];
   chi:sum raze (diff xexp 2)%expected;
   df:(r-1)*c-1;
-  pval:1f-.dist.pchisq[chi;df];
+  pval:last .special._gammainc_pq[df%2f;chi%2f];
   `statistic`df`p_value`method`alternative`ci!(chi;df;pval;"Pearson's Chi-squared test of independence";"two.sided";(0n;0n))
  };
 
@@ -442,7 +442,7 @@
   S:m3%m2 xexp 1.5;
   K_excess:(m4%m2 xexp 2)-3f;
   jb:(n%6f)*(S*S)+(K_excess*K_excess)%4f;
-  pval:1f-.dist.pchisq[jb;2];
+  pval:last .special._gammainc_pq[1f;jb%2f];
   `statistic`df`p_value`method`alternative`ci!(jb;2;pval;"Jarque-Bera normality test";"two.sided";(0n;0n))
  };
 

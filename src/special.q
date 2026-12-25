@@ -152,9 +152,16 @@
     .special.betainc_cf[xx;aa;bb]]
  };
 
+/ Scalar finite positive check (short-circuiting to avoid 'type on non-numeric/vector).
+.special._is_pos_finite:{[v]
+  $[(0>type v) and (abs type v) within 5 9h;
+    (not v~0W) and (not v~0Wi) and (not v~0Wh) and (v>0f) and v<0w;
+    0b]
+ };
+
 / Log-gamma(a+1) without Lanczos cancellation near a = 0.
 .special._lgamma1p:{[a]
-  $[a<1e-4;
+  $[(abs a)<1e-4;
     a*(-0.57721566490153286+a*(0.82246703342411322+a*(-0.40068563438653143+a*0.27058080842778455)));
     .special.lgamma[a+1f]]
  };
@@ -249,15 +256,18 @@
     (1f%eta)-1f%mu];
   corr:(exp -0.5*z*z)*c0%sqrt 2f*.special.PI*aa;
   hz:0.5*z*z;
-  erfc_half:$[hz<1.5; 0.5*1f-.special.gammainc_series[0.5;hz]; 0.5*.special.gammainc_cf[0.5;hz]];
+  erfc_half:$[hz>=750f; 0f; hz<1.5; 0.5*1f-.special.gammainc_series[0.5;hz]; 0.5*.special.gammainc_cf[0.5;hz]];
   $[z>=0f; [q:0f|1f&erfc_half-corr; (1f-q;q)]; [p:0f|1f&erfc_half+corr; (p;1f-p)]]
  };
 
 / @desc Regularized incomplete gamma pair (P(a,x); Q(a,x))
-/ @param aa:float — shape parameter a > 0
+/ @param aa:float — shape parameter a > 0 (finite)
 / @param xx:float — upper limit of integration x >= 0
 / @return float[] — (P(a,x); Q(a,x))
 .special._gammainc_pq:{[aa;xx]
+  if[0>type aa; if[null aa; :(0n;0n)]];
+  if[not .special._is_pos_finite aa; '"invalid_arg: shape must be finite and positive"];
+  if[0>type xx; if[null xx; :(0n;0n)]];
   if[xx<=0f; :(0f;1f)];
   if[xx=0w; :(1f;0f)];
   if[aa>=1e5; :.special._gammainc_temme_pq[aa;xx]];

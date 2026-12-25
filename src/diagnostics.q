@@ -203,7 +203,7 @@
   rsq:1f-rss_aux%tss_aux;
   lm:n*rsq;
   df:p-1;
-  pval:1f-.dist.pchisq[lm;df];
+  pval:last .special._gammainc_pq[df%2f;lm%2f];
   `statistic`df`p_value`method`alternative`ci!(lm;df;pval;"Breusch-Pagan (Koenker) test";"two.sided";(0n;0n))
  };
 
@@ -245,7 +245,7 @@
   rsq:1f-rss_aux%tss_aux;
   lm:n*rsq;
   df:(count first X_aug)-1;
-  pval:1f-.dist.pchisq[lm;df];
+  pval:last .special._gammainc_pq[df%2f;lm%2f];
   `statistic`df`p_value`method`alternative`ci!(lm;df;pval;"White's test for heteroskedasticity";"two.sided";(0n;0n))
  };
 

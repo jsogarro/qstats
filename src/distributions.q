@@ -673,10 +673,10 @@
   exp lnp
  };
 
-/ Poisson CDF: 1 - P(k+1, lambda). gammainc is scalar so we map over k.
+/ Poisson CDF: Q(k+1, lambda) directly to avoid 1 - P cancellation.
 .dist.ppois:{[kk;lam]
   .dist.validate[lam>0f;"lambda must be positive"];
-  {[lam;k] 1f-.special.gammainc[k+1f;lam]}[lam;] each kk
+  {[lam;k] last .special._gammainc_pq[k+1f;lam]}[lam;] each kk
  };
 
 / Poisson quantile via binary search. Upper bound expands until pcheck >= p.
