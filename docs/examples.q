@@ -1,7 +1,7 @@
 /=============================================================================
 / examples.q — qstats cookbook
 / Runnable from the repo root: `q docs/examples.q`
-/ Each section is self-contained; copy-paste any block into a q session.
+/ Load `src/load.q` once, then run or copy-paste any numbered section.
 /=============================================================================
 
 \l src/load.q
@@ -29,10 +29,10 @@ show "Chi-squared(5) 95th percentile (critical):        ",string .dist.qchisq[0.
 show "F(5, 10) 95th percentile (critical):              ",string .dist.qf[0.95;5;10];
 
 / Beta / gamma / Poisson / binomial / exponential (Wave 7)
-show "Beta(2, 5) CDF at 0.3:                            ",string first .dist.pbeta[enlist 0.3;2f;5f];
-show "Gamma(shape=2, rate=0.5) density at 1:            ",string first .dist.dgamma[enlist 1f;2f;0.5];
+show "Beta(2, 5) CDF at 0.3:                            ",string .dist.pbeta[0.3;2f;5f];
+show "Gamma(shape=2, rate=0.5) density at 1:            ",string .dist.dgamma[1f;2f;0.5];
 show "Poisson(lambda=5) PMF at k=3:                     ",string .dist.dpois[3f;5f];
-show "Binomial(n=10, p=0.5) P(X <= 5):                  ",string first .dist.pbinom[enlist 5f;10;0.5];
+show "Binomial(n=10, p=0.5) P(X <= 5):                  ",string .dist.pbinom[5f;10;0.5];
 show "Exponential(rate=2) CDF at 1:                     ",string .dist.pexp[1f;2f];
 
 / Random variates — n samples, distribution-specific parameters
@@ -51,7 +51,7 @@ xs:1 2 3 4 5 6 7 8 9 10f;
 show "Mean / median / SD:                               ",-3!(.desc.mean xs; .desc.median xs; .desc.sd xs);
 show "IQR / MAD / CV:                                   ",-3!(.desc.iqr xs; .desc.mad xs; .desc.cv xs);
 show "Skewness (type-2) / Kurtosis (type-2):            ",-3!(.desc.skewness xs; .desc.kurtosis xs);
-show "Quantile at p=0.25:                               ",string first .desc.quantile[xs;enlist 0.25];
+show "Quantile at p=0.25:                               ",string .desc.quantile[xs;0.25];
 
 ys:2 4 6 8 10 12 14 16 18 20f;
 show "Pearson / Spearman / Kendall(x, y):               ",-3!(.desc.cor[xs;ys]; .desc.spearman[xs;ys]; .desc.kendall[xs;ys]);
@@ -59,6 +59,8 @@ show "Pearson / Spearman / Kendall(x, y):               ",-3!(.desc.cor[xs;ys]; 
 / Summary dict + frequency table
 show "Summary dict (n, mean, sd, quartiles, min, max):";
 show .desc.summary xs;
+-1 "\nFrequency table (val, cnt, prop):";
+show .desc.freq `a`b`a`c`a`b;
 
 /=============================================================================
 / 3. Parametric hypothesis tests
@@ -66,24 +68,29 @@ show .desc.summary xs;
 
 -1 "\n--- 3. Parametric hypothesis tests ---";
 
-/ All `.htest.*` return a 6-key dict: statistic, df, p_value, method, alternative, ci
+/ Hypothesis-test functions in `.htest` return a 6-key dict:
+/   statistic, df, p_value, method, alternative, ci
+/ The Hodges-Lehmann estimators `.htest.hl_shift` and `.htest.hl_pseudomedian`
+/ return scalar floats.
 
-/ One-sample t-test against mu0
+/ One-sample t-test against mu0 (two-sided and one-sided `_alt`)
 show ".htest.ttest1 (x = 1..5, mu0 = 3 -- centered):";
 show .htest.ttest1[1 2 3 4 5f;3f];
+-1 "\n.htest.ttest1_alt (x = 1..5, mu0 = 0, H1: mean > 0):";
+show .htest.ttest1_alt[1 2 3 4 5f;0f;`greater];
 
 / Two-sample Welch's t-test (preferred over pooled for unequal variance)
 g1:.dist.rnorm[50;0f;1f];
 g2:.dist.rnorm[50;1f;1f];
-show "\n.htest.welch  (N(0,1) vs N(1,1), n=50 each):";
+-1 "\n.htest.welch  (N(0,1) vs N(1,1), n=50 each):";
 show .htest.welch[g1;g2];
 
 / Correlation test (Pearson) with Fisher z CI
-show "\n.htest.cortest (perfect correlation, n=5):";
+-1 "\n.htest.cortest (perfect correlation, n=5):";
 show .htest.cortest[1 2 3 4 5f;2 4 6 8 10f];
 
 / One-proportion z-test with Wilson CI
-show "\n.htest.proptest (60 / 100 successes, H0: p = 0.5):";
+-1 "\n.htest.proptest (60 / 100 successes, H0: p = 0.5):";
 show .htest.proptest[60;100;0.5];
 
 /=============================================================================
@@ -98,22 +105,24 @@ sb:.dist.rnorm[100;0.5;1f];
 show ".htest.ks (N(0,1) vs N(0.5,1), n=100 each):";
 show .htest.ks[sa;sb];
 
-/ Mann-Whitney U (Wilcoxon rank-sum)
-show "\n.htest.mannwhitney (same samples):";
+/ Mann-Whitney U (Wilcoxon rank-sum) + Hodges-Lehmann shift estimate
+-1 "\n.htest.mannwhitney (same samples, includes Hodges-Lehmann CI):";
 show .htest.mannwhitney[sa;sb];
+show "Hodges-Lehmann shift estimate (.htest.hl_shift):  ",string .htest.hl_shift[sa;sb];
 
-/ Wilcoxon signed-rank for paired samples
+/ Wilcoxon signed-rank for paired samples + Hodges-Lehmann pseudomedian
 before:1 2 3 4 5 6 7 8 9 10f;
 after:1.5 2.4 3.2 4.8 5.1 6.3 7.5 8.0 9.4 10.7;
-show "\n.htest.wilcoxon (paired before/after):";
+-1 "\n.htest.wilcoxon (paired before/after, includes Hodges-Lehmann CI):";
 show .htest.wilcoxon[before;after];
+show "Hodges-Lehmann pseudomedian (.htest.hl_pseudomedian): ",string .htest.hl_pseudomedian[before;after];
 
-/ Jarque-Bera normality test
-show "\n.htest.jarque_bera (100 N(0,1) draws -- should fail to reject):";
+/ Jarque-Bera normality test (result varies with random draw)
+-1 "\n.htest.jarque_bera (100 simulated N(0,1) draws; result varies with sample):";
 show .htest.jarque_bera .dist.rnorm[100;0f;1f];
 
-/ Shapiro-Wilk normality test
-show "\n.htest.shapiro (30 N(0,1) draws -- should fail to reject):";
+/ Shapiro-Wilk normality test (result varies with random draw)
+-1 "\n.htest.shapiro (30 simulated N(0,1) draws; result varies with sample):";
 show .htest.shapiro .dist.rnorm[30;0f;1f];
 
 /=============================================================================
@@ -144,16 +153,18 @@ show "R^2 / adjusted R^2:                              ",-3!(r2`rsq; r2`adj_rsq)
 show "Variance Inflation Factor (per predictor):       ",-3!.diag.vif mdl;
 show "AIC / BIC:                                        ",-3!(.diag.aic mdl; .diag.bic mdl);
 
-show "\nDurbin-Watson test:";
+-1 "\nDurbin-Watson test (default alternative: greater):";
 show .diag.durbin_watson mdl;
+-1 "\nDurbin-Watson test (two-sided via .diag.durbin_watson_alt):";
+show .diag.durbin_watson_alt[mdl;`two.sided];
 
-show "\nBreusch-Pagan (heteroskedasticity) test:";
+-1 "\nBreusch-Pagan (heteroskedasticity) test:";
 show .diag.breusch_pagan mdl;
 
-show "\nJarque-Bera on residuals (normality):";
+-1 "\nJarque-Bera on residuals (normality):";
 show .diag.jarque_bera mdl;
 
-show "\nDiagnostic plot data (first 5 rows):";
+-1 "\nDiagnostic plot data (first 5 rows):";
 show 5#.diag.residual_data mdl;
 
 /=============================================================================
