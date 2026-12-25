@@ -122,6 +122,31 @@
   M
  };
 
+/ Scaled Euclidean norm (avoids intermediate overflow/underflow in sum x*x).
+.la._norm2:{[x] m:max abs x; $[0f=m; 0f; m*sqrt sum (x%m)*(x%m)]};
+
+/ Single-start power iteration on pre-scaled M; returns (converged; lam).
+.la._power_run:{[M;v;maxiter;tol]
+  nn:count M;
+  vn0:.la._norm2 v;
+  if[vn0=0f; :(0b;0f)];
+  v%:vn0;
+  lam:0f;
+  conv:0b;
+  i:0;
+  while[i<maxiter;
+    vn:M mmu v;
+    nrm:.la._norm2 vn;
+    if[nrm=0f; :(1b;0f)];
+    lam_new:sum v*vn;
+    res:.la._norm2 vn-lam_new*v;
+    vn%:nrm;
+    if[(i>0) and (res<=tol*nrm) and (abs lam_new-lam)<=tol*1f|abs lam_new;
+      conv:1b; lam:lam_new; i:maxiter];
+    if[not conv; lam:lam_new; v:vn; i+:1]];
+  (conv;lam)
+ };
+
 / @desc Power iteration: dominant eigenvalue (largest in magnitude, with sign) of A.
 / Requires a square finite matrix with a strictly dominant real eigenvalue
 / (|lambda_1| > |lambda_2|). Uses the Rayleigh quotient v^T A v so negative
@@ -132,9 +157,13 @@
 / @param tol:float — finite non-negative convergence tolerance
 / @return float — dominant eigenvalue (0f for empty or zero matrix)
 .la.power_iter:{[A;maxiter;tol]
-  if[not ((-7h=type maxiter)|(-6h=type maxiter)) and (maxiter>0) and (not maxiter~0W) and not maxiter~0Wi;
+  if[not (type maxiter) in -6 -7h;
     '"power_iter: maxiter must be a positive finite integer"];
-  if[not (0>type tol) and ((abs type tol) within 5 9h) and (not tol~0W) and (not tol~0Wi) and (not tol~0Wh) and (tol>=0f) and tol<0w;
+  if[not (maxiter>0) and (not maxiter~0W) and not maxiter~0Wi;
+    '"power_iter: maxiter must be a positive finite integer"];
+  if[not (type tol) in -5 -6 -7 -8 -9h;
+    '"power_iter: tol must be a finite non-negative number"];
+  if[not (not tol~0W) and (not tol~0Wi) and (not tol~0Wh) and (tol>=0f) and tol<0w;
     '"power_iter: tol must be a finite non-negative number"];
   Af:.la._check_sq_finite[A;"power_iter";"A must be a square matrix";1b];
   nn:count Af;
@@ -142,40 +171,32 @@
   s:max abs raze Af;
   if[s=0f; :0f];
   M:Af%s;
-  v:sin 1f+1.6180339887498949*til nn;
-  v%:sqrt sum v*v;
-  mv:M mmu v;
-  if[0f=sqrt sum mv*mv;
-    row_norms:{sqrt sum x*x} each M;
-    v:M first idesc row_norms;
-    v%:sqrt sum v*v];
-  lam:0f;
-  i:0;
-  while[i<maxiter;
-    vn:M mmu v;
-    nrm:sqrt sum vn*vn;
-    if[nrm=0f; :0f];
-    lam_new:sum v*vn;
-    d:vn-lam_new*v;
-    res:sqrt sum d*d;
-    vn%:nrm;
-    if[(i>0) and (res<=tol*nrm) and (abs lam_new-lam)<=tol*1f|abs lam_new; i:maxiter];
-    lam:lam_new;
-    v:vn;
-    i+:1];
-  s*lam
+  v0:sin 1f+1.6180339887498949*til nn;
+  v1:cos 2f+2.718281828459045*til nn;
+  if[0f=.la._norm2 M mmu v0;
+    v0:(sin 2f+2.718281828459045*til nn) mmu M;
+    if[0f=.la._norm2 v0; v0:M first idesc .la._norm2 each M]];
+  r0:.la._power_run[M;v0;maxiter;tol];
+  r1:.la._power_run[M;v1;maxiter;tol];
+  best:$[r0[0] and r1 0; $[abs[r1 1]>abs r0 1; r1 1; r0 1];
+         r0 0; r0 1;
+         r1 0; r1 1;
+         $[abs[r1 1]>abs r0 1; r1 1; r0 1]];
+  s*best
  };
 
 / @desc 2-norm condition number: sigma_max / sigma_min.
-/ Scale-normalizes A by max|A|, inverts A directly (avoiding squaring kappa(A)
-/ via A^T A), scale-normalizes B = A^-1 / max|A^-1|, and extracts the top
-/ eigenvalue of A^T A and B^T B via .la.eigen_jacobi for n <= 32 (falling back
-/ to .la.power_iter[G;2000;1e-14] for n > 32). Returns 0w when A is singular
-/ or zero.
+/ Handles exact diagonal matrices directly; otherwise scale-normalizes A by
+/ max|A|, inverts A directly (avoiding squaring kappa(A) via A^T A),
+/ scale-normalizes B = A^-1 / max|A^-1|, and extracts the top eigenvalue of
+/ A^T A and B^T B via .la.eigen_jacobi (or multi-start power iteration with
+/ Jacobi fallback for n > 64). Returns 0w when A is singular or zero.
 / @param mat:float[][] — non-empty square finite input matrix
 / @return float — 2-norm condition number (0w if singular)
 .la.cond:{[mat]
   A:.la._check_sq_finite[mat;"cond";"mat must be a square matrix";0b];
+  d:abs .la.diag A;
+  if[A~.la.diag_matrix .la.diag A; :$[0f=min d; 0w; (max d)%min d]];
   s:max abs raze A;
   if[s=0f; :0w];
   A%:s;
@@ -185,7 +206,16 @@
   sinv:max abs r;
   if[sinv=0f; :0w];
   B:Ainv%sinv;
-  top_eig:{[G] $[32>=count G; max .la.eigen_jacobi G; .la.power_iter[G;2000;1e-14]]};
+  top_eig:{[G]
+    if[64>=count G; :max .la.eigen_jacobi G];
+    sg:max abs raze G;
+    if[sg=0f; :0f];
+    Gs:G%sg;
+    n:count Gs;
+    p0:.la._power_run[Gs;sin 1f+1.6180339887498949*til n;2000;1e-14];
+    p1:.la._power_run[Gs;cos 2f+2.718281828459045*til n;2000;1e-14];
+    $[p0[0] and p1 0; sg*(p0 1)|p1 1; max .la.eigen_jacobi G]
+   };
   lam1:top_eig (flip A) mmu A;
   lam2:top_eig (flip B) mmu B;
   if[(null lam1) or (lam1<=0f) or (null lam2) or lam2<=0f; :0w];
@@ -235,6 +265,8 @@
   nn:count M;
   if[nn=0; :`float$()];
   if[nn=1; :enlist M[0;0]];
+  d0:.la.diag M;
+  if[M~.la.diag_matrix d0; :d0];
   s:max abs raze M;
   if[s=0f; :nn#0f];
   M%:s;
@@ -264,16 +296,13 @@
                -1f%(neg tau)+sqrt 1f+tau*tau];
           cc:1f%sqrt 1f+tt*tt;
           sn:tt*cc;
-          M[pp;pp]:app-tt*apq;
-          M[qq;qq]:aqq+tt*apq;
-          M[pp;qq]:0f; M[qq;pp]:0f;
-          ii:0;
-          while[ii<nn;
-            if[(ii<>pp) and ii<>qq;
-              mip:M[ii;pp]; miq:M[ii;qq];
-              M[ii;pp]:(cc*mip)-sn*miq; M[pp;ii]:M[ii;pp];
-              M[ii;qq]:(sn*mip)+cc*miq; M[qq;ii]:M[ii;qq]];
-            ii+:1]];
+          rp:M pp; rq:M qq;
+          np:(cc*rp)-sn*rq;
+          nq:(sn*rp)+cc*rq;
+          np[pp]:app-tt*apq; np[qq]:0f;
+          nq[qq]:aqq+tt*apq; nq[pp]:0f;
+          M[pp]:np; M[qq]:nq;
+          M[;pp]:np; M[;qq]:nq];
         qq+:1];
       pp+:1];
     off:off_norm[M;nn];
