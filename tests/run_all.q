@@ -4,11 +4,14 @@
 
 / Load library (QSTATS_LIB names another build of it, e.g. the single-file bundle)
 {[p]
-  if[not " " in p;:system "l ",p];
-  d:{$[count x;x;"/"]} 1_string first ` vs s:hsym `$$["/"=first p;p;"./",p];
-  if[not 11h=type key hsym `$(d,"/.");'p,". OS reports: No such file or directory"];
-  cd:{system "cd ",($["/"=first x;"";"./"]),x,"/."};
-  o:system "cd"; cd d; r:@[{system "l ",x;`ok};string last ` vs s;{x}]; cd o;
+  if[not any p in " \t\n\r";:system "l ",p];
+  s:hsym `$$["/"=first p;p;"./",p];
+  if[not -11h=type key s;'p,". OS reports: No such file or directory"];
+  d:{$[count x;x;"/"]} 1_string first ` vs s;
+  o:system "cd";
+  if[any (p,o) in "\t\n\r";'p," (control whitespace in path)"];
+  cd:{system "cd ",($["/"=first x;"";"./"]),($[x~"/";"";x]),"/."};
+  cd d; r:@[{system "l ",x;`ok};string last ` vs s;{x}]; cd o;
   if[not r~`ok;'r];
  } {$[count x;x;"src/load.q"]} getenv `QSTATS_LIB;
 

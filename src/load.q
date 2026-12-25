@@ -6,15 +6,21 @@
 / The modules load from this file's own directory, so \l of this file works from
 / any working directory. `value` on a lambda gives the path of the file that
 / defined it; where q records no path, the modules load from src/ under the
-/ working directory. \l rejects spaces ('nyi), while \cd auto-creates missing
-/ directories and trims spaces unless verified first and anchored with ./ and /.
+/ working directory. Verify each module file via stat before loading, load
+/ directly when the path has no whitespace, and use anchored \cd only when
+/ spaces are present.
 {[p]
+  ms:("linalg.q";"special.q";"distributions.q";"descriptive.q";"tests.q";"diagnostics.q"); ld:{system each "l ",/:x};
   d:$[(10h=type p) and 0<count p;{$[count x;x;"/"]} 1_string first ` vs hsym `$$["/"=first p;p;"./",p];"src"];
-  if[not 11h=type key hsym `$(d,"/.");'d,". OS reports: No such file or directory"];
-  cd:{system "cd ",($["/"=first x;"";"./"]),x,"/."};
+  da:$[d~"/";"";d];
+  a:$[("/"=first d) or d like "./*";da;"./",da];
+  if[count m:where not -11h=type each key each hsym `$a,/:"/",/:ms;'(da,"/",ms first m),". OS reports: No such file or directory"];
+  if[not any d in " \t\n\r";:ld a,/:"/",/:ms];
   o:system "cd";
+  if[any (d,o) in "\t\n\r";'d," (control whitespace in path)"];
+  cd:{system "cd ",($["/"=first x;"";"./"]),($[x~"/";"";x]),"/."};
   cd d;
-  r:@[{system each "l ",/:x;`ok};("linalg.q";"special.q";"distributions.q";"descriptive.q";"tests.q";"diagnostics.q");{x}];
+  r:@[{x y;`ok}[ld];ms;{x}];
   cd o;
   if[not r~`ok;'r];
  }[{(reverse value x) 2}{}];

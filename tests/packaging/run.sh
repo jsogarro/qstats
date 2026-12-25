@@ -16,7 +16,8 @@ case ${TMPDIR:-/tmp} in
 esac
 [ -n "$T" ] && [ -d "$T" ] || exit 1
 T=$(cd "$T" && pwd)
-trap 'rm -rf "$T"' EXIT
+D711=""
+trap 'rm -rf "$T"; [ -n "$D711" ] && rm -rf "$D711"' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 trap 'exit 129' HUP
@@ -91,6 +92,36 @@ check "no file path recorded in empty dir: src/ not created on disk" / "^OK$" ec
 check "trailing space in path: in-repo load" "$T/trail " "SMOKE OK" q "$T/in.q" -q
 ghost=OK; [ -e "$T/trail" ] && ghost=CREATED
 check "trailing space in path: no ghost directory created" / "^OK$" echo "$ghost"
+
+mkdir -p "$T/missing_mod/src"
+cp "$W/src/"*.q "$T/missing_mod/src/"
+rm "$T/missing_mod/src/tests.q"
+main "$T/miss_mod.q" "$T/missing_mod/src/load.q"
+miss_mod_out=$(cd "$T/other" && env QHOME="$T/qh" QLIC="${QLIC:-$QHOME}" q "$T/miss_mod.q" -q </dev/null 2>&1); miss_mod_rc=$?
+miss_mod_ok=FAIL
+[ "$miss_mod_rc" -ne 0 ] && printf '%s\n' "$miss_mod_out" | grep -q 'No such file or directory' && ! printf '%s\n' "$miss_mod_out" | grep -q 'decoy' && miss_mod_ok=OK
+check "missing module in src/ fails without loading QHOME decoy" / "^OK$" echo "$miss_mod_ok"
+
+tab_dir=$(printf '%s/caller\ttab' "$T")
+mkdir -p "$tab_dir" "$T/caller tab"
+main "$T/tab_cwd.q" "$T/repo/src/load.q"
+check "caller cwd with tab: loads src/load.q and preserves cwd" "$tab_dir" "SMOKE OK" q "$T/tab_cwd.q" -q
+
+if [ "$(id -u)" -eq 0 ] && command -v su >/dev/null 2>&1; then
+  D711=$(TMPDIR=/tmp mktemp -d)
+  chmod 0755 "$D711"
+  mkdir -p "$D711/src"
+  cp "$W/src/"*.q "$D711/src/"
+  cp "$W/tests/packaging/smoke.q" "$D711/smoke.q"
+  chmod 0644 "$D711/src/"*.q "$D711/smoke.q"
+  chmod 0711 "$D711/src"
+  printf '.t.cwd:system "cd";\n\\l %s/src/load.q\n\\l %s/smoke.q\n' "$D711" "$D711" > "$D711/t711.q"
+  chmod 0644 "$D711/t711.q"
+  out711=$(su -s /bin/sh nobody -c "QHOME='$QHOME' QLIC='${QLIC:-$QHOME}' q '$D711/t711.q' -q" </dev/null 2>&1); rc711=$?
+  rm -rf "$D711"
+  check "traverse-only 0711 src/: loads as non-owner" / "^rc=0 .*SMOKE OK$" echo "rc=$rc711 $(printf '%s\n' "$out711" | tail -1)"
+fi
+
 printf '.t.cwd:system "cd";\n\\l src/load.q\n.dist.pnorm:{[x;m;s] 0n};\n\\l %s\n' "$T/smoke.q" > "$T/nan.q"
 nan_out=$(cd "$T/repo" && q "$T/nan.q" -q </dev/null 2>&1); nan_rc=$?
 nan_last=$(printf '%s\n' "$nan_out" | tail -1)
@@ -193,12 +224,32 @@ lead_out=$(cd "$T/repo" && QSTATS_LIB=" lead/qstats.q" q tests/run_all.q -q </de
 lead_line=$(printf '%s\n' "$lead_out" | grep 'RESULTS:' || true)
 colon_out=$(cd "$T/repo" && QSTATS_LIB=":colon/sp ace/qstats.q" q tests/run_all.q -q </dev/null 2>&1); colon_rc=$?
 colon_line=$(printf '%s\n' "$colon_out" | grep 'RESULTS:' || true)
+mkdir -p "$T/repo/empty space"
+miss_lib_out=$(cd "$T/repo" && env QHOME="$T/qh" QLIC="${QLIC:-$QHOME}" QSTATS_LIB="$T/repo/empty space/qstats.q" q tests/run_all.q -q </dev/null 2>&1); miss_lib_rc=$?
+miss_lib_ok=FAIL
+[ "$miss_lib_rc" -ne 0 ] && printf '%s\n' "$miss_lib_out" | grep -q 'No such file or directory' && ! printf '%s\n' "$miss_lib_out" | grep -q 'RESULTS:' && miss_lib_ok=OK
+ghost_lib_out=$(cd "$T/repo" && env QHOME="$T/qh" QLIC="${QLIC:-$QHOME}" QSTATS_LIB="ghost dir/qstats.q" q tests/run_all.q -q </dev/null 2>&1); ghost_lib_rc=$?
+ghost_lib_ok=FAIL
+[ "$ghost_lib_rc" -ne 0 ] && printf '%s\n' "$ghost_lib_out" | grep -q 'No such file or directory' && [ ! -e "$T/repo/ghost dir" ] && ghost_lib_ok=OK
+cp "$T/b/qstats.q" "$T/trail /qstats.q"
+trail_lib_out=$(cd "$T/repo" && QSTATS_LIB="$T/trail /qstats.q" q tests/run_all.q -q </dev/null 2>&1); trail_lib_rc=$?
+trail_lib_line=$(printf '%s\n' "$trail_lib_out" | grep 'RESULTS:' || true)
+tab_lib_dir=$(printf '%s/repo/tab\tdir' "$T")
+mkdir -p "$tab_lib_dir"
+cp "$T/b/qstats.q" "$tab_lib_dir/qstats.q"
+tab_lib_out=$(cd "$T/repo" && QSTATS_LIB="$tab_lib_dir/qstats.q" q tests/run_all.q -q </dev/null 2>&1); tab_lib_rc=$?
+tab_lib_ok=FAIL
+[ "$tab_lib_rc" -ne 0 ] && printf '%s\n' "$tab_lib_out" | grep -q 'control whitespace in path' && tab_lib_ok=OK
 check "suite passes from src/:$src_line" / "^rc=0 .*RESULTS: [1-9][0-9]* passed, 0 failed" echo "rc=$src_rc $src_line"
 check "suite passes against the bundle with src/ hidden:$bun_line" / "^rc=0 .*RESULTS: [1-9][0-9]* passed, 0 failed" echo "rc=$bun_rc $bun_line"
 check "suite passes when QSTATS_LIB path contains a space:$sp_line" / "^rc=0 .*RESULTS: [1-9][0-9]* passed, 0 failed" echo "rc=$sp_rc $sp_line"
 check "suite passes when QSTATS_LIB has a leading space:$lead_line" / "^rc=0 .*RESULTS: [1-9][0-9]* passed, 0 failed" echo "rc=$lead_rc $lead_line"
 check "suite passes when QSTATS_LIB starts with a colon:$colon_line" / "^rc=0 .*RESULTS: [1-9][0-9]* passed, 0 failed" echo "rc=$colon_rc $colon_line"
-same=DIFFERENT; [ -n "$src_line" ] && [ "$src_line" = "$bun_line" ] && [ "$src_line" = "$sp_line" ] && [ "$src_line" = "$lead_line" ] && [ "$src_line" = "$colon_line" ] && same=SAME
+check "suite fails when QSTATS_LIB in space dir is missing (does not fall back to QHOME)" / "^OK$" echo "$miss_lib_ok"
+check "suite fails when QSTATS_LIB is in missing space dir and does not create it" / "^OK$" echo "$ghost_lib_ok"
+check "suite rejects QSTATS_LIB containing control whitespace" / "^OK$" echo "$tab_lib_ok"
+check "suite passes when QSTATS_LIB is in trailing-space dir:$trail_lib_line" / "^rc=0 .*RESULTS: [1-9][0-9]* passed, 0 failed" echo "rc=$trail_lib_rc $trail_lib_line"
+same=DIFFERENT; [ -n "$src_line" ] && [ "$src_line" = "$bun_line" ] && [ "$src_line" = "$sp_line" ] && [ "$src_line" = "$lead_line" ] && [ "$src_line" = "$colon_line" ] && [ "$src_line" = "$trail_lib_line" ] && same=SAME
 check "bundle and src/ run the same tests" / "^SAME$" echo "$same"
 
 echo "PACKAGING: $pass passed, $fail failed"
