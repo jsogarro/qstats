@@ -6,14 +6,16 @@
 / The modules load from this file's own directory, so \l of this file works from
 / any working directory. `value` on a lambda gives the path of the file that
 / defined it; where q records no path, the modules load from src/ under the
-/ working directory. \l rejects a path containing a space ('nyi) and \cd does
-/ not, hence: cd to the directory, load by bare name, cd back.
+/ working directory. \l rejects spaces ('nyi), while \cd auto-creates missing
+/ directories and trims spaces unless verified first and anchored with ./ and /.
 {[p]
-  d:$[(10h=type p) and 0<count p;1_string first ` vs hsym `$p;"src"];
+  d:$[(10h=type p) and 0<count p;{$[count x;x;"/"=first y;"/";"."]}[1_string first ` vs hsym `$p;p];"src"];
+  if[not 11h=type key hsym `$(d,"/.");'d,". OS reports: No such file or directory"];
+  cd:{system "cd ",($["/"=first x;"";"./"]),x,"/."};
   o:system "cd";
-  system "cd ",d;
+  cd d;
   r:@[{system each "l ",/:x;`ok};("linalg.q";"special.q";"distributions.q";"descriptive.q";"tests.q";"diagnostics.q");{x}];
-  system "cd ",o;
+  cd o;
   if[not r~`ok;'r];
  }[{(reverse value x) 2}{}];
 

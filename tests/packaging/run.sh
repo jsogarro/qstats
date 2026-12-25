@@ -20,10 +20,10 @@ check(){
 # main <file> <path>: a consumer script that loads <path>, then the smoke check
 main(){ printf '.t.cwd:system "cd";\n\\l %s\n\\l %s\n' "$2" "$T/smoke.q" > "$1"; }
 
-mkdir -p "$T/repo" "$T/proj/lib/qstats" "$T/sp ace/lib/qstats" "$T/qh/qstats" "$T/other" "$T/broken" "$T/b"
+mkdir -p "$T/repo" "$T/proj/lib/qstats" "$T/sp ace/lib/qstats" "$T/trail " "$T/nosrc" "$T/qh/qstats" "$T/other" "$T/broken" "$T/b"
 cp "$W/tests/packaging/smoke.q" "$T/smoke.q"
 cp -R "$W/src" "$W/tests" "$W/scripts" "$W/CHANGELOG.md" "$W/LICENSE" "$T/repo/"
-for d in "$T/proj/lib/qstats" "$T/sp ace/lib/qstats" "$T/qh/qstats" "$T/broken"; do cp -R "$W/src" "$d/"; done
+for d in "$T/proj/lib/qstats" "$T/sp ace/lib/qstats" "$T/trail " "$T/qh/qstats" "$T/broken"; do cp -R "$W/src" "$d/"; done
 cp "$QHOME/q.k" "$T/qh/"
 echo "'boom" >> "$T/broken/src/special.q"
 # same-named files directly under QHOME must not shadow the modules
@@ -50,6 +50,13 @@ check "failing module: error surfaces and the working directory is restored" "$T
 
 printf '.t.cwd:system "cd";\nvalue "\\n" sv read0 `:src/load.q;\n\\l %s\n' "$T/smoke.q" > "$T/text.q"
 check "no file path recorded (loader evaluated from text): loads from src/ under the working directory" "$T/repo" "SMOKE OK" q "$T/text.q" -q
+printf '.t.cwd:system "cd";\nr:@[value;"\\n" sv read0 hsym `$"%s/repo/src/load.q";{x}];\n-1 $[(r like "src*") and (.t.cwd~system "cd") and ()~key `:src;"NOSRC OK";"NOSRC FAIL ",-3!r];\nexit 0;\n' "$T" > "$T/nosrc.q"
+check "no file path recorded in empty dir: fails with src error, does not create src/, preserves cwd" "$T/nosrc" "NOSRC OK" env QHOME="$T/qh" q "$T/nosrc.q" -q
+nosrc_dir=OK; [ -e "$T/nosrc/src" ] && nosrc_dir=CREATED
+check "no file path recorded in empty dir: src/ not created on disk" / "^OK$" echo "$nosrc_dir"
+check "trailing space in path: in-repo load" "$T/trail " "SMOKE OK" q "$T/in.q" -q
+ghost=OK; [ -e "$T/trail" ] && ghost=CREATED
+check "trailing space in path: no ghost directory created" / "^OK$" echo "$ghost"
 
 echo "== bundle"
 v=$(sed -n 's/^## \[\([0-9.]*\)\].*/\1/p' "$T/repo/CHANGELOG.md" | head -1)
