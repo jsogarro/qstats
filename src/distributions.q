@@ -210,7 +210,7 @@
  };
 .dist.qchisq:{[pp;df] .dist.qchisq_scalar[;df] each pp};
 
-/ @desc Chi-squared random variates via sum of squared normals
+/ @desc Chi-squared random variates via gamma(shape=df/2, rate=1/2)
 / @param nn:long — number of samples (>= 0)
 / @param df:float — degrees of freedom (> 0)
 / @return float[] — random samples
@@ -218,12 +218,7 @@
   .dist.validate[nn>=0;"n must be non-negative"];
   .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
   .dist.validate[df>0f;"df must be positive"];
-  / Generate df × nn standard normals, square and sum across each sample.
-  / df is cast to long: the sum-of-squared-normals algorithm requires integer df.
-  k:`long$df;
-  z:.dist.rnorm[k*nn;0f;1f];
-  z2:z*z;
-  sum each (nn;k)#z2
+  .dist.rgamma[nn;df%2f;0.5]
  };
 
 /=============================================================================
