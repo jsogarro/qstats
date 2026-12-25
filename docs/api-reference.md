@@ -44,10 +44,10 @@ Source: `src/distributions.q`. Every distribution exposes four functions followi
 
 **Algorithm notes:**
 
-- Quantile functions `qchisq`, `qt`, `qf`, `qbeta`, `qgamma` use **Halley's method** (3rd-order) with Cornish-Fisher / Wilson-Hilferty initial guess; safeguarded with bisection fallback (`qchisq` solves in `log(x)` for all `df > 0`). Tail precision ≤ 1e-10 vs scipy.
-- `qnorm` uses the Beasley-Springer-Moro closed form.
+- `qchisq` solves in `log(x)` via safeguarded **Halley's method** (3rd-order) with Wilson-Hilferty (`df >= 2`) or small-`x` gamma-series initial guess and bisection fallback for all finite `df > 0` (≤ 2e-11 vs scipy across `p ∈ [1e-6, 0.9999]`). `qt` uses Halley's method with a Cornish-Fisher initial guess (`df >= 5`). `qf`, `qbeta`, and `qgamma` use safeguarded **Newton-Raphson** with bisection fallback (tie-out tolerance ≤ 1e-6; ≤ 5e-8 on `qt` extreme tails).
+- `qnorm` uses Acklam's rational approximation (~1e-7 vs scipy).
 - `qbinom`, `qpois` use binary search on the CDF.
-- `rnorm` uses Box-Muller; `rgamma` uses Marsaglia-Tsang (2000); `rchisq` draws from `rgamma[n; df/2; 0.5]` (supporting any `df > 0`, inherited by `rt` and `rf`); `rbinom` is sum-of-Bernoullis; `rpois` is Knuth's multiplicative algorithm.
+- `rnorm` uses Box-Muller; `rgamma` uses Marsaglia-Tsang (2000); `rchisq` draws from `rgamma[n; df/2; 0.5]` (supporting any finite `df > 0`, inherited by `rt` and `rf`, with log-space draws for `df < 2` to avoid underflow); `rbinom` is sum-of-Bernoullis; `rpois` is Knuth's multiplicative algorithm.
 
 ---
 
@@ -66,9 +66,9 @@ Source: `src/linalg.q`
 | `outer` | `[x; y]` | Outer product `x · y'` |
 | `eye` | `[n]` | n×n identity |
 | `is_symmetric` | `[mat; tol]` | Symmetry check within `tol` |
-| `cond` | `[mat]` | 2-norm condition number `σ_max / σ_min` via power iteration on `AᵀA`; returns `0w` on singular matrices |
-| `power_iter` | `[A; maxiter; tol]` | Dominant eigenvalue of `A` (largest in magnitude, signed via Rayleigh quotient) |
-| `eigen_jacobi` | `[A]` | Eigenvalues of a symmetric matrix via cyclic Jacobi sweeps (signals if not converged) |
+| `cond` | `[mat]` | 2-norm condition number `σ_max / σ_min` of a non-empty square finite matrix via scale-normalized power iteration on `AᵀA`; returns `0w` on singular matrices |
+| `power_iter` | `[A; maxiter; tol]` | Dominant eigenvalue (largest in magnitude, signed via Rayleigh quotient) of a square finite matrix `A` with a strictly dominant real eigenvalue |
+| `eigen_jacobi` | `[A]` | Unsorted eigenvalues of a symmetric square finite matrix via scale-normalized cyclic Jacobi sweeps (`tol = 1e-12 * Frobenius(A)`, max 100 sweeps; signals `eigen_jacobi: non-finite input`, `eigen_jacobi: matrix must be symmetric`, or `eigen_jacobi: did not converge`) |
 
 ---
 

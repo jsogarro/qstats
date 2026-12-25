@@ -25,12 +25,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `.diag.durbin_watson` p-value was wrong (≈1 for most inputs): it used a one-sided difference matrix instead of D'D, and a beta parameter divisor of 2 instead of 4. It now matches `lmtest::dwtest` (exact Pan at n=30: 0.5508 vs the old 0.99984; Monte Carlo 0.5504) to ~1e-3. The `alternative` field is now `"greater"` (the p-value is P(DW <= d)) instead of `"two.sided"`.
 - `.diag.durbin_watson` raises `invalid_arg` when n = p + 1, where the null distribution of DW is a point mass and no p-value exists.
 - `.diag.durbin_watson` is O(n p²) instead of O(n³): n=1000 takes ~1 ms instead of 23 s, n=2000 ~1 ms instead of 96 s.
-- `.la.eigen_jacobi` computes symmetric eigenvalues via cyclic Jacobi sweeps until off-diagonal norm falls below `1e-12 * ||A||_F`, signaling if the sweep cap is reached.
-- `.la.power_iter` computes the dominant eigenvalue via the Rayleigh quotient so negative eigenvalues keep their sign.
-- `.desc.spearman` assigns average ranks to tied values.
-- `.dist.rchisq` generates draws via `.dist.rgamma[n; df/2; 0.5]` for any positive real `df` (`.dist.rt` and `.dist.rf` inherit non-integer `df` support).
-- `.dist.qchisq` solves in `log(x)` via safeguarded Halley's method with bisection fallback for all `df > 0`.
-- `.la.cond` returns `0w` for singular matrices.
+- `.la.eigen_jacobi` computes unsorted eigenvalues of a symmetric square finite matrix via scale-normalized cyclic Jacobi sweeps until off-diagonal norm falls below `1e-12 * ||A||_F`, signaling on non-square/non-finite/non-symmetric input or if the 100-sweep cap is reached.
+- `.la.power_iter` computes the dominant eigenvalue of a square finite matrix via scale-normalized Rayleigh-quotient iteration with eigenpair residual convergence checking so negative eigenvalues keep their sign and rational eigenvectors do not stall.
+- `.desc.spearman` assigns average ranks to tied values, propagates nulls, and returns `0n` on empty inputs (shared `.desc._ranks` also propagates nulls in `.htest.mannwhitney` and `.htest.wilcoxon`).
+- `.dist.rchisq` generates draws via `.dist.rgamma[n; df/2; 0.5]` for any finite positive `df` (`.dist.rt` and `.dist.rf` inherit non-integer `df` support with log-space small-`df` draws, reject `df = 0w`, and return typed `` `float$() `` for `n = 0`).
+- `.dist.qchisq` solves in `log(x)` via safeguarded Halley's method with bisection fallback for all finite `df > 0`, and `.special.gammainc` raises its series/CF cap so large `df` converges accurately.
+- `.la.cond` scale-normalizes non-empty square finite matrices and returns `0w` for singular matrices.
 
 ## [1.0.0] — 2026-06-09
 
@@ -99,4 +99,5 @@ First stable release. 106 public functions across 7 namespaces, validated agains
 - `.htest.shapiro` n=4 W has a ~2.2e-4 floor vs scipy (single-coefficient denominator collapse — intrinsic to Royston at the smallest sample size).
 - Random variates use q's PRNG (not Mersenne Twister), so seed-matched scipy tie-outs aren't possible; correctness is verified via property-based tests at large n.
 
+[1.1.0]: https://github.com/jsogarro/qstats/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/jsogarro/qstats/releases/tag/v1.0.0
