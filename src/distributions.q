@@ -162,51 +162,47 @@
   .special.gammainc[a;] each xx%2f
  };
 
-/ @desc Chi-squared quantile function via Halley's method
-/ @param pp:float — probability (0 < p < 1)
+/ @desc Chi-squared quantile function via safeguarded Halley's method in log(x)
+/ @param p:float — probability (0 < p < 1)
 / @param df:float — degrees of freedom (> 0)
-/ @return float — quantile value(s)
+/ @return float — quantile value
 .dist.qchisq_scalar:{[p;df]
   .dist.validate[(p>0f)&p<1f;"p must be in (0,1)"];
   .dist.validate[df>0f;"df must be positive"];
-  / Special case: df=1 has exact formula
-  $[df<1.5;
-    [z1:.dist.qnorm_scalar[(1f+p)%2f;0f;1f]; z1*z1];
-    / General case: Cornish-Fisher second-order expansion for df >= 3
-    [z:.dist.qnorm_scalar[p;0f;1f];
-     x:$[df>=3f;
-       [wh_base:(1f-(2f%(9f*df)))+(z*sqrt 2f%(9f*df));
-        / Wilson-Hilferty term
-        x_wh:df*xexp[wh_base;3];
-        / Second-order correction: (z^2 - 1)*(2*df)/54 - z^3*sqrt(df)/9
-        term1_cf:(((z*z)-1f)*2f*df)%54f;
-        term2_cf:((z*z*z)*sqrt df)%9f;
-        correction:term1_cf-term2_cf;
-        x_wh+correction];
-       / Fallback for df < 3: existing Wilson-Hilferty
-       [wh_inner:(1f-(2f%(9f*df)))+(z*sqrt 2f%(9f*df));
-        $[wh_inner>0f; df*xexp[wh_inner;3]; $[p<0.1; df*p; df]]]];
-     / Halley's method: x_new = x - (2*fx*fpx) / (2*fpx^2 - fx*fppx)
-     ii:0; maxiter:20; tol:1e-12;
-     while[(ii<maxiter) and (tol<abs fx:.dist.pchisq[x;df]-p);
-       fpx:.dist.dchisq[x;df];
-       / Guard against zero derivative
-       if[fpx<1e-200; fpx:1e-200];
-       / Second derivative of chi-squared PDF:
-       /   fppx = dchisq(x; df) * ((df/2 - 1)/x - 1/2)
-       ay:df%2f;
-       fppx:$[x>1e-12; fpx*(((ay-1f)%x)-0.5f); 0f];
-       / Halley step
-       numer:2f*fx*fpx;
-       denom:(2f*fpx*fpx)-(fx*fppx);
-       / Guard against division by zero
-       delta:$[abs[denom]>1e-200; numer%denom; fx%fpx];
-       x:x-delta;
-       / Clamp to [0, inf)
-       x:0f|x;
-       ii+:1];
-     x]
-  ]
+  a:df%2f;
+  lga:.special.lgamma a;
+  ln2:log 2f;
+  z:.dist.qnorm_scalar[p;0f;1f];
+  wh:(1f-2f%9f*df)+z*sqrt 2f%9f*df;
+  y:$[(df>=2f) and wh>0f;
+    log df*xexp[wh;3];
+    ln2+((log p)+(log a)+lga)%a];
+  lo:y-1f;
+  hi:y+1f;
+  bk:0;
+  while[(bk<60) and (.dist.pchisq[exp lo;df]>=p) and lo>-700f;
+    lo-:2f; bk+:1];
+  bk:0;
+  while[(bk<60) and (.dist.pchisq[exp hi;df]<=p) and hi<700f;
+    hi+:2f; bk+:1];
+  ii:0; maxiter:80; tol:1e-12;
+  while[(ii<maxiter) and (hi-lo)>tol;
+    x:exp y;
+    fx:.dist.pchisq[x;df]-p;
+    if[(abs fx)<=1e-13*p&1f-p; :x];
+    $[fx<0f; lo:y; hi:y];
+    gp:exp ((a*y-ln2)-0.5*x)-lga;
+    ny:$[gp>1e-300;
+      [u:fx%gp;
+       hd:1f-0.5*u*a-0.5*x;
+       dy:$[(abs hd)>1e-12; u%hd; u];
+       y-dy];
+      0n];
+    if[(null ny) or (ny<=lo) or ny>=hi; ny:0.5*lo+hi];
+    if[(abs ny-y)<=tol; :exp ny];
+    y:ny;
+    ii+:1];
+  exp y
  };
 .dist.qchisq:{[pp;df] .dist.qchisq_scalar[;df] each pp};
 

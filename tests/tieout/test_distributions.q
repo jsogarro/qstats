@@ -93,6 +93,21 @@ test_chisq_df:{[df_key]
 
 test_chisq_df each `df_1`df_2`df_5`df_10`df_20;
 
+/ Test qchisq for small and non-integer df (round-trip and scipy tie-out)
+-1 "\nTesting .dist.qchisq for small/non-integer df:";
+{[c]
+  df:c`df;
+  ps:c`p;
+  ey:c`y;
+  ay:.dist.qchisq[ps;df];
+  rt:.dist.pchisq[ay;df];
+  {[df;p;r] .tst.assert_approx["pchisq(qchisq(",string[p],",",string[df],"))";r;p;1e-10]}[df]'[ps;rt];
+  {[df;p;a;e]
+    rel:$[null a;0n;(abs a-e)%e];
+    .tst.assert_approx["qchisq(p=",string[p],",df=",string[df],") rel_err";rel;0f;1e-8]
+   }[df]'[ps;ay;ey]
+ } each ref`chisq_small_df;
+
 /=============================================================================
 / STUDENT'S T DISTRIBUTION TESTS
 /=============================================================================

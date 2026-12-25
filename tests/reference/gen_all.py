@@ -142,6 +142,13 @@ def gen_distributions():
             "qchisq_extreme": {"p": p_extreme, "y": [float(st.chi2.ppf(p, df)) for p in p_extreme]}
         }
 
+    # Small and non-integer df chi-squared quantile cases (Bug 5: df < 1.5)
+    p_small_df = [1e-6, 0.01, 0.5, 0.99]
+    data["chisq_small_df"] = [
+        {"df": df, "p": p_small_df, "y": [float(st.chi2.ppf(p, df)) for p in p_small_df]}
+        for df in [0.1, 0.5, 1.0, 1.4, 1.5, 2.0]
+    ]
+
     # Student's t distribution
     x_t = [-4.0, -3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0, 4.0]
     p_t = [0.01, 0.025, 0.05, 0.1, 0.5, 0.9, 0.95, 0.975, 0.99]
