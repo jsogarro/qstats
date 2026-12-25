@@ -59,3 +59,18 @@
 .tst.assert_throws["qunif with p=-0.1"; {.dist.qunif[-0.1;0f;1f]}];
 .tst.assert_throws["qunif with p=1.5"; {.dist.qunif[1.5;0f;1f]}];
 .tst.assert_throws["runif with n=-1"; {.dist.runif[-1;0f;1f]}];
+
+-1 "\nTesting .tst.assert_approx harness:";
+.tst._check_approx_rejects:{[nm;actual;expected;tol]
+  p0:.tst.pass; f0:.tst.fail; fl0:.tst.failures;
+  ok:@[{.tst.assert_approx["probe";x 0;x 1;x 2]; 1b};(actual;expected;tol);{0b}];
+  rejected:ok and (.tst.pass=p0) and .tst.fail=f0+1;
+  .tst.pass:p0; .tst.fail:f0; .tst.failures:fl0;
+  .tst.assert[nm;rejected]
+ };
+.tst._check_approx_rejects["assert_approx rejects null expected";42f;0nf;1e-12];
+.tst._check_approx_rejects["assert_approx rejects null tol";42f;42f;0nf];
+.tst._check_approx_rejects["assert_approx rejects empty vs scalar";`float$();1f;1e-12];
+.tst._check_approx_rejects["assert_approx rejects vector vs scalar";5 5 5f;5f;1e-12];
+.tst._check_approx_rejects["assert_approx rejects length mismatch";1 2f;1 2 3f;1e-12];
+.tst._check_approx_rejects["assert_approx formats vector failure without error";1 2 3f;1 2 4f;1e-12];

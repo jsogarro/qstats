@@ -11,13 +11,16 @@
 .tst.failures:();
 
 .tst.assert_approx:{[nm;actual;expected;tol]
-  / Guard against null/NaN: q treats 0n as smaller than any float, so without
-  / this check `tol>abs(actual-expected)` is vacuously true and NaN passes.
-  has_null:any null actual;
-  ok:(not has_null) and all (tol>abs actual-expected) | (actual=expected);
+  / Guard against shape mismatch and nulls: q treats 0n as smaller than any
+  / float, so without these checks NaN or mismatched/empty shapes pass.
+  same_shape:((0>type actual)=0>type expected) and (count actual)=count expected;
+  has_null:(any null actual) or (any null expected) or null tol;
+  ok:$[same_shape and not has_null;
+    all (tol>abs actual-expected) | (actual=expected);
+    0b];
   $[ok;
     [.tst.pass+:1; -1 "  PASS: ",nm];
-    [.tst.fail+:1; .tst.failures,:enlist nm; -1 "  FAIL: ",nm," actual=",(string actual)," expected=",string expected]
+    [.tst.fail+:1; .tst.failures,:enlist nm; -1 "  FAIL: ",nm," actual=",(-3!actual)," expected=",-3!expected]
   ];
  };
 

@@ -2,18 +2,21 @@
 """Generate reference values for qstats tie-out tests.
 
 Uses scipy/numpy to compute ground truth values that q implementations
-must match. Run from the tests/reference/ directory:
+must match. Run from any directory:
 
-    cd tests/reference && python gen_all.py
+    python3 tests/reference/gen_all.py
 
-This regenerates ALL reference JSON files.
+This regenerates ALL reference JSON files under tests/reference/.
 """
 import json
 import sys
+from pathlib import Path
 
 import numpy as np
 import scipy.special as sp
 import scipy.stats as st
+
+OUT_DIR = Path(__file__).resolve().parent
 
 
 def alt_cases(inputs, ref):
@@ -36,7 +39,6 @@ def r_wilcox(x, y, paired, alt, exact=False):
     bounds; the bound R then reports is not a 95% bound, so none is stored."""
     import subprocess
     import tempfile
-    from pathlib import Path
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "in.json"
         path.write_text(json.dumps({"x": list(x), "y": list(y)}))
@@ -89,7 +91,7 @@ def gen_special():
         gamma_tests.append({"a": a, "x": x_gamma, "y": vals})
     data["gammainc"] = gamma_tests
 
-    with open("special.json", "w") as f:
+    with (OUT_DIR / "special.json").open("w") as f:
         json.dump(data, f, indent=2)
     print(f"  special.json: {len(x_lgamma)} lgamma + {len(beta_tests)} betainc + {len(gamma_tests)} gammainc")
 
@@ -202,7 +204,7 @@ def gen_distributions():
         }
     }
 
-    with open("distributions.json", "w") as f:
+    with (OUT_DIR / "distributions.json").open("w") as f:
         json.dump(data, f, indent=2)
     sys.stdout.write("  distributions.json: normal, chisq, t, F, uniform\n")
 
@@ -259,7 +261,7 @@ def gen_linalg():
         sym_case("sym_16x16_repeated", S16_rep),
     ]
 
-    with open("linalg.json", "w") as f:
+    with (OUT_DIR / "linalg.json").open("w") as f:
         json.dump(data, f, indent=2)
     sys.stdout.write(f"  linalg.json: 4x4 matrix ops + 3x3 solve + {len(data['eigen_jacobi'])} eigen_jacobi cases\n")
 
@@ -405,7 +407,7 @@ def gen_descriptive():
         "expected": np.corrcoef(Xm, rowvar=False).tolist(),
     }
 
-    with open("descriptive.json", "w") as f:
+    with (OUT_DIR / "descriptive.json").open("w") as f:
         json.dump(data, f, indent=2)
     n_cases = sum(len(v) if isinstance(v, list) else 1 for v in data.values())
     print(f"  descriptive.json: {n_cases} test groups across {len(data)} functions")
@@ -675,7 +677,7 @@ def gen_htest():
         [{"x": 60, "n": 100, "p0": 0.5}, {"x": 45, "n": 100, "p0": 0.5}, {"x": 530, "n": 1000, "p0": 0.5}],
         proptest_alt_ref)
 
-    with open("htest.json", "w") as f:
+    with (OUT_DIR / "htest.json").open("w") as f:
         json.dump(data, f, indent=2)
     n_cases = sum(len(v) for v in data.values())
     print(f"  htest.json: {n_cases} test groups across {len(data)} functions")
@@ -922,7 +924,7 @@ def gen_nonparam():
          {"x": [1.5, 1.0, 1.5, 1.0, -0.5, -1.5, 1.5], "y": [0.0] * 7}],
         paired=True)
 
-    with open("nonparam.json", "w") as f:
+    with (OUT_DIR / "nonparam.json").open("w") as f:
         json.dump(data, f, indent=2)
     n_cases = sum(len(v) for v in data.values())
     print(f"  nonparam.json: {n_cases} test groups across {len(data)} functions")
@@ -967,7 +969,6 @@ def r_dwtest_pvalue(X, y, alternative="greater"):
     """
     import subprocess
     import tempfile
-    from pathlib import Path
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "d.csv"
         np.savetxt(path, np.column_stack([y, X[:, 1:]]), delimiter=",")
@@ -1079,7 +1080,7 @@ def gen_diagnostics():
     data["jarque_bera"] = {"statistic": float(jb_res.statistic),
                            "df": 2, "p_value": float(jb_res.pvalue)}
 
-    with open("diagnostics.json", "w") as f:
+    with (OUT_DIR / "diagnostics.json").open("w") as f:
         json.dump(data, f, indent=2)
     print(f"  diagnostics.json: 1 dataset + {len(data) - 1} diagnostic groups")
 
@@ -1162,7 +1163,7 @@ def gen_dist_extra():
         }
     data["expon"] = exp_groups
 
-    with open("dist_extra.json", "w") as f:
+    with (OUT_DIR / "dist_extra.json").open("w") as f:
         json.dump(data, f, indent=2)
     n_dists = len(data)
     n_groups = sum(len(g) for g in data.values())
