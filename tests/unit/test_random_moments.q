@@ -48,3 +48,7 @@ mc["rpois(20)";182;{.dist.rpois[NM;20f]};20 20 0.05];
 
 mc["rexp(2)";191;{.dist.rexp[NM;2f]};0.5 0.25 6f];
 mc["rexp(0.5)";192;{.dist.rexp[NM;0.5]};2 4 6f];
+
+/ exp(-lambda) underflows to 0 above lambda ~745, which once capped the draws near 745
+system "S 183";
+.tst.assert_approx["rpois(1000) mean";avg `float$.dist.rpois[2000;1000f];1000f;5f*sqrt 1000%2000];

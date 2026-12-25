@@ -665,15 +665,14 @@
  };
 .dist.qpois:{[pp;lam] .dist.qpois_scalar[;lam] each pp};
 
-/ Poisson random variates via Knuth's multiplicative algorithm. Slow for
-/ very large lambda but correct.
+/ Poisson random variates via Knuth's multiplicative algorithm, in log space
+/ because exp neg lam underflows above lam ~745. O(lambda) per draw.
 .dist.rpois_scalar:{[lam]
-  L:exp neg lam;
   k:0;
-  p:1f;
-  while[p>L;
+  s:0f;
+  while[s<lam;
     k+:1;
-    p*:first 1?1f];
+    s-:log first 1?1f];
   k-1
  };
 .dist.rpois:{[nn;lam]
