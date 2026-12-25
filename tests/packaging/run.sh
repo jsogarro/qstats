@@ -1,10 +1,8 @@
 #!/bin/sh
 # Packaging tests: qstats loads from any working directory, from a vendored path,
-# through QHOME, and as the single-file bundle. Run inside the kdb-l64 image:
-#   docker-gate docker run --rm --platform linux/amd64 \
-#     -v "$HOME/q":/opt/kdb:ro -v "$HOME/q/kc-linux.lic":/opt/kdb/kc.lic:ro \
-#     -v "$PWD":/work:ro -e QHOME=/opt/kdb -e QLIC=/opt/kdb \
-#     --entrypoint sh kdb-l64 /work/tests/packaging/run.sh
+# through QHOME, and as the single-file bundle. Needs kdb+ 4.1 (q on PATH, QHOME
+# set, a licence) and sha256sum:
+#   sh tests/packaging/run.sh
 # A scenario passes only when its marker is printed, so a q that fails to start
 # or to load cannot pass. Everything is copied to a temp dir; the repo is not written.
 set -u

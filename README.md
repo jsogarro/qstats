@@ -6,7 +6,7 @@ Statistical testing and diagnostics library for Q/kdb+. Pure q, zero dependencie
 
 The kdb+ ecosystem has no lightweight statistics library. Everyone bridges to Python or writes ad-hoc functions. qstats provides production-quality implementations of the functions you need most — **119 functions across 7 namespaces** covering distributions, descriptive statistics, hypothesis tests, regression diagnostics, and special functions — all in pure q.
 
-Every function is numerically validated against scipy / statsmodels via an automated tie-out suite (**1656 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
+Every function is numerically validated against scipy / statsmodels via an automated tie-out suite (**1697 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
 
 ## Quick Start
 
@@ -61,7 +61,7 @@ qstats is plain q source: install it by putting the files where your project can
 
 There are two entry points. They define the same namespaces.
 
-- `src/load.q` loads the modules from its own directory, whatever the working directory is. This is tested on kdb+ 4.1. It also prints a function summary.
+- `src/load.q` loads the modules from its own directory, whatever the working directory is. This is tested on kdb+ 4.1 on Linux. It also prints a function summary.
 - `qstats.q` is the whole library in one file, attached to each release. It loads no other file and prints nothing.
 
 ### Git submodule, pinned to a tag
