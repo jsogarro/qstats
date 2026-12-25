@@ -102,7 +102,7 @@ orig_s_alt:system "S";
 system "S 2026";
 hl_big:3163?1f;
 .tst.assert_equal["mannwhitney ci above 1e7 pairs";(.htest.mannwhitney_alt[hl_big;hl_big;`less])`ci;0n 0n];
-.tst.assert["mannwhitney above the cap is fast";1000>value"\\t .htest.mannwhitney_alt[hl_big;hl_big;`two.sided]"];
+.tst.assert["mannwhitney above the cap avoids O(n^2) allocation";5000000>last system "ts .htest.mannwhitney_alt[hl_big;hl_big;`two.sided]"];
 .tst.assert_approx["hl_pseudomedian[x;y] = neg hl_pseudomedian[y;x]";.htest.hl_pseudomedian[tx;1f+tx*tx];neg .htest.hl_pseudomedian[1f+tx*tx;tx];1e-12];
 / all differences equal: every Walsh average is 1 (R reports the midrange, 1)
 .tst.assert_equal["hl_pseudomedian constant differences";.htest.hl_pseudomedian[2 2 2f;1 1 1f];1f];
@@ -111,7 +111,7 @@ hl_big:3163?1f;
 / n=4473 gives 4473*4474/2 > 1e7 Walsh averages: no CI, nothing of that size allocated.
 hl_bigp:4473?1f;
 .tst.assert_equal["wilcoxon ci above 1e7 Walsh averages";(.htest.wilcoxon_alt[hl_bigp;0f*hl_bigp;`greater])`ci;0n 0n];
-.tst.assert["wilcoxon above the cap is fast";1000>value"\\t .htest.wilcoxon_alt[hl_bigp;0f*hl_bigp;`two.sided]"];
+.tst.assert["wilcoxon above the cap avoids O(n^2) allocation";5000000>last system "ts .htest.wilcoxon_alt[hl_bigp;0f*hl_bigp;`two.sided]"];
 system "S ",string orig_s_alt;
 / zero differences are dropped first, as R does: d = 1 2 gives 1.5 (R: 1.5)
 .tst.assert_approx["hl_pseudomedian drops zero differences";.htest.hl_pseudomedian[1 2 0 0f;0 0 0 0f];1.5;1e-12];

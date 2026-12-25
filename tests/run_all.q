@@ -43,10 +43,11 @@
  };
 
 .tst._throws_msg:{[f] @[{x[]; ""}; f; {x}]};
-.tst._throws_ok:{[f] (.tst._throws_msg f) like "invalid_arg:*"};
+.tst._is_invalid_arg_msg:{[msg] msg like "invalid_arg:*"};
+.tst._throws_ok:{[f] .tst._is_invalid_arg_msg .tst._throws_msg f};
 .tst.assert_throws:{[nm;f]
   msg:.tst._throws_msg f;
-  $[msg like "invalid_arg:*";
+  $[.tst._is_invalid_arg_msg msg;
     [.tst.pass+:1; -1 "  PASS: ",nm];
     [.tst.fail+:1; .tst.failures,:enlist nm;
      -1 "  FAIL: ",nm,$[0=count msg;" (expected signal)";" (unexpected signal: ",msg,")"]]]
@@ -72,7 +73,7 @@
 
 / Check if reference files exist
 ref_exists:0<count key `:tests/reference/special.json;
-if[not ref_exists; -1 "WARNING: Reference files not found. Run: cd tests/reference && python gen_all.py"; -1 "Skipping tie-out tests.\n"];
+if[not ref_exists; -2 "ERROR: Reference files not found. Run: python3 tests/reference/gen_all.py"; exit 1];
 
 / Load tie-out tests (system commands must be at top level, not in if)
 \l tests/tieout/test_special.q

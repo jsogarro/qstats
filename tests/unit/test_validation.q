@@ -109,6 +109,12 @@
 .tst.assert["assert_approx rejects sub-1e-14 diff exceeding tol";not .tst._approx_ok[1f;1f+5e-15;1e-15]];
 .tst.assert["assert_approx rejects 0W vs finite float";not .tst._approx_ok[0W;9.223372036854776e18;1e-12]];
 .tst.assert["assert_approx accepts 0W vs 0w";.tst._approx_ok[0W;0w;1e-12]];
+.tst.assert["assert_approx accepts -0W vs -0w";.tst._approx_ok[-0W;-0w;1e-12]];
+.tst.assert["assert_approx accepts 0Wi vs 0w";.tst._approx_ok[0Wi;0w;1e-12]];
+.tst.assert["assert_approx accepts -0Wi vs -0w";.tst._approx_ok[-0Wi;-0w;1e-12]];
+.tst.assert["assert_approx accepts 0Wh vs 0w";.tst._approx_ok[0Wh;0w;1e-12]];
+.tst.assert["assert_approx accepts -0Wh vs -0w";.tst._approx_ok[-0Wh;-0w;1e-12]];
+.tst.assert["assert_approx accepts empty float[] vs empty float[]";.tst._approx_ok[`float$();`float$();1e-12]];
 .tst.assert["assert_approx rejects empty vs scalar";not .tst._approx_ok[`float$();1f;1e-12]];
 .tst.assert["assert_approx rejects vector vs scalar";not .tst._approx_ok[5 5 5f;5f;1e-12]];
 .tst.assert["assert_approx rejects length mismatch";not .tst._approx_ok[1 2f;1 2 3f;1e-12]];
