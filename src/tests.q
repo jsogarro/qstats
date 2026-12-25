@@ -217,7 +217,7 @@
 /=============================================================================
 
 / Tie-averaged ranks (1-indexed), shared with .desc.spearman.
-.htest._ranks:.desc._ranks;
+.htest._ranks:{[xs] .desc._ranks xs};
 
 /=============================================================================
 / 6. One-Proportion Test
@@ -293,7 +293,7 @@
 /=============================================================================
 
 / sum of t^3 - t over the groups of equal values (rank tie correction)
-.htest._ties:{[v] t:`float$value count each group v; sum (t*t*t)-t};
+.htest._ties:{[v] t:`float$value count each group "f"$(),v; sum (t*t*t)-t};
 
 / Hodges-Lehmann CI from w, the sorted Walsh averages (one-sample) or pairwise
 / differences (two-sample), and sig, the tie-corrected sd of the rank statistic
@@ -315,6 +315,8 @@
 / with method='asymptotic' and use_continuity=True. Returns U1 (sum of ranks
 / of x minus the offset), which is what scipy reports.
 .htest.mannwhitney_alt:{[x;y;alt]
+  x:(),x;
+  y:(),y;
   nx:count x;
   ny:count y;
   .htest.validate[(nx>0) and ny>0;"both samples must be non-empty"];
