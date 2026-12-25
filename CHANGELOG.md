@@ -4,6 +4,16 @@ All notable changes to qstats are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- `.dist.rgamma`, `.dist.rbeta` and `.dist.rpois` raised `'type` for any `n ≥ 1`; they now return `n` draws.
+- `.dist.rgamma` Marsaglia-Tsang acceptance test had an operator-precedence error that inflated the variance by about 4%.
+- `.dist.rpois` underflowed `exp(-λ)` for λ above about 745 (λ = 1000 averaged 746); draws are now generated in log space.
+
+### Added
+- Moment-matching tests (mean and variance, 5 standard errors at N = 100000) for the `.dist` random-variate generators.
+
 ## [1.0.0] — 2026-06-09
 
 First stable release. 106 public functions across 7 namespaces, validated against scipy / statsmodels by 1162 automated tie-out tests.
