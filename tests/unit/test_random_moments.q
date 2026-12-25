@@ -6,6 +6,7 @@
 
 -1 "\n--- Random Variate Moment Tests ---";
 
+orig_s_rm:system "S";
 NM:100000;
 SE_MULT:5f;
 
@@ -24,12 +25,17 @@ mc["rnorm(5,2)";102;{.dist.rnorm[NM;5f;2f]};5 4 0f];
 
 mc["rchisq df=3";111;{.dist.rchisq[NM;3f]};3 6 4f];
 mc["rchisq df=10";112;{.dist.rchisq[NM;10f]};10 20 1.2];
+mc["rchisq df=0.4";113;{.dist.rchisq[NM;0.4]};0.4 0.8 30f];
+mc["rchisq df=2.5";114;{.dist.rchisq[NM;2.5]};2.5 5 4.8];
+mc["rchisq df=10.4";115;{.dist.rchisq[NM;10.4]};10.4 20.8 1.153846153846];
 
 mc["rt df=6";121;{.dist.rt[NM;6f]};0 1.5 3f];
 mc["rt df=12";122;{.dist.rt[NM;12f]};0 1.2 0.75];
+mc["rt df=10.4";123;{.dist.rt[NM;10.4]};0 1.238095238095 0.9375];
 
 mc["rf(5,20)";131;{.dist.rf[NM;5f;20f]};1.111111111111 0.70987654321 8.791304347826];
 mc["rf(10,30)";132;{.dist.rf[NM;10f;30f]};1.071428571429 0.335557299843 4.128229665072];
+mc["rf(2.5,10.4)";133;{.dist.rf[NM;2.5;10.4]};1.238095238095 2.088548752834 52.922602168474];
 
 mc["runif(0,1)";141;{.dist.runif[NM;0f;1f]};0.5 0.083333333333 -1.2];
 mc["runif(-2,6)";142;{.dist.runif[NM;-2f;6f]};2 5.333333333333 -1.2];
@@ -52,3 +58,4 @@ mc["rexp(0.5)";192;{.dist.rexp[NM;0.5]};2 4 6f];
 / exp(-lambda) underflows to 0 above lambda ~745, which once capped the draws near 745
 system "S 183";
 .tst.assert_approx["rpois(1000) mean";avg `float$.dist.rpois[2000;1000f];1000f;5f*sqrt 1000%2000];
+system "S ",string orig_s_rm;

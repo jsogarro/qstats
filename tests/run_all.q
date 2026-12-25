@@ -22,15 +22,48 @@
 .tst.fail:0;
 .tst.failures:();
 
+.tst._num_atom:{(0>type x) and (abs type x) within 5 9h};
+.tst._num_list:{(type x) in 0 5 6 7 8 9h};
+.tst._to_float:{
+  t:type x;
+  $[(t=-5h) and 0Wh=abs x; $[x>0;0w;-0w];
+    (t=-6h) and 0Wi=abs x; $[x>0;0w;-0w];
+    (t=-7h) and 0W=abs x;  $[x>0;0w;-0w];
+    `float$x]
+ };
+.tst._approx_val:{[a;e;tol]
+  $[.tst._num_atom[a] and .tst._num_atom[e];
+    [af:.tst._to_float a; ef:.tst._to_float e;
+     $[(null af) or null ef; 0b;
+       (0w=abs af) or 0w=abs ef; af=ef;
+       (tol<1f) and ((type a) in -5 -6 -7h) and (type e) in -5 -6 -7h; a=e;
+       tol>=abs af-ef]];
+    .tst._num_list[a] and .tst._num_list[e] and (count a)=count e;
+    $[0=count a; 1b; all .tst._approx_val[;;tol]'[a;e]];
+    0b]
+ };
+.tst._approx_ok:{[actual;expected;tol]
+  $[.tst._num_atom tol;
+    [tf:.tst._to_float tol;
+     $[(not null tf) and (tf>=0f) and tf<0w; .tst._approx_val[actual;expected;tf]; 0b]];
+    0b]
+ };
+
 .tst.assert_approx:{[nm;actual;expected;tol]
-  / Guard against null/NaN: q treats 0n as smaller than any float, so without
-  / this check `tol>abs(actual-expected)` is vacuously true and NaN passes.
-  has_null:any null actual;
-  ok:(not has_null) and all (tol>abs actual-expected) | (actual=expected);
-  $[ok;
+  $[.tst._approx_ok[actual;expected;tol];
     [.tst.pass+:1; -1 "  PASS: ",nm];
-    [.tst.fail+:1; .tst.failures,:enlist nm; -1 "  FAIL: ",nm," actual=",(string actual)," expected=",string expected]
-  ];
+    [.tst.fail+:1; .tst.failures,:enlist nm; -1 "  FAIL: ",nm," actual=",(-3!actual)," expected=",-3!expected]]
+ };
+
+.tst._throws_msg:{[f] @[{x[]; ""}; f; {x}]};
+.tst._is_invalid_arg_msg:{[msg] msg like "invalid_arg:*"};
+.tst._throws_ok:{[f] .tst._is_invalid_arg_msg .tst._throws_msg f};
+.tst.assert_throws:{[nm;f]
+  msg:.tst._throws_msg f;
+  $[.tst._is_invalid_arg_msg msg;
+    [.tst.pass+:1; -1 "  PASS: ",nm];
+    [.tst.fail+:1; .tst.failures,:enlist nm;
+     -1 "  FAIL: ",nm,$[0=count msg;" (expected signal)";" (unexpected signal: ",msg,")"]]]
  };
 
 .tst.assert_equal:{[nm;actual;expected]
@@ -53,7 +86,7 @@
 
 / Check if reference files exist
 ref_exists:0<count key `:tests/reference/special.json;
-if[not ref_exists; -1 "WARNING: Reference files not found. Run: cd tests/reference && python gen_all.py"; -1 "Skipping tie-out tests.\n"];
+if[not ref_exists; -2 "ERROR: Reference files not found. Run: python3 tests/reference/gen_all.py"; exit 1];
 
 / Load tie-out tests (system commands must be at top level, not in if)
 \l tests/tieout/test_special.q

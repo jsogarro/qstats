@@ -574,7 +574,8 @@ mv "$T/repo/src" "$T/repo/src.hidden" && [ ! -e "$T/repo/src" ] || exit 1
 bun_out=$(cd "$T/repo" && QSTATS_LIB="$T/b/qstats.q" q_clean q tests/run_all.q -q </dev/null 2>&1); bun_rc=$?
 bun_line=$(printf '%s\n' "$bun_out" | grep 'RESULTS:' || true)
 
-mkdir -p "$T/lite_repo/tests/tieout" "$T/lite_repo/tests/unit"
+mkdir -p "$T/lite_repo/tests/tieout" "$T/lite_repo/tests/unit" "$T/lite_repo/tests/reference"
+: > "$T/lite_repo/tests/reference/special.json"
 cp "$W/tests/run_all.q" "$T/lite_repo/tests/run_all.q"
 awk '/^\\l / { print $2 }' "$W/tests/run_all.q" | while IFS= read -r f; do
   : > "$T/lite_repo/$f"

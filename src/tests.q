@@ -135,7 +135,7 @@
   .htest.validate[k>1;"chisq_gof requires at least 2 categories"];
   chi:sum ((observed-expected) xexp 2)%expected;
   df:k-1;
-  pval:1f-.dist.pchisq[chi;df];
+  pval:last .special._gammainc_pq[df%2f;chi%2f];
   `statistic`df`p_value`method`alternative`ci!(chi;df;pval;"Chi-squared goodness-of-fit test";"two.sided";(0n;0n))
  };
 
@@ -156,7 +156,7 @@
   if[(r=2) and c=2; diff:0f|diff-0.5];
   chi:sum raze (diff xexp 2)%expected;
   df:(r-1)*c-1;
-  pval:1f-.dist.pchisq[chi;df];
+  pval:last .special._gammainc_pq[df%2f;chi%2f];
   `statistic`df`p_value`method`alternative`ci!(chi;df;pval;"Pearson's Chi-squared test of independence";"two.sided";(0n;0n))
  };
 
@@ -216,14 +216,8 @@
 / Wave 5 helpers
 /=============================================================================
 
-/ Tie-averaged ranks (1-indexed). For ties, all tied positions get the mean
-/ of the would-be sequential ranks. Matches scipy.stats.rankdata default.
-.htest._ranks:{[xs]
-  raw:1f+iasc iasc xs;
-  g:group xs;
-  mean_per_val:{[r;ix] avg r ix}[raw;] each g;
-  mean_per_val xs
- };
+/ Tie-averaged ranks (1-indexed), shared with .desc.spearman.
+.htest._ranks:{[xs] .desc._ranks xs};
 
 /=============================================================================
 / 6. One-Proportion Test
@@ -299,7 +293,7 @@
 /=============================================================================
 
 / sum of t^3 - t over the groups of equal values (rank tie correction)
-.htest._ties:{[v] t:`float$value count each group v; sum (t*t*t)-t};
+.htest._ties:{[v] v:(),v; if[0h=type v; v:"f"$v]; t:`float$value count each group v; sum (t*t*t)-t};
 
 / Hodges-Lehmann CI from w, the sorted Walsh averages (one-sample) or pairwise
 / differences (two-sample), and sig, the tie-corrected sd of the rank statistic
@@ -321,6 +315,8 @@
 / with method='asymptotic' and use_continuity=True. Returns U1 (sum of ranks
 / of x minus the offset), which is what scipy reports.
 .htest.mannwhitney_alt:{[x;y;alt]
+  x:(),x;
+  y:(),y;
   nx:count x;
   ny:count y;
   .htest.validate[(nx>0) and ny>0;"both samples must be non-empty"];
@@ -328,7 +324,7 @@
   Nt:nx+ny;
   combined:x,y;
   ranks:.htest._ranks combined;
-  Rx:sum nx#ranks;
+  Rx:$[any null ranks;0n;sum nx#ranks];
   U1:Rx-(nx*nx+1f)%2f;
   mu:(nx*ny)%2f;
   var_u:((nx*ny)%12f)*((Nt+1f)-(.htest._ties combined)%Nt*Nt-1f);
@@ -341,17 +337,22 @@
   / exist, so sig_c uses them, not the pooled ties of the test.
   / ponytail: materializes all nx*ny differences (~1.4 s, ~80 MB at the cap);
   / above 1e7 the CI is not computed. Upgrade: O(n log n) selection (Monahan 1984).
-  ci:$[1e7<nx*ny;0n 0n;
-    .htest._hl_ci[asc "f"$raze x-\:y;sqrt ((nx*ny)%12f)*(Nt+1f)-((.htest._ties x)+.htest._ties y)%Nt*Nt-1f;alt;1b]];
+  ci:$[(null U1) or 1e7<nx*ny;0n 0n;
+    .htest._hl_ci[asc raze ("f"$x)-\:"f"$y;sqrt ((nx*ny)%12f)*(Nt+1f)-((.htest._ties x)+.htest._ties y)%Nt*Nt-1f;alt;1b]];
   `statistic`df`p_value`method`alternative`ci!(U1;0n;pval;"Mann-Whitney U test (Wilcoxon rank-sum)";string alt;ci)
  };
 .htest.mannwhitney:{[x;y] .htest.mannwhitney_alt[x;y;`two.sided]};
 
+/ Overflow-safe median (avoids x+x overflow inside built-in med near 1e308)
+.htest._med:{[v] s:asc "f"$v; k:count s; $[k mod 2; s k div 2; (0.5*s -1+k div 2)+0.5*s k div 2]};
+
 / Hodges-Lehmann shift estimate: median of all differences x_i - y_j (R's
 / "difference in location"). O(nx*ny) time and memory.
 .htest.hl_shift:{[x;y]
+  x:(),x; y:(),y;
   .htest.validate[(0<count x) and 0<count y;"both samples must be non-empty"];
-  med raze x-\:y
+  if[(any null x) or any null y; :0n];
+  .htest._med raze ("f"$x)-\:"f"$y
  };
 
 /=============================================================================
@@ -364,11 +365,12 @@
   d:d where not d=0f;
   n:count d;
   ranks:.htest._ranks abs d;
-  (sum `float$ranks where d>0f;(n*n+1f)%4f;sqrt ((n*(n+1f)*(2f*n)+1f)%24f)-(.htest._ties abs d)%48f)
+  wp:$[any null ranks;0n;sum `float$ranks where d>0f];
+  (wp;(n*n+1f)%4f;sqrt ((n*(n+1f)*(2f*n)+1f)%24f)-(.htest._ties abs d)%48f)
  };
 
-/ Walsh averages (d_i + d_j)/2 for i <= j
-.htest._walsh:{[d] 0.5*raze (til count d)_'d+\:d};
+/ Walsh averages (d_i + d_j)/2 for i <= j (halved first to avoid overflow)
+.htest._walsh:{[d] h:0.5*"f"$d; raze (til count d)_'h+\:h};
 
 / Hodges-Lehmann CI for the pseudomedian of d (zeros dropped). Between jumps
 / |d_i - s| ties only where d values are equal, so sig_c uses the ties of d,
@@ -394,8 +396,9 @@
 / scipy.stats.wilcoxon(method='approx', correction=True). Returns W+ as the
 / statistic (scipy reports min(W+, W-); we adjust in the tieout test).
 .htest.wilcoxon_alt:{[x;y;alt]
+  x:(),x; y:(),y;
   .htest.validate[(count x)=count y;"x and y must have the same length"];
-  d:x-y;
+  d:("f"$x)-"f"$y;
   d:d where not d=0f;
   n:count d;
   .htest.validate[n>0;"all paired differences are zero"];
@@ -410,7 +413,7 @@
     1f&2f*.dist.pnorm[neg ((abs W_plus-mu)-0.5)%sig;0f;1f]];
   / ponytail: materializes all n(n+1)/2 Walsh averages (~1.3 s, ~80 MB at the
   / cap); above 1e7 the CI is not computed. Upgrade: O(n log n) selection (Monahan 1984).
-  ci:$[1e7<0.5*n*n+1;0n 0n;.htest._hl_ci1[d;alt]];
+  ci:$[(null W_plus) or 1e7<0.5*n*n+1;0n 0n;.htest._hl_ci1[d;alt]];
   `statistic`df`p_value`method`alternative`ci!(W_plus;0n;pval;"Wilcoxon signed-rank test";string alt;ci)
  };
 .htest.wilcoxon:{[x;y] .htest.wilcoxon_alt[x;y;`two.sided]};
@@ -419,11 +422,13 @@
 / non-zero differences (R's "(pseudo)median"; R also drops zeros).
 / O(n^2) time and memory.
 .htest.hl_pseudomedian:{[x;y]
+  x:(),x; y:(),y;
   .htest.validate[(count x)=count y;"x and y must have the same length"];
-  d:x-y;
+  if[(any null x) or any null y; :0n];
+  d:("f"$x)-"f"$y;
   d:d where not d=0f;
   .htest.validate[0<count d;"all paired differences are zero"];
-  med .htest._walsh d
+  .htest._med .htest._walsh d
  };
 
 /=============================================================================
@@ -443,7 +448,7 @@
   S:m3%m2 xexp 1.5;
   K_excess:(m4%m2 xexp 2)-3f;
   jb:(n%6f)*(S*S)+(K_excess*K_excess)%4f;
-  pval:1f-.dist.pchisq[jb;2];
+  pval:last .special._gammainc_pq[1f;jb%2f];
   `statistic`df`p_value`method`alternative`ci!(jb;2;pval;"Jarque-Bera normality test";"two.sided";(0n;0n))
  };
 

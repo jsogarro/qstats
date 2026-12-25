@@ -14,6 +14,15 @@
   if[not check; '"invalid_arg: ",msg];
  };
 
+/ @desc Check that v is a finite positive numeric scalar (delegates to .special).
+.dist._is_pos_finite:{[v] .special._is_pos_finite v};
+
+/ @desc Validate sample count n is a finite non-negative integer.
+.dist._validate_n:{[nn]
+  .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
+  .dist.validate[(nn>=0) and (not nn~0W) and not nn~0Wi;"n must be non-negative and finite"];
+ };
+
 / @desc Normal probability density function
 / @param xx:float — input value(s)
 / @param mu:float — mean
@@ -50,7 +59,7 @@
 / @param sigma:float — standard deviation (> 0)
 / @return float — quantile value
 .dist.qnorm_scalar:{[p;mu;sigma]
-  .dist.validate[(p>0f)&p<1f;"p must be in (0,1)"];
+  .dist.validate[(p>0f) and (1f-p)>0f;"p must be in (0,1)"];
   .dist.validate[sigma>0f;"sigma must be positive"];
   / Acklam coefficients
   a1:-3.969683028665376e+01;
@@ -139,7 +148,7 @@
 / @param df:float — degrees of freedom (> 0)
 / @return float — PDF value(s)
 .dist.dchisq:{[xx;df]
-  .dist.validate[df>0f;"df must be positive"];
+  .dist.validate[.dist._is_pos_finite df;"df must be finite and positive"];
   a:df%2f;
   / Compute log PDF for positive x
   t1:(a-1f)*log xx;
@@ -154,76 +163,94 @@
 
 / @desc Chi-squared cumulative distribution function
 / @param xx:float — input value(s) (>= 0)
-/ @param df:float — degrees of freedom (> 0)
+/ @param df:float — degrees of freedom (0 < df < 0w, finite)
 / @return float — CDF value(s)
 .dist.pchisq:{[xx;df]
-  .dist.validate[df>0f;"df must be positive"];
+  .dist.validate[.dist._is_pos_finite df;"df must be finite and positive"];
   a:df%2f;
   .special.gammainc[a;] each xx%2f
  };
 
-/ @desc Chi-squared quantile function via Halley's method
-/ @param pp:float — probability (0 < p < 1)
-/ @param df:float — degrees of freedom (> 0)
-/ @return float — quantile value(s)
+/ @desc Chi-squared quantile function via safeguarded Halley's method in log(x)
+/ @param p:float — probability (0 < p < 1)
+/ @param df:float — degrees of freedom (0 < df < 0w, finite)
+/ @return float — quantile value
 .dist.qchisq_scalar:{[p;df]
-  .dist.validate[(p>0f)&p<1f;"p must be in (0,1)"];
-  .dist.validate[df>0f;"df must be positive"];
-  / Special case: df=1 has exact formula
-  $[df<1.5;
-    [z1:.dist.qnorm_scalar[(1f+p)%2f;0f;1f]; z1*z1];
-    / General case: Cornish-Fisher second-order expansion for df >= 3
-    [z:.dist.qnorm_scalar[p;0f;1f];
-     x:$[df>=3f;
-       [wh_base:(1f-(2f%(9f*df)))+(z*sqrt 2f%(9f*df));
-        / Wilson-Hilferty term
-        x_wh:df*xexp[wh_base;3];
-        / Second-order correction: (z^2 - 1)*(2*df)/54 - z^3*sqrt(df)/9
-        term1_cf:(((z*z)-1f)*2f*df)%54f;
-        term2_cf:((z*z*z)*sqrt df)%9f;
-        correction:term1_cf-term2_cf;
-        x_wh+correction];
-       / Fallback for df < 3: existing Wilson-Hilferty
-       [wh_inner:(1f-(2f%(9f*df)))+(z*sqrt 2f%(9f*df));
-        $[wh_inner>0f; df*xexp[wh_inner;3]; $[p<0.1; df*p; df]]]];
-     / Halley's method: x_new = x - (2*fx*fpx) / (2*fpx^2 - fx*fppx)
-     ii:0; maxiter:20; tol:1e-12;
-     while[(ii<maxiter) and (tol<abs fx:.dist.pchisq[x;df]-p);
-       fpx:.dist.dchisq[x;df];
-       / Guard against zero derivative
-       if[fpx<1e-200; fpx:1e-200];
-       / Second derivative of chi-squared PDF:
-       /   fppx = dchisq(x; df) * ((df/2 - 1)/x - 1/2)
-       ay:df%2f;
-       fppx:$[x>1e-12; fpx*(((ay-1f)%x)-0.5f); 0f];
-       / Halley step
-       numer:2f*fx*fpx;
-       denom:(2f*fpx*fpx)-(fx*fppx);
-       / Guard against division by zero
-       delta:$[abs[denom]>1e-200; numer%denom; fx%fpx];
-       x:x-delta;
-       / Clamp to [0, inf)
-       x:0f|x;
-       ii+:1];
-     x]
-  ]
+  .dist.validate[$[(0>type p) and (abs type p) within 5 9h; (p>0f) and (1f-p)>0f; 0b];"p must be in (0,1)"];
+  .dist.validate[.dist._is_pos_finite df;"df must be finite and positive"];
+  dff:"f"$df;
+  a:dff%2f;
+  if[a<=0f; :0f];
+  z:.dist.qnorm_scalar[p;0f;1f];
+  c:(2f%9f)%dff;
+  wh:(1f-c)+z*sqrt c;
+  if[dff>=1e12; :dff*xexp[wh;3]];
+  ln2:log 2f;
+  y0:ln2+((log p)+.special._lgamma1p a)%a;
+  if[(a<1f) and y0<-745.1332191019411; :0f];
+  lga:.special.lgamma a;
+  y:$[(dff>=2f) and wh>0f; log dff*xexp[wh;3]; y0];
+  cdf_diff:{[a;p;x] pq:.special._gammainc_pq[a;0.5*x]; $[p<=0.5; (pq 0)-p; (1f-p)-pq 1]};
+  hw:1f&4f%sqrt dff;
+  lo:y-hw;
+  hi:y+hw;
+  bk:0;
+  while[(bk<60) and (cdf_diff[a;p;exp lo]>=0f) and lo>-745f;
+    lo:-745f|lo-2f*hw; hw*:2f; bk+:1];
+  hw2:1f&4f%sqrt dff;
+  bk:0;
+  while[(bk<60) and (cdf_diff[a;p;exp hi]<=0f) and hi<709f;
+    hi:709f&hi+2f*hw2; hw2*:2f; bk+:1];
+  / Solve g(y) = P(a, e^y/2) - p = 0 (or (1-p) - Q for p > 0.5);
+  / g'(y) = x f(x), g''(y)/g'(y) = a - x/2
+  ii:0; maxiter:80; tol:1e-12&1e-10%sqrt dff;
+  while[(ii<maxiter) and (hi-lo)>tol;
+    x:exp y;
+    fx:cdf_diff[a;p;x];
+    if[(abs fx)<=1e-13*p&1f-p; :x];
+    $[fx<0f; lo:y; hi:y];
+    gp:exp ((a*(y-ln2))-0.5*x)-lga;
+    u:$[gp>1e-300; fx%gp; 0n];
+    ny:$[(not null u) and (abs u)<hi-lo;
+      [hd:1f-0.5*u*(a-0.5*x);
+       dy:$[(hd>0.25) and hd<4f; u%hd; u];
+       y-dy];
+      0n];
+    used_halley:(not null ny) and (ny>lo) and ny<hi;
+    if[not used_halley; ny:0.5*lo+hi];
+    if[used_halley and ((abs u)<=tol) and (abs ny-y)<=tol; :exp ny];
+    y:ny;
+    ii+:1];
+  exp y
  };
-.dist.qchisq:{[pp;df] .dist.qchisq_scalar[;df] each pp};
+.dist.qchisq:{[pp;df]
+  .dist.validate[.dist._is_pos_finite df;"df must be finite and positive"];
+  if[0=count pp; :`float$()];
+  .dist.qchisq_scalar[;df] each pp
+ };
 
-/ @desc Chi-squared random variates via sum of squared normals
+/ @desc Chi-squared random variates via gamma(shape=df/2, rate=1/2)
 / @param nn:long — number of samples (>= 0)
-/ @param df:float — degrees of freedom (> 0)
+/ @param df:float — degrees of freedom (0 < df < 0w, finite)
 / @return float[] — random samples
 .dist.rchisq:{[nn;df]
-  .dist.validate[nn>=0;"n must be non-negative"];
-  .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
-  .dist.validate[df>0f;"df must be positive"];
-  / Generate df × nn standard normals, square and sum across each sample.
-  / df is cast to long: the sum-of-squared-normals algorithm requires integer df.
-  k:`long$df;
-  z:.dist.rnorm[k*nn;0f;1f];
-  z2:z*z;
-  sum each (nn;k)#z2
+  .dist._validate_n nn;
+  .dist.validate[.dist._is_pos_finite df;"df must be finite and positive"];
+  if[nn=0; :`float$()];
+  dff:"f"$df;
+  if[dff=1f; z:.dist.rnorm[nn;0f;1f]; :z*z];
+  if[dff=2f; :.dist.rexp[nn;0.5]];
+  a:dff%2f;
+  if[a<=0f; :nn#0f];
+  .dist.rgamma[nn;a;0.5]
+ };
+
+/ Log chi-squared variates without linear underflow when df < 2.
+.dist._log_rchisq:{[nn;df]
+  if[df>=2f; :log .dist.rchisq[nn;df]];
+  a:("f"$df)%2f;
+  if[a<=0f; :nn#neg 0w];
+  ((log 2f)+log .dist.rgamma[nn;a+1f;1f])-(.dist.rexp[nn;1f])%a
  };
 
 /=============================================================================
@@ -290,15 +317,14 @@
 
 / @desc Student's t random variates via ratio method
 / @param nn:long — number of samples (>= 0)
-/ @param df:float — degrees of freedom (> 0)
+/ @param df:float — degrees of freedom (0 < df < 0w, finite)
 / @return float[] — random samples
 .dist.rt:{[nn;df]
-  .dist.validate[nn>=0;"n must be non-negative"];
-  .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
-  .dist.validate[df>0f;"df must be positive"];
-  z:.dist.rnorm[nn;0f;1f];       / Standard normal
-  v:.dist.rchisq[nn;df];         / Chi-squared
-  z%sqrt v%df
+  .dist._validate_n nn;
+  .dist.validate[.dist._is_pos_finite df;"df must be finite and positive"];
+  if[nn=0; :`float$()];
+  z:.dist.rnorm[nn;0f;1f];
+  $[df<2f; z*exp -0.5*(.dist._log_rchisq[nn;df])-log df; z%sqrt (.dist.rchisq[nn;df])%df]
  };
 
 /=============================================================================
@@ -380,17 +406,22 @@
 
 / @desc F-distribution random variates via ratio of chi-squareds
 / @param nn:long — number of samples (>= 0)
-/ @param df1:float — numerator degrees of freedom (> 0)
-/ @param df2:float — denominator degrees of freedom (> 0)
+/ @param df1:float — numerator degrees of freedom (0 < df1 < 0w, finite)
+/ @param df2:float — denominator degrees of freedom (0 < df2 < 0w, finite)
 / @return float[] — random samples
 .dist.rf:{[nn;df1;df2]
-  .dist.validate[nn>=0;"n must be non-negative"];
-  .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
-  .dist.validate[df1>0f;"df1 must be positive"];
-  .dist.validate[df2>0f;"df2 must be positive"];
-  v1:.dist.rchisq[nn;df1];
-  v2:.dist.rchisq[nn;df2];
-  (v1%df1)%(v2%df2)
+  .dist._validate_n nn;
+  .dist.validate[.dist._is_pos_finite df1;"df1 must be finite and positive"];
+  .dist.validate[.dist._is_pos_finite df2;"df2 must be finite and positive"];
+  if[nn=0; :`float$()];
+  $[(df1<2f) and df2<2f;
+    [d1:"f"$df1; d2:"f"$df2; a1:d1%2f; a2:d2%2f; s:d1&d2;
+     gdiff:((log .dist.rgamma[nn;a1+1f;1f])-log d1)-((log .dist.rgamma[nn;a2+1f;1f])-log d2);
+     ediff:2f*(((.dist.rexp[nn;1f])*s%d2)-(.dist.rexp[nn;1f])*s%d1)%s;
+     exp gdiff+ediff];
+    (df1<2f) or df2<2f;
+    exp ((.dist._log_rchisq[nn;df1])-log df1)-(.dist._log_rchisq[nn;df2])-log df2;
+    (.dist.rchisq[nn;df1]%df1)%.dist.rchisq[nn;df2]%df2]
  };
 
 /=============================================================================
@@ -548,30 +579,40 @@
 / Gamma random variates via Marsaglia-Tsang (2000) for alpha >= 1; for
 / alpha < 1 use the shape-boost X * U^(1/alpha) with X ~ Gamma(alpha+1).
 .dist.rgamma_scalar:{[aa;bb]
-  $[aa<1f;
-    [g_boost:.dist.rgamma_scalar[aa+1f;1f];
+  aaf:"f"$aa; bbf:"f"$bb;
+  $[aaf<1f;
+    [g_boost:.dist.rgamma_scalar[aaf+1f;1f];
      u:first 1?1f;
-     v:g_boost*xexp[u;1f%aa];
-     v%bb];
-    [d:aa-1f%3f;
-     c:1f%sqrt 9f*d;
+     (g_boost*xexp[u;1f%aaf])%bbf];
+    aaf>=1e15;
+    [d:aaf-1f%3f;
+     sd:sqrt d;
+     z:first .dist.rnorm[1;0f;1f];
+     uz:z%3f;
+     0f|((d%bbf)+z*sd%bbf)+((uz*uz)%bbf)*3f+uz%sd];
+    [d:aaf-1f%3f;
+     c:1f%3f*sqrt d;
      accepted:0b;
      result:0f;
      while[not accepted;
        z:first .dist.rnorm[1;0f;1f];
-       vv:xexp[1f+c*z;3];
-       if[vv>0f;
+       cz:c*z;
+       if[cz>-1f;
+         vm1:cz*3f+cz*3f+cz;
+         vv:1f+vm1;
          u:first 1?1f;
-         if[(log u)<(((0.5*z*z)+d)-d*vv)+d*log vv;
+         l1p_m1:$[1e-4>abs vm1;
+           neg vm1*vm1*0.5+vm1*(-1f%3f)+0.25*vm1;
+           (log vv)-vm1];
+         if[(log u)<(0.5*z*z)+d*l1p_m1;
            accepted:1b;
            result:d*vv]]];
-     result%bb]
-   ]
+     result%bbf]]
  };
 .dist.rgamma:{[nn;aa;bb]
-  .dist.validate[nn>=0;"n must be non-negative"];
-  .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
-  .dist.validate[(aa>0f) and bb>0f;"alpha and beta must be positive"];
+  .dist._validate_n nn;
+  .dist.validate[.dist._is_pos_finite[aa] and .dist._is_pos_finite bb;"alpha and beta must be finite and positive"];
+  if[nn=0; :`float$()];
   .dist.rgamma_scalar[;bb] each nn#aa
  };
 
@@ -639,10 +680,10 @@
   exp lnp
  };
 
-/ Poisson CDF: 1 - P(k+1, lambda). gammainc is scalar so we map over k.
+/ Poisson CDF: Q(k+1, lambda) directly to avoid 1 - P cancellation.
 .dist.ppois:{[kk;lam]
   .dist.validate[lam>0f;"lambda must be positive"];
-  {[lam;k] 1f-.special.gammainc[k+1f;lam]}[lam;] each kk
+  {[lam;k] last .special._gammainc_pq[k+1f;lam]}[lam;] each kk
  };
 
 / Poisson quantile via binary search. Upper bound expands until pcheck >= p.
