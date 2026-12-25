@@ -9,7 +9,7 @@
 set -eu
 v=${1:?usage: scripts/build_bundle.sh <version>}
 case $v in
-  ''|[!0-9]*|*[!0-9A-Za-z._-]*)
+  [!0-9]*|*[!0-9A-Za-z._-]*)
     echo "invalid version: $v" >&2; exit 1 ;;
 esac
 unset CDPATH
