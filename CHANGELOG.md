@@ -95,4 +95,5 @@ First stable release. 106 public functions across 7 namespaces, validated agains
 - `.htest.shapiro` n=4 W has a ~2.2e-4 floor vs scipy (single-coefficient denominator collapse — intrinsic to Royston at the smallest sample size).
 - Random variates use q's PRNG (not Mersenne Twister), so seed-matched scipy tie-outs aren't possible; correctness is verified via property-based tests at large n.
 
+[1.1.0]: https://github.com/jsogarro/qstats/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/jsogarro/qstats/releases/tag/v1.0.0

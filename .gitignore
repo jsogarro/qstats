@@ -31,4 +31,4 @@ CLAUDE.md
 *.log
 
 # Release build output
-dist/
+/dist/

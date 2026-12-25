@@ -89,6 +89,7 @@ curl -fsSLO https://github.com/jsogarro/qstats/releases/download/v1.1.0/qstats.q
 curl -fsSLO https://github.com/jsogarro/qstats/releases/download/v1.1.0/qstats.q.sha256
 shasum -a 256 -c qstats.q.sha256      # Linux: sha256sum -c qstats.q.sha256
 mv qstats.q lib/qstats.q
+rm qstats.q.sha256
 ```
 
 ```q
@@ -111,7 +112,11 @@ curl -fsSL https://github.com/jsogarro/qstats/archive/refs/tags/v1.1.0.tar.gz | 
 When the working directory does not have the file, q also looks for a `\l` file under `QHOME`, so one copy can serve every project on the machine:
 
 ```bash
-cp qstats.q "${QHOME:?set QHOME to your q home directory}/qstats.q"
+curl -fsSLO https://github.com/jsogarro/qstats/releases/download/v1.1.0/qstats.q
+curl -fsSLO https://github.com/jsogarro/qstats/releases/download/v1.1.0/qstats.q.sha256
+shasum -a 256 -c qstats.q.sha256      # Linux: sha256sum -c qstats.q.sha256
+mv qstats.q "${QHOME:?set QHOME to your q home directory}/qstats.q"
+rm qstats.q.sha256
 ```
 
 ```q
