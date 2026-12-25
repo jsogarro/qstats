@@ -152,10 +152,20 @@ bun_out=$(cd "$T/repo" && QSTATS_LIB="$T/b/qstats.q" q tests/run_all.q -q </dev/
 bun_line=$(printf '%s\n' "$bun_out" | grep 'RESULTS:' || true)
 sp_out=$(cd "$T/repo" && QSTATS_LIB="$T/sp ace/lib/qstats.q" q tests/run_all.q -q </dev/null 2>&1); sp_rc=$?
 sp_line=$(printf '%s\n' "$sp_out" | grep 'RESULTS:' || true)
+mkdir -p "$T/repo/ lead" "$T/repo/lead" "$T/repo/:colon/sp ace"
+cp "$T/b/qstats.q" "$T/repo/ lead/qstats.q"
+echo "'decoy" > "$T/repo/lead/qstats.q"
+cp "$T/b/qstats.q" "$T/repo/:colon/sp ace/qstats.q"
+lead_out=$(cd "$T/repo" && QSTATS_LIB=" lead/qstats.q" q tests/run_all.q -q </dev/null 2>&1); lead_rc=$?
+lead_line=$(printf '%s\n' "$lead_out" | grep 'RESULTS:' || true)
+colon_out=$(cd "$T/repo" && QSTATS_LIB=":colon/sp ace/qstats.q" q tests/run_all.q -q </dev/null 2>&1); colon_rc=$?
+colon_line=$(printf '%s\n' "$colon_out" | grep 'RESULTS:' || true)
 check "suite passes from src/:$src_line" / "^rc=0 .*RESULTS: [1-9][0-9]* passed, 0 failed" echo "rc=$src_rc $src_line"
 check "suite passes against the bundle with src/ hidden:$bun_line" / "^rc=0 .*RESULTS: [1-9][0-9]* passed, 0 failed" echo "rc=$bun_rc $bun_line"
 check "suite passes when QSTATS_LIB path contains a space:$sp_line" / "^rc=0 .*RESULTS: [1-9][0-9]* passed, 0 failed" echo "rc=$sp_rc $sp_line"
-same=DIFFERENT; [ -n "$src_line" ] && [ "$src_line" = "$bun_line" ] && [ "$src_line" = "$sp_line" ] && same=SAME
+check "suite passes when QSTATS_LIB has a leading space:$lead_line" / "^rc=0 .*RESULTS: [1-9][0-9]* passed, 0 failed" echo "rc=$lead_rc $lead_line"
+check "suite passes when QSTATS_LIB starts with a colon:$colon_line" / "^rc=0 .*RESULTS: [1-9][0-9]* passed, 0 failed" echo "rc=$colon_rc $colon_line"
+same=DIFFERENT; [ -n "$src_line" ] && [ "$src_line" = "$bun_line" ] && [ "$src_line" = "$sp_line" ] && [ "$src_line" = "$lead_line" ] && [ "$src_line" = "$colon_line" ] && same=SAME
 check "bundle and src/ run the same tests" / "^SAME$" echo "$same"
 
 echo "PACKAGING: $pass passed, $fail failed"

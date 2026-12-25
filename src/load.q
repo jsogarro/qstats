@@ -9,7 +9,7 @@
 / working directory. \l rejects spaces ('nyi), while \cd auto-creates missing
 / directories and trims spaces unless verified first and anchored with ./ and /.
 {[p]
-  d:$[(10h=type p) and 0<count p;{$[count x;x;"/"=first y;"/";"."]}[1_string first ` vs hsym `$p;p];"src"];
+  d:$[(10h=type p) and 0<count p;{$[count x;x;"/"]} 1_string first ` vs hsym `$$["/"=first p;p;"./",p];"src"];
   if[not 11h=type key hsym `$(d,"/.");'d,". OS reports: No such file or directory"];
   cd:{system "cd ",($["/"=first x;"";"./"]),x,"/."};
   o:system "cd";

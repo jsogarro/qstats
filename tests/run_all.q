@@ -5,7 +5,7 @@
 / Load library (QSTATS_LIB names another build of it, e.g. the single-file bundle)
 {[p]
   if[not " " in p;:system "l ",p];
-  d:{$[count x;x;"/"=first y;"/";"."]}[1_string first ` vs s:hsym `$p;p];
+  d:{$[count x;x;"/"]} 1_string first ` vs s:hsym `$$["/"=first p;p;"./",p];
   if[not 11h=type key hsym `$(d,"/.");'p,". OS reports: No such file or directory"];
   cd:{system "cd ",($["/"=first x;"";"./"]),x,"/."};
   o:system "cd"; cd d; r:@[{system "l ",x;`ok};string last ` vs s;{x}]; cd o;
