@@ -6,7 +6,7 @@ Statistical testing and diagnostics library for Q/kdb+. Pure q, zero dependencie
 
 The kdb+ ecosystem has no lightweight statistics library. Everyone bridges to Python or writes ad-hoc functions. qstats provides production-quality implementations of the functions you need most — **119 functions across 7 namespaces** covering distributions, descriptive statistics, hypothesis tests, regression diagnostics, and special functions — all in pure q.
 
-Every function is numerically validated against scipy / statsmodels via an automated tie-out suite (**1697 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
+Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests (**1697 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
 
 ## Quick Start
 
@@ -26,15 +26,18 @@ Every function is numerically validated against scipy / statsmodels via an autom
 .desc.sd      1 2 3 4 5f                                  / 1.581
 .desc.cor    [1 2 3 4 5f; 2 4 6 8 10f]                    / 1.0  (Pearson)
 .desc.quantile[1 2 3 4 5 6 7 8 9 10f; 0.75]               / 7.75 (type-7)
-.desc.skewness 1 2 3 4 10f                                / 1.515 (type-2)
+.desc.skewness 1 2 3 4 10f                                / 1.697 (type-2)
 
 / ---- Hypothesis tests ----
 .htest.welch    [.dist.rnorm[100;0f;1f]; .dist.rnorm[100;2f;1f]]   / Welch's t-test
 .htest.cortest  [1 2 3 4 5f; 2 4 6 8 10f]                          / Pearson correlation test
 .htest.ks       [.dist.rnorm[50;0f;1f]; .dist.rnorm[50;1f;1f]]     / 2-sample Kolmogorov-Smirnov
+before: 1 2 3 4 5 6f; after: 1.5 2.4 3.2 4.8 5.1 6.3f
 .htest.wilcoxon [before; after]                                    / paired signed-rank
 
 / ---- OLS + regression diagnostics ----
+x1: `float$1+til 20; x2: 0.5*sin x1*0.3
+X: flip (20#1f; x1; x2); y: 2f+(1.5*x1)-(0.7*x2)+0.3*sin x1*0.7
 m: .lm.fit[X; y]                       / fit, returns model dict
 .diag.vif             m                / Variance Inflation Factor per predictor
 .diag.cooks_distance  m                / Cook's distance per observation
@@ -57,100 +60,13 @@ See [one-sided alternatives](docs/api-reference.md#one-sided-alternatives) for t
 
 ## Installation
 
-qstats is plain q source: install it by putting the files where your project can `\l` them. Requires kdb+ 3.5+ (64-bit recommended).
-
-There are two entry points. They define the same namespaces.
-
-- `src/load.q` loads the modules from its own directory, whatever the working directory is. This is tested on kdb+ 4.1 on Linux. It also prints a function summary.
-- `qstats.q` is the whole library in one file, attached to each release. It loads no other file and prints nothing.
-
-### Git submodule, pinned to a tag
+Requires kdb+ 3.5+ (64-bit recommended).
 
 ```bash
-git submodule add https://github.com/jsogarro/qstats.git lib/qstats
-git -C lib/qstats checkout v1.1.0
-git add .gitmodules lib/qstats
-git commit -m "Add qstats v1.1.0"
+git clone https://github.com/jsogarro/qstats.git
+cd qstats
+q src/load.q
 ```
-
-```q
-\l lib/qstats/src/load.q
-```
-
-A fresh clone of your project needs `git clone --recurse-submodules`, or `git submodule update --init` afterwards.
-
-### Release download
-
-Single file:
-
-```bash
-# Linux: replace `shasum -a 256` with `sha256sum`
-mkdir -p lib &&
-curl -fsSLO https://github.com/jsogarro/qstats/releases/download/v1.1.0/qstats.q &&
-curl -fsSLO https://github.com/jsogarro/qstats/releases/download/v1.1.0/qstats.q.sha256 &&
-shasum -a 256 -c qstats.q.sha256 &&
-mv qstats.q lib/qstats.q &&
-rm qstats.q.sha256
-```
-
-```q
-\l lib/qstats.q
-```
-
-Or the full source of a release:
-
-```bash
-mkdir -p lib/qstats &&
-curl -fsSLo qstats-v1.1.0.tar.gz https://github.com/jsogarro/qstats/archive/refs/tags/v1.1.0.tar.gz &&
-tar xzf qstats-v1.1.0.tar.gz -C lib/qstats --strip-components 1 &&
-rm qstats-v1.1.0.tar.gz
-```
-
-```q
-\l lib/qstats/src/load.q
-```
-
-### QHOME
-
-When the working directory does not have the file, q also looks for a `\l` file under `QHOME`, so one copy can serve every project on the machine:
-
-```bash
-# Linux: replace `shasum -a 256` with `sha256sum`
-curl -fsSLO https://github.com/jsogarro/qstats/releases/download/v1.1.0/qstats.q &&
-curl -fsSLO https://github.com/jsogarro/qstats/releases/download/v1.1.0/qstats.q.sha256 &&
-shasum -a 256 -c qstats.q.sha256 &&
-mv qstats.q "${QHOME:?set QHOME to your q home directory}/qstats.q" &&
-rm qstats.q.sha256
-```
-
-```q
-\l qstats.q
-```
-
-The source tree works the same way:
-
-```bash
-git clone --branch v1.1.0 https://github.com/jsogarro/qstats.git "${QHOME:?set QHOME to your q home directory}/qstats"
-```
-
-```q
-\l qstats/src/load.q
-```
-
-`QHOME` has to be set in your shell for these commands. q itself uses the `q` directory under your home directory when it is not set.
-
-### Pinning and upgrading
-
-| Method | The pin is | Upgrade |
-|--------|------------|---------|
-| Submodule | the commit your repository records for `lib/qstats` | `git -C lib/qstats fetch --tags && git -C lib/qstats checkout v1.2.0`, then `git add lib/qstats` and commit |
-| Release download | the file you committed; its first line names the version | download the new `qstats.q`, check the checksum, replace the file, commit |
-| Source archive | the tree in `lib/qstats`; its `CHANGELOG.md` names the version | `rm -rf lib/qstats`, then the commands above with the new tag, commit |
-| QHOME | whatever is installed on that machine | replace `$QHOME/qstats.q`, or `git -C "$QHOME/qstats" fetch --tags && git -C "$QHOME/qstats" checkout v1.2.0` |
-
-Versions follow semantic versioning; `CHANGELOG.md` lists what each one changes. v1.1.0 is the first version that loads from outside its own directory.
-
-q's `\l` does not accept a path that contains a space. If your project path has one, give `\l` a relative path that contains no spaces.
 
 ## Testing
 
@@ -160,7 +76,7 @@ cd tests/reference && python gen_all.py && cd ../..
 
 # Run the full tie-out + unit suite
 q tests/run_all.q
-# Expected: 1697 passed, 0 failed
+# Expected: 1656 passed, 0 failed
 ```
 
 ### Random-Variate Generators
@@ -175,38 +91,38 @@ qstats uses a different PRNG than scipy / R, so deterministic tie-out tests are 
 | `.dist` | `src/distributions.q` | 10 distributions × {d, p, q, r}: normal, chi-squared, Student's t, F, uniform, beta, gamma, binomial, Poisson, exponential |
 | `.la` | `src/linalg.q` | Matrix utilities: diag, trace, det, solve, crossprod, outer, eye, is_symmetric, 2-norm condition number (power iteration), Jacobi eigenvalue solver |
 | `.desc` | `src/descriptive.q` | Central tendency, dispersion, shape (skewness/kurtosis type-2), order statistics (quantile type-7), correlation (Pearson/Spearman/Kendall), covariance + cor/cov matrices, summary/freq/crosstab |
-| `.htest` | `src/tests.q` | 15 hypothesis tests with consistent return shape: t-tests (1-sample, 2-sample, Welch, paired), F-test (variance), χ² (GoF + independence w/ Yates), one-way ANOVA, Pearson correlation, proportion z-test, KS (2-sample), Mann-Whitney U and Wilcoxon signed-rank (with Hodges-Lehmann CI and estimate), Shapiro-Wilk, Jarque-Bera |
-| `.lm` | `src/diagnostics.q` | `lm.fit[X; y]` — minimal OLS, returns model dictionary consumed by `.diag.*` |
+| `.htest` | `src/tests.q` | 15 hypothesis tests, 10 `_alt` one-sided siblings, and 2 Hodges-Lehmann estimators (`hl_shift`, `hl_pseudomedian`): t-tests (1-sample, 2-sample, Welch, paired), F-test (variance), χ² (GoF + independence w/ Yates), one-way ANOVA, Pearson correlation, proportion z-test, KS (2-sample), Mann-Whitney U and Wilcoxon signed-rank (with Hodges-Lehmann CI), Shapiro-Wilk, Jarque-Bera |
+| `.lm` | `src/diagnostics.q` | `.lm.fit[X; y]` — minimal OLS, returns model dictionary consumed by `.diag.*` |
 | `.diag` | `src/diagnostics.q` | Regression diagnostics: VIF, Cook's distance, leverage, DFBETAS, DFFITS, Durbin-Watson (p-value via beta approximation, any alternative), Breusch-Pagan (Koenker), White's test, R² / adjusted R², AIC, BIC, residual-plot data |
 
-Every `.htest.*` returns the same dictionary shape:
+Every hypothesis-test function in `.htest` returns the same dictionary shape (`.htest.hl_shift` and `.htest.hl_pseudomedian` return scalar float estimates):
 
 ```q
 `statistic`df`p_value`method`alternative`ci ! (stat; df; pval; method_str; alt_str; (lo; hi))
 ```
 
-Nine tests compute a real CI: `ttest1`, `ttest2`, `welch`, `ttest_paired`, `cortest`, `proptest`, `ftest`, and the Hodges-Lehmann CI of `mannwhitney` and `wilcoxon`. The rest return `(0n; 0n)` where a single-parameter CI is not statistically meaningful (omnibus tests, distribution-shape tests).
+Nine tests compute a real CI: `ttest1`, `ttest2`, `welch`, `ttest_paired`, `cortest`, `proptest`, `ftest`, and the Hodges-Lehmann CI of `mannwhitney` and `wilcoxon` (obtain the corresponding Hodges-Lehmann point estimates separately via `.htest.hl_shift[x; y]` and `.htest.hl_pseudomedian[x; y]`). The rest return `(0n; 0n)` where a single-parameter CI is not statistically meaningful (omnibus tests, distribution-shape tests).
 
 ## Numerical Accuracy
 
-qstats targets parity with scipy / statsmodels reference implementations, validated by an automated tie-out suite (`tests/tieout/`).
+qstats is validated via automated reference comparisons against SciPy, NumPy, statsmodels, and R (`tests/tieout/`), together with unit and statistical-property tests (`tests/unit/`).
 
 | Function class | Tolerance vs reference | Notes |
 |---|---|---|
-| Special functions (`lgamma`, `betainc`, `gammainc`) | 1e-10 absolute | `betainc` dispatches to power series for small parameters (Cephes gate `b·x ≤ 1 ∧ x ≤ 0.5`) and Lentz CF otherwise |
-| PDFs (`d*`) | 1e-10 absolute | Log-domain computation throughout |
-| CDFs (`p*`) | 1e-10 absolute | Built on regularized incomplete beta / gamma |
-| Quantile functions (`qchisq`, `qt`, `qf`, `qbeta`, `qgamma`) | **1e-10 absolute** including tails | Halley's method (3rd-order) with Cornish-Fisher or Wilson-Hilferty initial guess; safeguarded with bisection fallback |
-| Quantile functions (`qnorm`, `qunif`, `qexp`, `qbinom`, `qpois`) | 1e-7 (qnorm) / closed-form exact (others) | |
-| Random variates | Property-based (see Random-Variate Generators) | Box-Muller, Marsaglia-Tsang, transformation method |
-| Descriptive statistics | 1e-12 absolute | |
-| Parametric tests (statistic + p-value + CI) | 1e-10 | `proptest` p-value at 1e-6 (pnorm precision floor) |
-| Nonparametric tests | 1e-10 statistic; 1e-6 / 5e-6 p-value (pnorm / KS series truncation); Hodges-Lehmann CI and estimate 1e-9 vs R `wilcox.test` | Shapiro-Wilk W at 1e-4, p-value at 1e-2 (Royston 1992 approximation) |
-| Regression diagnostics | 1e-10 / 1e-12 | Durbin-Watson p-value at 2e-3 (beta approximation vs lmtest exact; 4e-3 two-sided) |
+| Special functions (`lgamma`, `betainc`, `gammainc`) | 1e-10 (`lgamma`); 1e-8 (`betainc`, `gammainc`) | `betainc` dispatches to power series for small parameters (Cephes gate `b·x ≤ 1 ∧ x ≤ 0.5`) and Lentz CF otherwise |
+| PDFs / PMFs (`d*`) | 1e-10 absolute (1e-12 for `dexp`) | Log-domain computation for `dchisq`, `df`, `dbeta`, `dgamma`, `dbinom`, `dpois`; direct formulas for `dnorm`, `dunif`, `dexp` |
+| CDFs (`p*`) | 1e-10 absolute (5e-7 for `pnorm`; 1e-12 for `pexp`) | Built on regularized incomplete beta / gamma; Abramowitz-Stegun rational approximation for `pnorm`; direct formulas for `punif`, `pexp` |
+| Quantile functions (`qchisq`, `qt`, `qf`, `qbeta`, `qgamma`) | 1e-6 (5e-8 for `qt` extreme tails) | Halley's method for `qchisq` (squared-normal shortcut at `df = 1`) and `qt`; safeguarded Newton-Raphson with bisection fallback for `qf`, `qbeta`, `qgamma` |
+| Quantile functions (`qnorm`, `qunif`, `qexp`, `qbinom`, `qpois`) | 1e-7 (`qnorm`); 1e-10 (`qunif`); 1e-12 (`qexp`); exact integer (`qbinom`, `qpois`) | Acklam rational approximation (`qnorm`); direct inverse formulas (`qunif`, `qexp`); CDF binary search (`qbinom`, `qpois`) |
+| Random variates | Property-based (see Random-Variate Generators) | Box-Muller, Marsaglia-Tsang, log-space Knuth (`rpois`), transformation method |
+| Descriptive statistics | 1e-12 absolute | Exact match on `mode` and table structures |
+| Parametric tests (statistic + p-value + CI) | 1e-10 two-sided stat/p-value; 1e-9 CIs and one-sided p-values | `proptest` statistic and p-value at 1e-6 (`pnorm` precision floor) |
+| Nonparametric tests | 1e-10 statistic; 1e-9 (`ks_alt`), 1e-6 (`mannwhitney`/`wilcoxon`), 5e-6 (`ks`) p-value; Hodges-Lehmann CI and estimate 1e-9 vs R `wilcox.test` | Shapiro-Wilk W at 3e-4 (`n = 4`) and 1e-4 (`n ≥ 5`); p-value at 5e-3 (`n = 4..11`) and 1e-2 (`n ≥ 12`) |
+| Regression diagnostics | 1e-12 to 1e-8 | `1e-12` (`rsquared`), `1e-10` (fit, influence, LM/JB tests), `1e-8` (`rss`, `tss`, `aic`, `bic`); Durbin-Watson p-value at `2e-3` (`n = 30`) and `1e-6` (`n = 1000`), doubled for two-sided |
 
 ### Known precision floors
 
-- **`.htest.shapiro` n=4 W statistic** — fixed ~2.2e-4 floor at the smallest sample size due to single-coefficient denominator collapse in the Royston weight construction; intrinsic to the algorithm, not an implementation defect. n ≥ 5 matches scipy within 7e-5.
+- **`.htest.shapiro` small-sample W statistic** — tested against SciPy within `3e-4` at `n = 4` and `1e-4` for `n ≥ 5` (Royston weight polynomial approximation); p-values match within `5e-3` for `n = 4..11` and `1e-2` for `n ≥ 12`.
 - **`.la.eigen_jacobi` performance** — O(n³) Jacobi sweeps. Fine for typical regression problems (n ≤ 500); slower than ideal for very large matrices. Optimization (Lanczos / QR algorithm) is a candidate for a future wave.
 
 ## Roadmap
@@ -226,7 +142,7 @@ qstats targets parity with scipy / statsmodels reference implementations, valida
 - Standard CSV fixtures (mtcars, iris, Boston housing) for richer example-driven tests
 - CI/CD via GitHub Actions
 - Performance benchmarks (`benchmarks/`)
-- Lanczos / QR eigenvalue solver for large-n regression diagnostics
+- Lanczos / QR eigenvalue solver for large symmetric matrices
 
 ## License
 

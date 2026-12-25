@@ -8,12 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- One-sided alternatives for ten hypothesis tests. Each has a sibling `<name>_alt` taking a trailing `alt` symbol (`` `two.sided ``, `` `less ``, `` `greater ``): `ttest1_alt`, `ttest2_alt`, `welch_alt`, `ttest_paired_alt`, `ftest_alt`, `cortest_alt`, `proptest_alt`, `mannwhitney_alt`, `wilcoxon_alt`, `ks_alt`. The plain functions are unchanged and equal the `` `two.sided `` call.
+- One-sided alternatives for ten hypothesis tests. Each has a sibling `<name>_alt` taking a trailing `alt` symbol (`` `two.sided ``, `` `less ``, `` `greater ``): `ttest1_alt`, `ttest2_alt`, `welch_alt`, `ttest_paired_alt`, `ftest_alt`, `cortest_alt`, `proptest_alt`, `mannwhitney_alt`, `wilcoxon_alt`, `ks_alt`. Plain function signatures are unchanged and delegate to `` `two.sided `` (`mannwhitney` and `wilcoxon` also gain the Hodges-Lehmann CI and centre-case p-value changes below).
 - One-sided 95% confidence intervals for the t-tests, `ftest`, `cortest` and `proptest`, with an infinite or capped bound on the open side.
 - `ks_alt` one-sided p-values follow scipy's Hodges approximation.
 - Moment-matching tests (mean and variance, 5 standard errors at N = 100000) for the `.dist` random-variate generators.
-- Hodges-Lehmann confidence intervals in the `ci` key of `.htest.mannwhitney`, `.htest.wilcoxon` and their `_alt` siblings, for all three alternatives. They equal R's `wilcox.test(exact=FALSE, correct=TRUE, conf.int=TRUE)` up to R's root tolerance `tol.root` (exact at `tol.root=1e-12`). A bound R can only give at a lower confidence level is `0n`; above 1e7 pairs the CI is `(0n; 0n)`.
-- `.htest.hl_shift[x;y]` and `.htest.hl_pseudomedian[x;y]`: the Hodges-Lehmann point estimates (R's "difference in location" and "(pseudo)median").
+- Hodges-Lehmann confidence intervals in the `ci` key of `.htest.mannwhitney`, `.htest.wilcoxon` and their `_alt` siblings, for all three alternatives. Finite bounds are verified within `1e-9` against R's `wilcox.test(exact=FALSE, correct=TRUE, conf.int=TRUE, tol.root=1e-12)`. Where R can only give a paired bound at a lower confidence level (or returns NaN), two-sided `wilcoxon` returns `(0n; 0n)` if either endpoint is unavailable, and one-sided `wilcoxon_alt` retains the infinite open bound with `0n` for the unavailable bound; above 1e7 pairs the CI is `(0n; 0n)`.
+- `.htest.hl_shift[x;y]` and `.htest.hl_pseudomedian[x;y]`: the Hodges-Lehmann point estimates (medians of pairwise differences and non-zero Walsh averages, verified within `1e-9` against R where R's reference estimate is unique).
 - `.diag.durbin_watson_alt[model;alt]`: `less` is 1 − p and `two.sided` is 2·min(p, 1 − p), as `lmtest::dwtest`. `durbin_watson` is the `greater` call.
 - `qstats.q`, a single-file build of the library attached to each release, with a SHA-256 checksum. It loads no other file.
 
@@ -30,19 +30,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [1.0.0] — 2026-06-09
 
-First stable release. 106 public functions across 7 namespaces, validated against scipy / statsmodels by 1162 automated tie-out tests.
+First stable release. 106 public functions across 7 namespaces, validated against scipy, numpy, and statsmodels by 1162 automated tie-out and unit tests.
 
 ### Added
 
 #### `.special` — Special functions (Wave 1)
-- `lgamma` via Lanczos approximation (g=7, n=9) with reflection for z < 0.5 and recurrence for z < 0.1
+
+- `lgamma` via Lanczos approximation (g=7, n=9) with recurrence for `0 < z < 0.1` and reflection when the adjusted argument is `< 0.5`
 - `betainc` via Cephes-style dispatch — power series for small parameters (`b·x ≤ 1 ∧ x ≤ 0.5`), Lentz continued fraction otherwise
 - `gammainc` via series expansion for small x, continued fraction for large x
 
 #### `.dist` — 10 probability distributions × {d, p, q, r} (Waves 1, 2, 7)
 - Continuous: normal, chi-squared, Student's t, F, uniform, beta, gamma, exponential
 - Discrete: binomial, Poisson
-- All quantile functions use Halley's method (3rd-order) with Cornish-Fisher / Wilson-Hilferty initial guess, safeguarded with bisection fallback
+- Quantiles use distribution-specific algorithms: Acklam rational approximation (`qnorm`), Halley's method (`qchisq`, `qt`), safeguarded Newton-Raphson with bisection (`qf`, `qbeta`, `qgamma`), CDF binary search (`qbinom`, `qpois`), and direct inverse formulas (`qunif`, `qexp`)
 - Random variates: Box-Muller (normal), Marsaglia-Tsang (gamma), Knuth multiplicative (Poisson), transformation method (others)
 
 #### `.la` — Linear algebra utilities (Wave 1, Wave 6)
@@ -66,10 +67,11 @@ First stable release. 106 public functions across 7 namespaces, validated agains
 - Real confidence intervals on `ttest1`, `ttest2`, `welch`, `ttest_paired`, `ftest`, `cortest`, `proptest`. Others return `(0n; 0n)` where a single-parameter CI is not statistically meaningful.
 
 #### `.lm` + `.diag` — OLS + regression diagnostics (Wave 6)
-- `lm.fit[X; y]` — minimal OLS returning a model dictionary
+
+- `.lm.fit[X; y]` — minimal OLS returning a model dictionary
 - Influence: `vif`, `cooks_distance`, `leverage`, `dfbetas`, `dffits`
 - Heteroskedasticity: `breusch_pagan` (Koenker's studentized form, matches statsmodels default), `white_test`
-- Autocorrelation: `durbin_watson` (with p-value via Pan's beta approximation)
+- Autocorrelation: `durbin_watson` (with p-value via an eigenvalue-based beta approximation, corrected in 1.1.0)
 - Normality: `jarque_bera` (wrapper over `.htest.jarque_bera` on residuals)
 - Model selection: `rsquared` (R² + adjusted), `aic`, `bic` (full statsmodels formula with normal-error log-likelihood)
 - Plot support: `residual_data`
@@ -78,21 +80,21 @@ First stable release. 106 public functions across 7 namespaces, validated agains
 
 - **1162 tie-out + unit tests, 0 failures** as of v1.0.0
 - Per-function tolerances documented in [README §Numerical Accuracy](README.md#numerical-accuracy)
-- Two acknowledged precision floors, both intrinsic to the algorithms used (Shapiro n=4 W; Jacobi solver complexity)
+- Two acknowledged limitations documented at release (Shapiro n=4 W comparison tolerance; Jacobi solver complexity)
 - Test framework's `.tst.assert_approx` rejects null/NaN actuals (q's `0n` sorts below every float, so the original assertion silently passed NaN — fixed in Wave 2)
 
 ### Notable algorithm choices (post v0 retrospective)
 
-- **Halley's method for tail quantiles** (Wave 8): replaced naive Newton-Raphson on `qchisq`/`qt` extreme tails. Tightened tolerance from 1e-6 to 1e-10 vs scipy.
+- **Halley's method for tail quantiles** (Wave 8): replaced naive Newton-Raphson on `qchisq`/`qt` extreme tails; extreme-tail tie-out tolerances are `1e-6` for `qchisq` (limited by `df = 1`) and `5e-8` for `qt`.
 - **Safeguarded Newton-Raphson** with bisection fallback used on `qf`, `qbeta`, `qgamma` (Wave 2 / Wave 7): naive NR diverges in tails because the PDF collapses.
 - **Yates' continuity correction** on `chisq_ind` 2×2 tables (Wave 4): matches R `chisq.test` and scipy `chi2_contingency` defaults.
-- **Pan's beta approximation** for Durbin-Watson (Wave 8): provides p-value via beta-CDF of eigenvalue-derived parameters; tolerance ~1e-2 (intrinsic to Pan).
+- **Eigenvalue-based beta approximation** for Durbin-Watson (Wave 8): computed p-value via beta CDF against a matching reference formula at `1e-2` tolerance (superseded in 1.1.0 after fixing the difference matrix and beta scaling).
 - **Royston 1992 / Algorithm AS R94** for Shapiro-Wilk (Wave 5 + Wave 8): both n ∈ [12, 5000] log-normal-transform branch and n ∈ [4, 11] γ-transform branch.
 
 ### Acknowledged limitations
 
 - `.la.eigen_jacobi` is O(n³); fine to n ≈ 500.
-- `.htest.shapiro` n=4 W has a ~2.2e-4 floor vs scipy (single-coefficient denominator collapse — intrinsic to Royston at the smallest sample size).
+- `.htest.shapiro` uses a wider `3e-4` W comparison tolerance vs scipy at `n = 4` (`1e-4` for `n ≥ 5`).
 - Random variates use q's PRNG (not Mersenne Twister), so seed-matched scipy tie-outs aren't possible; correctness is verified via property-based tests at large n.
 
 [1.1.0]: https://github.com/jsogarro/qstats/compare/v1.0.0...v1.1.0

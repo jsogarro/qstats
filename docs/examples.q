@@ -1,7 +1,7 @@
 /=============================================================================
 / examples.q — qstats cookbook
 / Runnable from the repo root: `q docs/examples.q`
-/ Each section is self-contained; copy-paste any block into a q session.
+/ Load `src/load.q` once, then run or copy-paste any numbered section.
 /=============================================================================
 
 \l src/load.q
@@ -59,6 +59,8 @@ show "Pearson / Spearman / Kendall(x, y):               ",-3!(.desc.cor[xs;ys]; 
 / Summary dict + frequency table
 show "Summary dict (n, mean, sd, quartiles, min, max):";
 show .desc.summary xs;
+show "\nFrequency table (val, cnt, prop):";
+show .desc.freq `a`b`a`c`a`b;
 
 /=============================================================================
 / 3. Parametric hypothesis tests
@@ -66,11 +68,16 @@ show .desc.summary xs;
 
 -1 "\n--- 3. Parametric hypothesis tests ---";
 
-/ All `.htest.*` return a 6-key dict: statistic, df, p_value, method, alternative, ci
+/ Hypothesis-test functions in `.htest` return a 6-key dict:
+/   statistic, df, p_value, method, alternative, ci
+/ The Hodges-Lehmann estimators `.htest.hl_shift` and `.htest.hl_pseudomedian`
+/ return scalar floats.
 
-/ One-sample t-test against mu0
+/ One-sample t-test against mu0 (two-sided and one-sided `_alt`)
 show ".htest.ttest1 (x = 1..5, mu0 = 3 -- centered):";
 show .htest.ttest1[1 2 3 4 5f;3f];
+show "\n.htest.ttest1_alt (x = 1..5, mu0 = 0, H1: mean > 0):";
+show .htest.ttest1_alt[1 2 3 4 5f;0f;`greater];
 
 / Two-sample Welch's t-test (preferred over pooled for unequal variance)
 g1:.dist.rnorm[50;0f;1f];
@@ -98,22 +105,24 @@ sb:.dist.rnorm[100;0.5;1f];
 show ".htest.ks (N(0,1) vs N(0.5,1), n=100 each):";
 show .htest.ks[sa;sb];
 
-/ Mann-Whitney U (Wilcoxon rank-sum)
-show "\n.htest.mannwhitney (same samples):";
+/ Mann-Whitney U (Wilcoxon rank-sum) + Hodges-Lehmann shift estimate
+show "\n.htest.mannwhitney (same samples, includes Hodges-Lehmann CI):";
 show .htest.mannwhitney[sa;sb];
+show "Hodges-Lehmann shift estimate (.htest.hl_shift):  ",string .htest.hl_shift[sa;sb];
 
-/ Wilcoxon signed-rank for paired samples
+/ Wilcoxon signed-rank for paired samples + Hodges-Lehmann pseudomedian
 before:1 2 3 4 5 6 7 8 9 10f;
 after:1.5 2.4 3.2 4.8 5.1 6.3 7.5 8.0 9.4 10.7;
-show "\n.htest.wilcoxon (paired before/after):";
+show "\n.htest.wilcoxon (paired before/after, includes Hodges-Lehmann CI):";
 show .htest.wilcoxon[before;after];
+show "Hodges-Lehmann pseudomedian (.htest.hl_pseudomedian): ",string .htest.hl_pseudomedian[before;after];
 
-/ Jarque-Bera normality test
-show "\n.htest.jarque_bera (100 N(0,1) draws -- should fail to reject):";
+/ Jarque-Bera normality test (result varies with random draw)
+show "\n.htest.jarque_bera (100 simulated N(0,1) draws; result varies with sample):";
 show .htest.jarque_bera .dist.rnorm[100;0f;1f];
 
-/ Shapiro-Wilk normality test
-show "\n.htest.shapiro (30 N(0,1) draws -- should fail to reject):";
+/ Shapiro-Wilk normality test (result varies with random draw)
+show "\n.htest.shapiro (30 simulated N(0,1) draws; result varies with sample):";
 show .htest.shapiro .dist.rnorm[30;0f;1f];
 
 /=============================================================================
@@ -144,8 +153,10 @@ show "R^2 / adjusted R^2:                              ",-3!(r2`rsq; r2`adj_rsq)
 show "Variance Inflation Factor (per predictor):       ",-3!.diag.vif mdl;
 show "AIC / BIC:                                        ",-3!(.diag.aic mdl; .diag.bic mdl);
 
-show "\nDurbin-Watson test:";
+show "\nDurbin-Watson test (default alternative: greater):";
 show .diag.durbin_watson mdl;
+show "\nDurbin-Watson test (two-sided via .diag.durbin_watson_alt):";
+show .diag.durbin_watson_alt[mdl;`two.sided];
 
 show "\nBreusch-Pagan (heteroskedasticity) test:";
 show .diag.breusch_pagan mdl;
