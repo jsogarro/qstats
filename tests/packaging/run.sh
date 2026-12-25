@@ -24,7 +24,7 @@ main(){ printf '.t.cwd:system "cd";\n\\l %s\n\\l %s\n' "$2" "$T/smoke.q" > "$1";
 
 mkdir -p "$T/repo" "$T/proj/lib/qstats" "$T/sp ace/lib/qstats" "$T/qh/qstats" "$T/other" "$T/broken" "$T/b"
 cp "$W/tests/packaging/smoke.q" "$T/smoke.q"
-cp -R "$W/src" "$W/tests" "$T/repo/"
+cp -R "$W/src" "$W/tests" "$W/scripts" "$W/CHANGELOG.md" "$W/LICENSE" "$T/repo/"
 for d in "$T/proj/lib/qstats" "$T/sp ace/lib/qstats" "$T/qh/qstats" "$T/broken"; do cp -R "$W/src" "$d/"; done
 cp "$QHOME/q.k" "$T/qh/"
 echo "'boom" >> "$T/broken/src/special.q"
@@ -52,6 +52,33 @@ check "failing module: error surfaces and the working directory is restored" "$T
 
 printf '.t.cwd:system "cd";\nvalue "\\n" sv read0 `:src/load.q;\n\\l %s\n' "$T/smoke.q" > "$T/text.q"
 check "no file path recorded (loader evaluated from text): loads from src/ under the working directory" "$T/repo" "SMOKE OK" q "$T/text.q" -q
+
+echo "== bundle"
+v=$(sed -n 's/^## \[\([0-9.]*\)\].*/\1/p' "$T/repo/CHANGELOG.md" | head -1)
+check "build_bundle.sh $v builds dist/qstats.q" "$T/repo" "^built dist/qstats.q" sh scripts/build_bundle.sh "$v"
+check "first line names the version" "$T/repo" "^/ qstats $v " head -1 dist/qstats.q
+check "checksum file verifies" "$T/repo/dist" "qstats.q: OK" sha256sum -c qstats.q.sha256
+want_notes=$(sed -n "/^## \[$v\]/,/^## \[/p" "$T/repo/CHANGELOG.md" | grep -v '^## \[')
+notes=NOTES-DIFFER; [ -n "$want_notes" ] && [ "$want_notes" = "$(cat "$T/repo/dist/release-notes.md" 2>/dev/null)" ] && notes=NOTES-OK
+check "release notes are the [$v] section of CHANGELOG.md" / "^NOTES-OK$" echo "$notes"
+(cd "$T/repo" && sh scripts/build_bundle.sh 9.9.9 >"$T/rej.out" 2>&1); rc=$?
+check "build_bundle.sh exits 1 for a version missing from CHANGELOG.md" / "^rc=1 CHANGELOG.md has no \[9.9.9\] section" echo "rc=$rc $(cat "$T/rej.out")"
+cp "$T/repo/dist/qstats.q" "$T/b/" 2>/dev/null; cp "$T/repo/dist/qstats.q" "$T/qh/" 2>/dev/null; cp "$T/repo/dist/qstats.q" "$T/sp ace/lib/" 2>/dev/null
+main "$T/b_abs.q" "$T/b/qstats.q"
+check "bundle: absolute path from /" / "SMOKE OK" q "$T/b_abs.q" -q
+main "$T/b_qh.q" qstats.q
+check "bundle: QHOME, load qstats.q from an unrelated directory" "$T/other" "SMOKE OK" env QHOME="$T/qh" q "$T/b_qh.q" -q
+main "$T/sp ace/b.q" lib/qstats.q
+check "bundle: relative path, space in the working directory" "$T/sp ace" "SMOKE OK" q b.q -q
+
+echo "== full suite"
+src_line=$(cd "$T/repo" && q tests/run_all.q -q </dev/null 2>&1 | grep 'RESULTS:')
+mv "$T/repo/src" "$T/repo/src.hidden"
+bun_line=$(cd "$T/repo" && QSTATS_LIB="$T/b/qstats.q" q tests/run_all.q -q </dev/null 2>&1 | grep 'RESULTS:')
+check "suite passes from src/:$src_line" / "passed, 0 failed" echo "$src_line"
+check "suite passes against the bundle with src/ hidden:$bun_line" / "passed, 0 failed" echo "$bun_line"
+same=DIFFERENT; [ -n "$src_line" ] && [ "$src_line" = "$bun_line" ] && same=SAME
+check "bundle and src/ run the same tests" / "^SAME$" echo "$same"
 
 rm -rf "$T"
 echo "PACKAGING: $pass passed, $fail failed"
