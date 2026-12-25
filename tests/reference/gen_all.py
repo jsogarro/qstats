@@ -27,6 +27,32 @@ def alt_cases(inputs, ref):
     return out
 
 
+def r_wilcox(x, y, paired, alt, exact=False):
+    """R wilcox.test(correct=TRUE, conf.int=TRUE, tol.root=1e-12): statistic,
+    p-value, Hodges-Lehmann estimate and the finite CI bounds. ci_null is True
+    when R lowers the confidence level ("not achievable") or returns NaN
+    bounds; the bound R then reports is not a 95% bound, so none is stored."""
+    import subprocess
+    import tempfile
+    from pathlib import Path
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "in.json"
+        path.write_text(json.dumps({"x": list(x), "y": list(y)}))
+        code = (
+            f'suppressMessages(library(jsonlite));d<-fromJSON("{path}");w<-FALSE;'
+            f'r<-withCallingHandlers(wilcox.test(d$x,d$y,paired={str(paired).upper()},'
+            f'exact={str(exact).upper()},correct=TRUE,conf.int=TRUE,alternative="{alt}",'
+            'tol.root=1e-12),warning=function(m){if(grepl("not achievable",conditionMessage(m)))'
+            'w<<-TRUE;invokeRestart("muffleWarning")});ci<-r$conf.int;'
+            'out<-list(statistic=unname(r$statistic),p_value=r$p.value,'
+            'estimate=unname(r$estimate),ci_null=w||any(is.nan(ci)));'
+            'if(!out$ci_null){if(is.finite(ci[1]))out$ci_lo<-ci[1];if(is.finite(ci[2]))out$ci_hi<-ci[2]};'
+            'cat(toJSON(out,auto_unbox=TRUE,digits=NA))')
+        out = subprocess.run(["Rscript", "-e", code], capture_output=True,
+                             text=True, check=True).stdout
+        return json.loads(out)
+
+
 def gen_special():
     """Generate reference values for special functions."""
     data = {}
@@ -782,6 +808,17 @@ def gen_nonparam():
         mw_alt_ref)
     data["wilcoxon_alt"] = alt_cases(
         [{"x": paired_x_ties, "y": paired_y_ties}, {"x": pw_x, "y": pw_y}], wcx_alt_ref)
+
+    # ----- Two-sided p-value at the null centre (U1 = mu, W+ = mu) -----
+    # R and scipy both give exactly 1 here.
+    centre = []
+    for test, x, y in (("mannwhitney", [1.0, 4.0], [2.0, 3.0]),
+                       ("wilcoxon", [1.0, 2.0, -3.0], [0.0, 0.0, 0.0])):
+        p = r_wilcox(x, y, test == "wilcoxon", "two.sided")["p_value"]
+        if p != 1.0 or (mw_ref(x, y) if test == "mannwhitney" else wcx_ref(x, y))["p_value"] != 1.0:
+            raise ValueError(f"{test} centre case: expected p = 1 from R and scipy")
+        centre.append({"test": test, "x": x, "y": y, "p_value": p})
+    data["two_sided_centre"] = centre
 
     with open("nonparam.json", "w") as f:
         json.dump(data, f, indent=2)

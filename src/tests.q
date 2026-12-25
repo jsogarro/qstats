@@ -322,7 +322,7 @@
   sig:sqrt var_u;
   pval:$[alt=`greater;.dist.pnorm[neg ((U1-mu)-0.5)%sig;0f;1f];
     alt=`less;.dist.pnorm[((U1-mu)+0.5)%sig;0f;1f];
-    [z:((abs U1-mu)-0.5)%sig;2f*1f-.dist.pnorm[abs z;0f;1f]]];
+    1f&2f*.dist.pnorm[neg ((abs U1-mu)-0.5)%sig;0f;1f]];
   `statistic`df`p_value`method`alternative`ci!(U1;0n;pval;"Mann-Whitney U test (Wilcoxon rank-sum)";string alt;(0n;0n))
  };
 .htest.mannwhitney:{[x;y] .htest.mannwhitney_alt[x;y;`two.sided]};
@@ -358,7 +358,7 @@
   sig:sqrt var_w;
   pval:$[alt=`greater;.dist.pnorm[neg ((W_plus-mu)-0.5)%sig;0f;1f];
     alt=`less;.dist.pnorm[((W_plus-mu)+0.5)%sig;0f;1f];
-    [z:((abs W_plus-mu)-0.5)%sig;2f*1f-.dist.pnorm[abs z;0f;1f]]];
+    1f&2f*.dist.pnorm[neg ((abs W_plus-mu)-0.5)%sig;0f;1f]];
   `statistic`df`p_value`method`alternative`ci!(W_plus;0n;pval;"Wilcoxon signed-rank test";string alt;(0n;0n))
  };
 .htest.wilcoxon:{[x;y] .htest.wilcoxon_alt[x;y;`two.sided]};

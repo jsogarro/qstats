@@ -74,3 +74,13 @@ jb_cases:ref`jarque_bera;
   .tst.assert_approx["jarque_bera[",string[i],"] JB";`float$res`statistic;`float$c`statistic;1e-10];
   .tst.assert_approx["jarque_bera[",string[i],"] p_value";`float$res`p_value;`float$c`p_value;1e-10]
  }'[jb_cases;til count jb_cases];
+
+/ ----- Two-sided p-value at the null centre -----
+/ U1 = mu (W+ = mu): R and scipy return exactly 1.
+-1 "\nTwo-sided p-value at U1 = mu / W+ = mu:";
+{[c]
+  fn:$["mannwhitney"~c`test;.htest.mannwhitney_alt;.htest.wilcoxon_alt];
+  x:"f"$c`x; y:"f"$c`y;
+  .tst.assert_equal[(c`test)," centre p_value";(fn[x;y;`two.sided])`p_value;1f];
+  .tst.assert_equal[(c`test)," centre p_value (plain)";((`.htest `$c`test)[x;y])`p_value;1f]
+ } each ref`two_sided_centre;
