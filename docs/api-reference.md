@@ -1,6 +1,6 @@
 # qstats API Reference
 
-Complete public-function index for qstats v1.0.0. **106 functions across 7 namespaces.**
+Complete public-function index for qstats v1.1.0. **116 functions across 7 namespaces.**
 
 Every function is validated against scipy or statsmodels — see [Numerical Accuracy](../README.md#numerical-accuracy) for per-class tolerances.
 
@@ -235,9 +235,34 @@ Every `.htest.*` and `.diag.*` function that returns a hypothesis-test result us
 |---|---|---|
 | `statistic` | float (or pair for F-based tests) | Test statistic |
 | `df` | long, pair, or `0n` | Degrees of freedom (or pair for F/ANOVA, or `0n` when not applicable) |
-| `p_value` | float | Two-sided p-value |
+| `p_value` | float | p-value for the requested alternative |
 | `method` | string | Human-readable test name |
-| `alternative` | string | Currently always `"two.sided"` — one-sided variants are planned for v2 |
+| `alternative` | string | `"two.sided"`, `"less"` or `"greater"`, as requested; the plain functions always return `"two.sided"` |
 | `ci` | `(lo; hi)` floats, or `(0n; 0n)` | 95% confidence interval where one exists |
 
 This shape is contractual — programmatic consumers can rely on it.
+
+### One-sided alternatives
+
+Ten tests have a sibling named `<name>_alt` with one extra trailing argument `alt`, a symbol: `` `two.sided ``, `` `less `` or `` `greater ``. Any other value (including `` `$"two-sided" `` and the string `"less"`) raises `'invalid_arg: alternative must be one of two.sided, less, greater`. The plain function is the two-sided call of its sibling. `greater` means the first sample (or the correlation, proportion or variance ratio) is larger than under the null.
+
+| Function | Signature |
+|---|---|
+| `ttest1_alt` | `[x; mu0; alt]` |
+| `ttest2_alt` | `[x; y; alt]` |
+| `welch_alt` | `[x; y; alt]` |
+| `ttest_paired_alt` | `[x; y; alt]` |
+| `ftest_alt` | `[x; y; alt]` |
+| `cortest_alt` | `[x; y; alt]` |
+| `proptest_alt` | `[x; n; p0; alt]` |
+| `mannwhitney_alt` | `[x; y; alt]` |
+| `wilcoxon_alt` | `[x; y; alt]` |
+| `ks_alt` | `[x; y; alt]` |
+
+Conventions:
+
+- **One-sided CIs have one finite bound.** The t-tests (`ttest1`, `ttest2`, `welch`, `ttest_paired`) return `(lo; 0w)` for `greater` and `(-0w; hi)` for `less`. `ftest` returns `(lo; 0w)` and `(0f; hi)`. `cortest` returns `(lo; 1f)` and `(-1f; hi)`. `proptest` returns `(lo; 1f)` and `(0f; hi)`. Arithmetic on these bounds sees infinities.
+- **`proptest` CI** is the Wilson score interval, no continuity correction, at the one-sided 95% level.
+- **`mannwhitney`, `wilcoxon` and `ks`** return `(0n; 0n)` for every alternative.
+- **`ks_alt`** statistic is D⁺ = max(Fx − Fy) for `greater` and D⁻ = max(Fy − Fx) for `less`. The one-sided p-value follows scipy's Hodges approximation, not R's `exp(−2nD²)`.
+- **Not included:** `chisq_gof`, `chisq_ind`, `anova1`, `jarque_bera`, `shapiro`, `breusch_pagan`, `white_test` and `durbin_watson` have no one-sided form.

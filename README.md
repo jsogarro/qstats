@@ -4,9 +4,9 @@ Statistical testing and diagnostics library for Q/kdb+. Pure q, zero dependencie
 
 ## Why qstats?
 
-The kdb+ ecosystem has no lightweight statistics library. Everyone bridges to Python or writes ad-hoc functions. qstats provides production-quality implementations of the functions you need most — **106 functions across 7 namespaces** covering distributions, descriptive statistics, hypothesis tests, regression diagnostics, and special functions — all in pure q.
+The kdb+ ecosystem has no lightweight statistics library. Everyone bridges to Python or writes ad-hoc functions. qstats provides production-quality implementations of the functions you need most — **116 functions across 7 namespaces** covering distributions, descriptive statistics, hypothesis tests, regression diagnostics, and special functions — all in pure q.
 
-Every function is numerically validated against scipy / statsmodels via an automated tie-out suite (**1162 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
+Every function is numerically validated against scipy / statsmodels via an automated tie-out suite (**1461 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
 
 ## Quick Start
 
@@ -43,6 +43,16 @@ m: .lm.fit[X; y]                       / fit, returns model dict
 .diag.aic             m                / Akaike information criterion
 ```
 
+### One-sided tests
+
+Ten tests have an `_alt` sibling that takes a trailing `` `two.sided ``, `` `less `` or `` `greater ``. The plain name is the two-sided test.
+
+```q
+.htest.ttest1_alt[1 2 3 4 5f; 0f; `greater]   / p-value and CI for H1: mean > 0
+```
+
+See [one-sided alternatives](docs/api-reference.md#one-sided-alternatives) for the list and the CI conventions.
+
 ## Installation
 
 Requires kdb+ 3.5+ (64-bit recommended).
@@ -61,7 +71,7 @@ cd tests/reference && python gen_all.py && cd ../..
 
 # Run the full tie-out + unit suite
 q tests/run_all.q
-# Expected: 1162 passed, 0 failed
+# Expected: 1461 passed, 0 failed
 ```
 
 ### Random-Variate Generators

@@ -4,6 +4,14 @@ All notable changes to qstats are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] — 2026-12-24
+
+### Added
+
+- One-sided alternatives for ten hypothesis tests. Each has a sibling `<name>_alt` taking a trailing `alt` symbol (`` `two.sided ``, `` `less ``, `` `greater ``): `ttest1_alt`, `ttest2_alt`, `welch_alt`, `ttest_paired_alt`, `ftest_alt`, `cortest_alt`, `proptest_alt`, `mannwhitney_alt`, `wilcoxon_alt`, `ks_alt`. The plain functions are unchanged and equal the `` `two.sided `` call.
+- One-sided 95% confidence intervals for the t-tests, `ftest`, `cortest` and `proptest`, with an infinite or capped bound on the open side.
+- `ks_alt` one-sided p-values follow scipy's Hodges approximation.
+
 ## [1.0.0] — 2026-06-09
 
 First stable release. 106 public functions across 7 namespaces, validated against scipy / statsmodels by 1162 automated tie-out tests.
