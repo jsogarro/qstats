@@ -361,9 +361,18 @@ def gen_descriptive():
         {"x": x_noise, "y": y_noise, "expected": float(st.pearsonr(x_noise, y_noise).statistic)},
     ]
 
+    spearman_ties = [
+        ([1.0, 2.0, 2.0, 3.0], [1.0, 2.0, 3.0, 4.0]),
+        ([1.0, 2.0, 2.0, 3.0, 3.0, 3.0, 4.0], [2.0, 2.0, 3.0, 3.0, 4.0, 5.0, 5.0]),
+        ([1.0, 1.0, 2.0, 3.0, 3.0, 4.0], [10.0, 8.0, 8.0, 5.0, 2.0, 2.0]),
+        ([3.0, 1.0, 2.0, 2.0, 1.0, 4.0], [4.0, 2.0, 1.0, 3.0, 1.0, 5.0]),
+    ]
     data["spearman"] = [
         {"x": cor_x, "y": cor_y_nonlin, "expected": 1.0},
         {"x": x_noise, "y": y_noise, "expected": float(st.spearmanr(x_noise, y_noise).statistic)},
+    ] + [
+        {"x": tx, "y": ty, "expected": float(st.spearmanr(tx, ty).statistic)}
+        for tx, ty in spearman_ties
     ]
 
     data["kendall"] = [

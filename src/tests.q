@@ -216,14 +216,8 @@
 / Wave 5 helpers
 /=============================================================================
 
-/ Tie-averaged ranks (1-indexed). For ties, all tied positions get the mean
-/ of the would-be sequential ranks. Matches scipy.stats.rankdata default.
-.htest._ranks:{[xs]
-  raw:1f+iasc iasc xs;
-  g:group xs;
-  mean_per_val:{[r;ix] avg r ix}[raw;] each g;
-  mean_per_val xs
- };
+/ Tie-averaged ranks (1-indexed), shared with .desc.spearman.
+.htest._ranks:.desc._ranks;
 
 /=============================================================================
 / 6. One-Proportion Test

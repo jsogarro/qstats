@@ -135,12 +135,18 @@
   (sum dx*dy)%(sqrt sum dx xexp 2)*sqrt sum dy xexp 2
  };
 
-/ Spearman rank correlation (Pearson on ranks; handles ties via average rank).
+/ Tie-averaged ranks (1-indexed). Matches scipy.stats.rankdata default.
+.desc._ranks:{[xs]
+  raw:1f+iasc iasc xs;
+  g:group xs;
+  mean_per_val:{[r;ix] avg r ix}[raw;] each g;
+  mean_per_val xs
+ };
+
+/ Spearman rank correlation (Pearson on tie-averaged ranks).
 .desc.spearman:{[x;y]
   .desc.validate[(count x)=count y;"x and y must have the same length"];
-  rx:`float$iasc iasc x;
-  ry:`float$iasc iasc y;
-  .desc.cor[rx;ry]
+  .desc.cor[.desc._ranks x;.desc._ranks y]
  };
 
 / Kendall tau-b (handles ties). O(n^2) reference implementation.
