@@ -10,9 +10,16 @@ set -u
 unset CDPATH
 : "${QHOME:?set QHOME to your q home directory}"
 W=$(cd "$(dirname "$0")/../.." && pwd)
-T=$(mktemp -d) && [ -n "$T" ] && [ -d "$T" ] || exit 1
+case ${TMPDIR:-/tmp} in
+  *" "*|*"	"*) T=$(TMPDIR=/tmp mktemp -d) ;;
+  *)           T=$(mktemp -d) ;;
+esac
+[ -n "$T" ] && [ -d "$T" ] || exit 1
 T=$(cd "$T" && pwd)
-trap 'rm -rf "$T"' EXIT INT TERM HUP
+trap 'rm -rf "$T"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 pass=0; fail=0
 
 # check <name> <cwd> <marker> <command...>
@@ -107,8 +114,15 @@ notes=NOTES-DIFFER; [ -s "$T/want-notes.md" ] && cmp -s "$T/want-notes.md" "$T/r
 check "release notes are the [$v] section of CHANGELOG.md" / "^NOTES-OK$" echo "$notes"
 (cd "$T/repo" && sh scripts/build_bundle.sh 9.9.9 >"$T/rej.out" 2>&1); rc=$?
 check "build_bundle.sh exits 1 for a version missing from CHANGELOG.md" / "^rc=1 CHANGELOG.md has no \[9.9.9\] section" echo "rc=$rc $(cat "$T/rej.out")"
+(cd "$T/repo" && sh scripts/build_bundle.sh v1.1.0 >"$T/badver.out" 2>&1); rc=$?
+check "build_bundle.sh rejects invalid version v1.1.0" / "^rc=1 invalid version: v1\.1\.0$" echo "rc=$rc $(cat "$T/badver.out")"
 (cd "$T/repo" && sh scripts/build_bundle.sh '1.1..' >"$T/wild.out" 2>&1); rc=$?
 check "build_bundle.sh rejects regex wildcard version 1.1.." / "^rc=1$" echo "rc=$rc"
+cp -R "$T/repo" "$T/repo_empty"
+rm -rf "$T/repo_empty/dist"
+awk '!done && /^## \[/ { print "## [1.2.0]"; print ""; done = 1 } { print }' "$T/repo_empty/CHANGELOG.md" > "$T/repo_empty/CHANGELOG.md.tmp" && mv "$T/repo_empty/CHANGELOG.md.tmp" "$T/repo_empty/CHANGELOG.md"
+(cd "$T/repo_empty" && sh scripts/build_bundle.sh 1.2.0 >"$T/empty.out" 2>&1); rc=$?
+check "build_bundle.sh rejects empty CHANGELOG.md section" / "^rc=1 CHANGELOG\.md \[1\.2\.0\] section is empty$" echo "rc=$rc $(cat "$T/empty.out")"
 cp -R "$T/repo" "$T/repo_100"
 rm -rf "$T/repo_100/dist"
 (cd "$T/repo_100" && sh scripts/build_bundle.sh 1.0.0 >/dev/null 2>&1); rc100=$?
@@ -116,12 +130,31 @@ leak=OK
 if [ "$rc100" -ne 0 ] || grep -q '^\[[^]]*\]:[[:space:]]' "$T/repo_100/dist/release-notes.md" 2>/dev/null; then leak=LEAK; fi
 check "build_bundle.sh 1.0.0 omits footer link references from release-notes.md" / "^OK$" echo "$leak"
 cp -R "$T/repo" "$T/repo_atom"
+rm -rf "$T/repo_atom/dist" && mkdir -p "$T/repo_atom/dist"
 printf '/ sentinel bundle\n' > "$T/repo_atom/dist/qstats.q"
-rm "$T/repo_atom/src/tests.q"
+rm "$T/repo_atom/LICENSE"
 (cd "$T/repo_atom" && sh scripts/build_bundle.sh "$v" >/dev/null 2>&1); rcatom=$?
 atom=CORRUPT
-[ "$rcatom" -ne 0 ] && [ "$(cat "$T/repo_atom/dist/qstats.q")" = "/ sentinel bundle" ] && atom=PRESERVED
-check "build_bundle.sh fails atomically on missing module without corrupting dist/qstats.q" / "^PRESERVED$" echo "$atom"
+[ "$rcatom" -ne 0 ] && [ "$(cat "$T/repo_atom/dist/qstats.q")" = "/ sentinel bundle" ] && [ "$(ls -A "$T/repo_atom/dist")" = "qstats.q" ] && atom=PRESERVED
+check "build_bundle.sh fails atomically mid-stage without corrupting dist/qstats.q or leaving stage dir" / "^PRESERVED$" echo "$atom"
+cp -R "$T/repo" "$T/repo_sig"
+rm -rf "$T/repo_sig/dist" && mkdir -p "$T/repo_sig/dist"
+printf '/ sentinel bundle\n' > "$T/repo_sig/dist/qstats.q"
+mkdir -p "$T/sigbin"
+cat <<'EOF' > "$T/sigbin/git"
+#!/bin/sh
+kill -TERM "$(cat "$SIG_PID_FILE")"
+EOF
+chmod +x "$T/sigbin/git"
+cat <<'EOF' > "$T/run_sig.sh"
+#!/bin/sh
+echo $$ > "$SIG_PID_FILE"
+exec sh scripts/build_bundle.sh "$1"
+EOF
+sig_out=$(cd "$T/repo_sig" && PATH="$T/sigbin:$PATH" SIG_PID_FILE="$T/sig.pid" sh "$T/run_sig.sh" "$v" 2>&1); sig_rc=$?
+sig_ok=FAIL
+[ "$sig_rc" -eq 143 ] && [ -z "$sig_out" ] && [ "$(cat "$T/repo_sig/dist/qstats.q")" = "/ sentinel bundle" ] && [ "$(ls -A "$T/repo_sig/dist")" = "qstats.q" ] && sig_ok=OK
+check "build_bundle.sh exits 143 and cleans stage dir on SIGTERM" / "^OK$" echo "$sig_ok"
 cp -R "$T/repo" "$T/repo_nonl"
 rm -rf "$T/repo_nonl/dist"
 tr -d '\n' < "$T/repo_nonl/LICENSE" > "$T/repo_nonl/LICENSE.tmp" && mv "$T/repo_nonl/LICENSE.tmp" "$T/repo_nonl/LICENSE"
@@ -130,10 +163,10 @@ main "$T/nonl.q" "$T/repo_nonl/dist/qstats.q"
 check_exact "bundle built with LICENSE lacking trailing newline prints SMOKE OK" "$T/other" "SMOKE OK" q "$T/nonl.q" -q
 cp -R "$T/repo" "$T/repo_cmt"
 rm -rf "$T/repo_cmt/dist"
-{ printf '/ see also "load.q" for details\n'; cat "$T/repo_cmt/src/load.q"; } > "$T/repo_cmt/src/load.q.tmp" && mv "$T/repo_cmt/src/load.q.tmp" "$T/repo_cmt/src/load.q"
-(cd "$T/repo_cmt" && sh scripts/build_bundle.sh "$v" >/dev/null 2>&1)
-inlined=OK
-grep -q '^/ ---- src/load\.q$' "$T/repo_cmt/dist/qstats.q" 2>/dev/null && inlined=INLINED
+{ printf '/ see also "load.q" and "example.q" for details\n'; cat "$T/repo_cmt/src/load.q"; } > "$T/repo_cmt/src/load.q.tmp" && mv "$T/repo_cmt/src/load.q.tmp" "$T/repo_cmt/src/load.q"
+(cd "$T/repo_cmt" && sh scripts/build_bundle.sh "$v" >/dev/null 2>&1); rccmt=$?
+inlined=FAIL
+[ "$rccmt" -eq 0 ] && [ -s "$T/repo_cmt/dist/qstats.q" ] && ! grep -q '^/ ---- src/load\.q$' "$T/repo_cmt/dist/qstats.q" && inlined=OK
 check "build_bundle.sh ignores quoted .q names in src/load.q comments" / "^OK$" echo "$inlined"
 
 cp "$T/repo/dist/qstats.q" "$T/b/" 2>/dev/null; cp "$T/repo/dist/qstats.q" "$T/qh/" 2>/dev/null; cp "$T/repo/dist/qstats.q" "$T/sp ace/lib/" 2>/dev/null

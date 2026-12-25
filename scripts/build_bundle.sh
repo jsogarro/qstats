@@ -30,7 +30,10 @@ for m in $mods; do
 done
 mkdir -p dist
 stage=$(mktemp -d dist/.stage.XXXXXX)
-trap 'rm -rf "$stage"' EXIT INT TERM HUP
+trap 'rm -rf "$stage"' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 rc=0
 V=$v awk '
   BEGIN { h = "## [" ENVIRON["V"] "]"; p = 0; found = 0; nonempty = 0 }
