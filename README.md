@@ -6,7 +6,7 @@ Statistical testing and diagnostics library for Q/kdb+. Pure q, zero dependencie
 
 The kdb+ ecosystem has no lightweight statistics library. Everyone bridges to Python or writes ad-hoc functions. qstats provides production-quality implementations of the functions you need most — **119 functions across 7 namespaces** covering distributions, descriptive statistics, hypothesis tests, regression diagnostics, and special functions — all in pure q.
 
-Every function is numerically validated against scipy / statsmodels via an automated tie-out suite (**1656 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
+Every function is numerically validated against scipy / statsmodels via an automated tie-out suite (**1697 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
 
 ## Quick Start
 
@@ -57,13 +57,100 @@ See [one-sided alternatives](docs/api-reference.md#one-sided-alternatives) for t
 
 ## Installation
 
-Requires kdb+ 3.5+ (64-bit recommended).
+qstats is plain q source: install it by putting the files where your project can `\l` them. Requires kdb+ 3.5+ (64-bit recommended).
+
+There are two entry points. They define the same namespaces.
+
+- `src/load.q` loads the modules from its own directory, whatever the working directory is. This is tested on kdb+ 4.1 on Linux. It also prints a function summary.
+- `qstats.q` is the whole library in one file, attached to each release. It loads no other file and prints nothing.
+
+### Git submodule, pinned to a tag
 
 ```bash
-git clone https://github.com/jsogarro/qstats.git
-cd qstats
-q src/load.q
+git submodule add https://github.com/jsogarro/qstats.git lib/qstats
+git -C lib/qstats checkout v1.1.0
+git add .gitmodules lib/qstats
+git commit -m "Add qstats v1.1.0"
 ```
+
+```q
+\l lib/qstats/src/load.q
+```
+
+A fresh clone of your project needs `git clone --recurse-submodules`, or `git submodule update --init` afterwards.
+
+### Release download
+
+Single file:
+
+```bash
+# Linux: replace `shasum -a 256` with `sha256sum`
+mkdir -p lib &&
+curl -fsSLO https://github.com/jsogarro/qstats/releases/download/v1.1.0/qstats.q &&
+curl -fsSLO https://github.com/jsogarro/qstats/releases/download/v1.1.0/qstats.q.sha256 &&
+shasum -a 256 -c qstats.q.sha256 &&
+mv qstats.q lib/qstats.q &&
+rm qstats.q.sha256
+```
+
+```q
+\l lib/qstats.q
+```
+
+Or the full source of a release:
+
+```bash
+mkdir -p lib/qstats &&
+curl -fsSLo qstats-v1.1.0.tar.gz https://github.com/jsogarro/qstats/archive/refs/tags/v1.1.0.tar.gz &&
+tar xzf qstats-v1.1.0.tar.gz -C lib/qstats --strip-components 1 &&
+rm qstats-v1.1.0.tar.gz
+```
+
+```q
+\l lib/qstats/src/load.q
+```
+
+### QHOME
+
+When the working directory does not have the file, q also looks for a `\l` file under `QHOME`, so one copy can serve every project on the machine:
+
+```bash
+# Linux: replace `shasum -a 256` with `sha256sum`
+curl -fsSLO https://github.com/jsogarro/qstats/releases/download/v1.1.0/qstats.q &&
+curl -fsSLO https://github.com/jsogarro/qstats/releases/download/v1.1.0/qstats.q.sha256 &&
+shasum -a 256 -c qstats.q.sha256 &&
+mv qstats.q "${QHOME:?set QHOME to your q home directory}/qstats.q" &&
+rm qstats.q.sha256
+```
+
+```q
+\l qstats.q
+```
+
+The source tree works the same way:
+
+```bash
+git clone --branch v1.1.0 https://github.com/jsogarro/qstats.git "${QHOME:?set QHOME to your q home directory}/qstats"
+```
+
+```q
+\l qstats/src/load.q
+```
+
+`QHOME` has to be set in your shell for these commands. q itself uses the `q` directory under your home directory when it is not set.
+
+### Pinning and upgrading
+
+| Method | The pin is | Upgrade |
+|--------|------------|---------|
+| Submodule | the commit your repository records for `lib/qstats` | `git -C lib/qstats fetch --tags && git -C lib/qstats checkout v1.2.0`, then `git add lib/qstats` and commit |
+| Release download | the file you committed; its first line names the version | download the new `qstats.q`, check the checksum, replace the file, commit |
+| Source archive | the tree in `lib/qstats`; its `CHANGELOG.md` names the version | `rm -rf lib/qstats`, then the commands above with the new tag, commit |
+| QHOME | whatever is installed on that machine | replace `$QHOME/qstats.q`, or `git -C "$QHOME/qstats" fetch --tags && git -C "$QHOME/qstats" checkout v1.2.0` |
+
+Versions follow semantic versioning; `CHANGELOG.md` lists what each one changes. v1.1.0 is the first version that loads from outside its own directory.
+
+q's `\l` does not accept a path that contains a space. If your project path has one, give `\l` a relative path that contains no spaces.
 
 ## Testing
 
@@ -73,7 +160,7 @@ cd tests/reference && python gen_all.py && cd ../..
 
 # Run the full tie-out + unit suite
 q tests/run_all.q
-# Expected: 1656 passed, 0 failed
+# Expected: 1697 passed, 0 failed
 ```
 
 ### Random-Variate Generators

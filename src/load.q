@@ -3,12 +3,27 @@
 / License: MIT
 / https://github.com/jsogarro/qstats
 
-\l src/linalg.q
-\l src/special.q
-\l src/distributions.q
-\l src/descriptive.q
-\l src/tests.q
-\l src/diagnostics.q
+/ The modules load from this file's own directory, so \l of this file works from
+/ any working directory. `value` on a lambda gives the path of the file that
+/ defined it; where q records no path, the modules load from src/ under the
+/ working directory. Verify each module file via stat before loading, load
+/ directly when the path has no whitespace, and use anchored \cd only when
+/ spaces are present.
+{[p]
+  ms:("linalg.q";"special.q";"distributions.q";"descriptive.q";"tests.q";"diagnostics.q"); ld:{system each "l ",/:x};
+  d:$[(10h=type p) and 0<count p;{$[count x;x;enlist "/"]} 1_string first ` vs hsym `$$["/"=first p;p;"./",p];"src"];
+  da:$[d~enlist "/";"";d];
+  a:$[("/"=first d) or d like "./*";da;"./",da];
+  if[count m:where not -11h=type each key each hsym `$a,/:"/",/:ms;'(da,"/",ms first m),". OS reports: No such file or directory"];
+  if[not any d in " \t\n\r";:ld a,/:"/",/:ms];
+  o:system "cd";
+  if[any (d,o) in "\t\n\r";'($[any d in "\t\n\r";d;o])," (control whitespace in path)"];
+  cd:{system "cd ",($["/"=first x;"";"./"]),($[x~enlist "/";"";x]),"/."};
+  cd d;
+  r:@[{x y;`ok}[ld];ms;{x}];
+  cd o;
+  if[not r~`ok;'r];
+ }[{(reverse value x) 2}{}];
 
 -1 "";
 -1 "qstats loaded. Namespaces: .special .dist .la .desc .htest .lm .diag";

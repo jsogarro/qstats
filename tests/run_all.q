@@ -2,8 +2,20 @@
 / Usage: q tests/run_all.q
 / Exit code: 0 = all pass, 1 = any fail
 
-/ Load library
-\l src/load.q
+/ Load library (QSTATS_LIB names another build of it, e.g. the single-file bundle)
+{[p]
+  s:hsym `$$["/"=first p;p;"./",p];
+  if[not -11h=type key s;'p,". OS reports: No such file or directory"];
+  if[not any p in " \t\n\r";:system "l ",$[("/"=first p) or p like "./*";p;"./",p]];
+  f:string last ` vs s;
+  if[any " "=f;'p," (space in filename unsupported by \\l)"];
+  d:{$[count x;x;enlist "/"]} 1_string first ` vs s;
+  o:system "cd";
+  if[any (p,o) in "\t\n\r";'($[any p in "\t\n\r";p;o])," (control whitespace in path)"];
+  cd:{system "cd ",($["/"=first x;"";"./"]),($[x~enlist "/";"";x]),"/."};
+  cd d; r:@[{system "l ",x;`ok};f;{x}]; cd o;
+  if[not r~`ok;'r];
+ } {$[count x;x;"src/load.q"]} getenv `QSTATS_LIB;
 
 / Test framework
 .tst.pass:0;
