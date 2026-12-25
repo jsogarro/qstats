@@ -24,6 +24,7 @@
     [af:.tst._to_float a; ef:.tst._to_float e;
      $[(null af) or null ef; 0b;
        (0w=abs af) or 0w=abs ef; af=ef;
+       (tol<1f) and ((type a) in -5 -6 -7h) and (type e) in -5 -6 -7h; a=e;
        tol>=abs af-ef]];
     .tst._num_list[a] and .tst._num_list[e] and (count a)=count e;
     $[0=count a; 1b; all .tst._approx_val[;;tol]'[a;e]];

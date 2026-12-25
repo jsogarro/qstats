@@ -9,7 +9,9 @@ must match. Run from any directory:
 This regenerates ALL reference JSON files under tests/reference/.
 """
 import json
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -17,6 +19,12 @@ import scipy.special as sp
 import scipy.stats as st
 
 OUT_DIR = Path(__file__).resolve().parent
+_ACTIVE_DIR = OUT_DIR
+
+
+def _write_json(name, data):
+    with (_ACTIVE_DIR / name).open("w") as f:
+        json.dump(data, f, indent=2, allow_nan=False)
 
 
 def alt_cases(inputs, ref):
@@ -37,23 +45,25 @@ def r_wilcox(x, y, paired, alt, exact=False):
     p-value, Hodges-Lehmann estimate and the finite CI bounds. ci_null is True
     when R lowers the confidence level ("not achievable") or returns NaN
     bounds; the bound R then reports is not a 95% bound, so none is stored."""
-    import subprocess
-    import tempfile
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "in.json"
-        path.write_text(json.dumps({"x": list(x), "y": list(y)}))
+        path.write_text(json.dumps({"x": list(x), "y": list(y)}, allow_nan=False))
         code = (
-            f'suppressMessages(library(jsonlite));d<-fromJSON("{path}");w<-FALSE;'
-            f'r<-withCallingHandlers(wilcox.test(d$x,d$y,paired={str(paired).upper()},'
-            f'exact={str(exact).upper()},correct=TRUE,conf.int=TRUE,alternative="{alt}",'
+            "args<-commandArgs(trailingOnly=TRUE);"
+            "suppressMessages(library(jsonlite));d<-fromJSON(args[1]);w<-FALSE;"
+            "r<-withCallingHandlers(wilcox.test(d$x,d$y,paired=as.logical(args[2]),"
+            "exact=as.logical(args[3]),correct=TRUE,conf.int=TRUE,alternative=args[4],"
             'tol.root=1e-12),warning=function(m){if(grepl("not achievable",conditionMessage(m)))'
             'w<<-TRUE;invokeRestart("muffleWarning")});ci<-r$conf.int;'
-            'out<-list(statistic=unname(r$statistic),p_value=r$p.value,'
-            'estimate=unname(r$estimate),ci_null=w||any(is.nan(ci)));'
-            'if(!out$ci_null){if(is.finite(ci[1]))out$ci_lo<-ci[1];if(is.finite(ci[2]))out$ci_hi<-ci[2]};'
-            'cat(toJSON(out,auto_unbox=TRUE,digits=NA))')
-        out = subprocess.run(["Rscript", "-e", code], capture_output=True,
-                             text=True, check=True).stdout
+            "out<-list(statistic=unname(r$statistic),p_value=r$p.value,"
+            "estimate=unname(r$estimate),ci_null=w||any(is.nan(ci)));"
+            "if(!out$ci_null){if(is.finite(ci[1]))out$ci_lo<-ci[1];if(is.finite(ci[2]))out$ci_hi<-ci[2]};"
+            "cat(toJSON(out,auto_unbox=TRUE,digits=NA))"
+        )
+        out = subprocess.run(
+            ["Rscript", "--vanilla", "-e", code, str(path), str(paired).upper(), str(exact).upper(), str(alt)],
+            capture_output=True, text=True, check=True,
+        ).stdout
         return json.loads(out)
 
 
@@ -91,8 +101,7 @@ def gen_special():
         gamma_tests.append({"a": a, "x": x_gamma, "y": vals})
     data["gammainc"] = gamma_tests
 
-    with (OUT_DIR / "special.json").open("w") as f:
-        json.dump(data, f, indent=2)
+    _write_json("special.json", data)
     print(f"  special.json: {len(x_lgamma)} lgamma + {len(beta_tests)} betainc + {len(gamma_tests)} gammainc")
 
 
@@ -204,8 +213,7 @@ def gen_distributions():
         }
     }
 
-    with (OUT_DIR / "distributions.json").open("w") as f:
-        json.dump(data, f, indent=2)
+    _write_json("distributions.json", data)
     sys.stdout.write("  distributions.json: normal, chisq, chisq_small_df, t, F, uniform\n")
 
 
@@ -261,8 +269,7 @@ def gen_linalg():
         sym_case("sym_16x16_repeated", S16_rep),
     ]
 
-    with (OUT_DIR / "linalg.json").open("w") as f:
-        json.dump(data, f, indent=2)
+    _write_json("linalg.json", data)
     sys.stdout.write(f"  linalg.json: 4x4 matrix ops + 3x3 solve + {len(data['eigen_jacobi'])} eigen_jacobi cases\n")
 
 
@@ -407,8 +414,7 @@ def gen_descriptive():
         "expected": np.corrcoef(Xm, rowvar=False).tolist(),
     }
 
-    with (OUT_DIR / "descriptive.json").open("w") as f:
-        json.dump(data, f, indent=2)
+    _write_json("descriptive.json", data)
     n_cases = sum(len(v) if isinstance(v, list) else 1 for v in data.values())
     print(f"  descriptive.json: {n_cases} test groups across {len(data)} functions")
 
@@ -677,8 +683,7 @@ def gen_htest():
         [{"x": 60, "n": 100, "p0": 0.5}, {"x": 45, "n": 100, "p0": 0.5}, {"x": 530, "n": 1000, "p0": 0.5}],
         proptest_alt_ref)
 
-    with (OUT_DIR / "htest.json").open("w") as f:
-        json.dump(data, f, indent=2)
+    _write_json("htest.json", data)
     n_cases = sum(len(v) for v in data.values())
     print(f"  htest.json: {n_cases} test groups across {len(data)} functions")
 
@@ -924,8 +929,7 @@ def gen_nonparam():
          {"x": [1.5, 1.0, 1.5, 1.0, -0.5, -1.5, 1.5], "y": [0.0] * 7}],
         paired=True)
 
-    with (OUT_DIR / "nonparam.json").open("w") as f:
-        json.dump(data, f, indent=2)
+    _write_json("nonparam.json", data)
     n_cases = sum(len(v) for v in data.values())
     print(f"  nonparam.json: {n_cases} test groups across {len(data)} functions")
 
@@ -967,17 +971,20 @@ def r_dwtest_pvalue(X, y, alternative="greater"):
 
     Pan's exact method below n=100, a normal approximation above.
     """
-    import subprocess
-    import tempfile
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "d.csv"
         np.savetxt(path, np.column_stack([y, X[:, 1:]]), delimiter=",")
-        code = ('suppressMessages(library(lmtest));'
-                f'd<-read.csv("{path}",header=FALSE);'
-                'm<-lm(V1~.,data=d);'
-                f'cat(format(dwtest(m,alternative="{alternative}")$p.value,digits=15))')
-        out = subprocess.run(["Rscript", "-e", code], capture_output=True,
-                             text=True, check=True).stdout
+        code = (
+            "args<-commandArgs(trailingOnly=TRUE);"
+            "suppressMessages(library(lmtest));"
+            "d<-read.csv(args[1],header=FALSE);"
+            "m<-lm(V1~.,data=d);"
+            "cat(format(dwtest(m,alternative=args[2])$p.value,digits=15))"
+        )
+        out = subprocess.run(
+            ["Rscript", "--vanilla", "-e", code, str(path), str(alternative)],
+            capture_output=True, text=True, check=True,
+        ).stdout
         return float(out)
 
 
@@ -1080,8 +1087,7 @@ def gen_diagnostics():
     data["jarque_bera"] = {"statistic": float(jb_res.statistic),
                            "df": 2, "p_value": float(jb_res.pvalue)}
 
-    with (OUT_DIR / "diagnostics.json").open("w") as f:
-        json.dump(data, f, indent=2)
+    _write_json("diagnostics.json", data)
     print(f"  diagnostics.json: 1 dataset + {len(data) - 1} diagnostic groups")
 
 
@@ -1163,8 +1169,7 @@ def gen_dist_extra():
         }
     data["expon"] = exp_groups
 
-    with (OUT_DIR / "dist_extra.json").open("w") as f:
-        json.dump(data, f, indent=2)
+    _write_json("dist_extra.json", data)
     n_dists = len(data)
     n_groups = sum(len(g) for g in data.values())
     print(f"  dist_extra.json: {n_groups} groups across {n_dists} distributions")
@@ -1172,12 +1177,20 @@ def gen_dist_extra():
 
 if __name__ == "__main__":
     print("Generating qstats reference values...")
-    gen_special()
-    gen_distributions()
-    gen_linalg()
-    gen_descriptive()
-    gen_htest()
-    gen_nonparam()
-    gen_diagnostics()
-    gen_dist_extra()
+    with tempfile.TemporaryDirectory(dir=OUT_DIR) as tmp:
+        stage = Path(tmp)
+        _ACTIVE_DIR = stage
+        try:
+            gen_special()
+            gen_distributions()
+            gen_linalg()
+            gen_descriptive()
+            gen_htest()
+            gen_nonparam()
+            gen_diagnostics()
+            gen_dist_extra()
+        finally:
+            _ACTIVE_DIR = OUT_DIR
+        for staged in sorted(stage.glob("*.json")):
+            staged.replace(OUT_DIR / staged.name)
     print("Done. All reference JSON files generated.")

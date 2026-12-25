@@ -113,6 +113,8 @@
 .tst.assert["assert_approx rejects negative tol on fuzzy match";not .tst._approx_ok[5f;5f+1e-15;-1e-12]];
 .tst.assert["assert_approx rejects infinite tol";not .tst._approx_ok[1f;1e100;0wf]];
 .tst.assert["assert_approx rejects sub-1e-14 diff exceeding tol";not .tst._approx_ok[1f;1f+5e-15;1e-15]];
+.tst.assert["assert_approx rejects unequal 64-bit longs at tol=0";not .tst._approx_ok[9007199254740992;9007199254740993;0f]];
+.tst.assert["assert_approx accepts equal 64-bit longs at tol=0";.tst._approx_ok[9007199254740993;9007199254740993;0f]];
 .tst.assert["assert_approx rejects 0W vs finite float";not .tst._approx_ok[0W;9.223372036854776e18;1e-12]];
 .tst.assert["assert_approx accepts 0W vs 0w";.tst._approx_ok[0W;0w;1e-12]];
 .tst.assert["assert_approx accepts -0W vs -0w";.tst._approx_ok[-0W;-0w;1e-12]];
