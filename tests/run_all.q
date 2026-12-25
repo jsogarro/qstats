@@ -3,7 +3,14 @@
 / Exit code: 0 = all pass, 1 = any fail
 
 / Load library (QSTATS_LIB names another build of it, e.g. the single-file bundle)
-system "l ",{$[count x;x;"src/load.q"]} getenv `QSTATS_LIB;
+{[p]
+  if[not " " in p;:system "l ",p];
+  d:{$[count x;x;"/"=first y;"/";"."]}[1_string first ` vs s:hsym `$p;p];
+  if[not 11h=type key hsym `$(d,"/.");'p,". OS reports: No such file or directory"];
+  cd:{system "cd ",($["/"=first x;"";"./"]),x,"/."};
+  o:system "cd"; cd d; r:@[{system "l ",x;`ok};string last ` vs s;{x}]; cd o;
+  if[not r~`ok;'r];
+ } {$[count x;x;"src/load.q"]} getenv `QSTATS_LIB;
 
 / Test framework
 .tst.pass:0;

@@ -57,6 +57,10 @@ check "no file path recorded in empty dir: src/ not created on disk" / "^OK$" ec
 check "trailing space in path: in-repo load" "$T/trail " "SMOKE OK" q "$T/in.q" -q
 ghost=OK; [ -e "$T/trail" ] && ghost=CREATED
 check "trailing space in path: no ghost directory created" / "^OK$" echo "$ghost"
+printf '.t.cwd:system "cd";\n\\l src/load.q\n.dist.pnorm:{[x;m;s] 0n};\n\\l %s\n' "$T/smoke.q" > "$T/nan.q"
+nan_out=$(cd "$T/repo" && q "$T/nan.q" -q </dev/null 2>&1); nan_rc=$?
+nan_last=$(printf '%s\n' "$nan_out" | tail -1)
+check "smoke.q rejects NaN with exit 1 and SMOKE FAIL" / "^rc=1 SMOKE FAIL$" echo "rc=$nan_rc $nan_last"
 
 echo "== bundle"
 v=$(sed -n 's/^## \[\([0-9.]*\)\].*/\1/p' "$T/repo/CHANGELOG.md" | head -1)
@@ -80,9 +84,12 @@ echo "== full suite"
 src_line=$(cd "$T/repo" && q tests/run_all.q -q </dev/null 2>&1 | grep 'RESULTS:')
 mv "$T/repo/src" "$T/repo/src.hidden"
 bun_line=$(cd "$T/repo" && QSTATS_LIB="$T/b/qstats.q" q tests/run_all.q -q </dev/null 2>&1 | grep 'RESULTS:')
+sp_out=$(cd "$T/repo" && QSTATS_LIB="$T/sp ace/lib/qstats.q" q tests/run_all.q -q </dev/null 2>&1); sp_rc=$?
+sp_line=$(printf '%s\n' "$sp_out" | grep 'RESULTS:')
 check "suite passes from src/:$src_line" / "passed, 0 failed" echo "$src_line"
 check "suite passes against the bundle with src/ hidden:$bun_line" / "passed, 0 failed" echo "$bun_line"
-same=DIFFERENT; [ -n "$src_line" ] && [ "$src_line" = "$bun_line" ] && same=SAME
+check "suite passes when QSTATS_LIB path contains a space:$sp_line" / "^rc=0 .*RESULTS: [1-9][0-9]* passed, 0 failed" echo "rc=$sp_rc $sp_line"
+same=DIFFERENT; [ -n "$src_line" ] && [ "$src_line" = "$bun_line" ] && [ "$src_line" = "$sp_line" ] && same=SAME
 check "bundle and src/ run the same tests" / "^SAME$" echo "$same"
 
 rm -rf "$T"
