@@ -562,7 +562,7 @@
        vv:xexp[1f+c*z;3];
        if[vv>0f;
          u:first 1?1f;
-         if[(log u)<((0.5*z*z)+d)-d*vv*1f-log vv;
+         if[(log u)<(((0.5*z*z)+d)-d*vv)+d*log vv;
            accepted:1b;
            result:d*vv]]];
      result%bb]
@@ -572,7 +572,7 @@
   .dist.validate[nn>=0;"n must be non-negative"];
   .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
   .dist.validate[(aa>0f) and bb>0f;"alpha and beta must be positive"];
-  .dist.rgamma_scalar[aa;bb] each til nn
+  .dist.rgamma_scalar[;bb] each nn#aa
  };
 
 /=============================================================================
@@ -665,22 +665,21 @@
  };
 .dist.qpois:{[pp;lam] .dist.qpois_scalar[;lam] each pp};
 
-/ Poisson random variates via Knuth's multiplicative algorithm. Slow for
-/ very large lambda but correct.
+/ Poisson random variates via Knuth's multiplicative algorithm, in log space
+/ because exp neg lam underflows above lam ~745. O(lambda) per draw.
 .dist.rpois_scalar:{[lam]
-  L:exp neg lam;
   k:0;
-  p:1f;
-  while[p>L;
+  s:0f;
+  while[s<lam;
     k+:1;
-    p*:first 1?1f];
+    s-:log first 1?1f];
   k-1
  };
 .dist.rpois:{[nn;lam]
   .dist.validate[nn>=0;"n must be non-negative"];
   .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
   .dist.validate[lam>0f;"lambda must be positive"];
-  .dist.rpois_scalar[lam] each til nn
+  .dist.rpois_scalar each nn#lam
  };
 
 /=============================================================================
