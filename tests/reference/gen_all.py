@@ -914,8 +914,8 @@ def dw_exact_pvalue(X, dw_stat):
     return 0.5 - val / np.pi
 
 
-def r_dwtest_pvalue(X, y):
-    """P(DW <= d) from R lmtest::dwtest(alternative='greater'), default method.
+def r_dwtest_pvalue(X, y, alternative="greater"):
+    """p-value from R lmtest::dwtest(alternative=), default method; greater is P(DW <= d).
 
     Pan's exact method below n=100, a normal approximation above.
     """
@@ -928,7 +928,7 @@ def r_dwtest_pvalue(X, y):
         code = ('suppressMessages(library(lmtest));'
                 f'd<-read.csv("{path}",header=FALSE);'
                 'm<-lm(V1~.,data=d);'
-                'cat(format(dwtest(m,alternative="greater")$p.value,digits=15))')
+                f'cat(format(dwtest(m,alternative="{alternative}")$p.value,digits=15))')
         out = subprocess.run(["Rscript", "-e", code], capture_output=True,
                              text=True, check=True).stdout
         return float(out)
@@ -1002,6 +1002,14 @@ def gen_diagnostics():
     data["durbin_watson_large"] = {
         "X": Xl[:, 1:].tolist(), "y": yl.tolist(), "durbin_watson": dwl,
         "exact_pvalue": dw_exact_pvalue(Xl, dwl),
+    }
+
+    # Alternatives (wave 10). n=30: lmtest exact. n=1000: the Imhof value P
+    # with lmtest's definitions less = 1 - P, two.sided = 2 min(P, 1 - P).
+    pl = data["durbin_watson_large"]["exact_pvalue"]
+    data["durbin_watson_alt"] = {
+        "n30": {a: r_dwtest_pvalue(X, y, a) for a in ("greater", "less", "two.sided")},
+        "n1000": {"greater": pl, "less": 1 - pl, "two.sided": 2 * min(pl, 1 - pl)},
     }
 
     bp = het_breuschpagan(model.resid, X)

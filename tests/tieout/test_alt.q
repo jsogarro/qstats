@@ -87,3 +87,21 @@ refn:.j.k raze read0 `:tests/reference/nonparam.json;
 -1 "\nHodges-Lehmann confidence intervals:";
 .tst.run_hl_cases["mannwhitney_hl";refn`mannwhitney_hl;.htest.mannwhitney_alt;.htest.hl_shift];
 .tst.run_hl_cases["wilcoxon_hl";refn`wilcoxon_hl;.htest.wilcoxon_alt;.htest.hl_pseudomedian];
+
+/ Durbin-Watson alternatives: greater = P(DW <= d), less = 1 - that,
+/ two.sided = 2 min(p, 1 - p) (lmtest). n=30 vs lmtest exact (Pan): the beta
+/ approximation is 9.7e-4 off, tol 2e-3. n=1000 vs the Imhof exact value:
+/ 2.8e-7 off, tol 1e-6. 2 min(p, 1 - p) doubles the error, so two.sided gets 2*tol.
+.tst.run_dw_alt:{[nm;m;ex;tol]
+  {[nm;m;ex;tol;a]
+    res:.diag.durbin_watson_alt[m;a];
+    .tst.assert_approx[nm,"/",string[a]," p_value";res`p_value;ex a;$[a=`two.sided;2f*tol;tol]];
+    .tst.assert_equal[nm,"/",string[a]," alternative";res`alternative;string a]
+   }[nm;m;ex;tol] each `greater`less`two.sided;
+ };
+
+-1 "\nDurbin-Watson alternatives:";
+refd:.j.k raze read0 `:tests/reference/diagnostics.json;
+dw_big:refd`durbin_watson_large;
+.tst.run_dw_alt["durbin_watson_alt n=30";.lm.fit["f"$refd[`dataset;`X];"f"$refd[`dataset;`y]];refd[`durbin_watson_alt;`n30];2e-3];
+.tst.run_dw_alt["durbin_watson_alt n=1000";.lm.fit[((count dw_big`y)#1f),'"f"$dw_big`X;"f"$dw_big`y];refd[`durbin_watson_alt;`n1000];1e-6];

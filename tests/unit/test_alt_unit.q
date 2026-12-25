@@ -112,3 +112,12 @@ hl_bigp:4473?1f;
 .tst.assert["wilcoxon above the cap is fast";1000>value"\\t .htest.wilcoxon_alt[hl_bigp;0f*hl_bigp;`two.sided]"];
 / zero differences are dropped first, as R does: d = 1 2 gives 1.5 (R: 1.5)
 .tst.assert_approx["hl_pseudomedian drops zero differences";.htest.hl_pseudomedian[1 2 0 0f;0 0 0 0f];1.5;1e-12];
+
+/ durbin_watson_alt: alt validation, the existing n = p + 1 check, delegate.
+-1 "\ndurbin_watson_alt:";
+dw_m:.lm.fit[(8#1f),'1 2 3 4 5 6 7 8f;1 3 2 5 4 6 8 7f];
+.tst.assert_signal["durbin_watson_alt `two-sided";{.diag.durbin_watson_alt[dw_m;`$"two-sided"]};"invalid_arg: alternative must be one of*"];
+.tst.assert_signal["durbin_watson_alt `up";{.diag.durbin_watson_alt[dw_m;`up]};"invalid_arg: alternative must be one of*"];
+.tst.assert_signal["durbin_watson_alt string";{.diag.durbin_watson_alt[dw_m;"less"]};"invalid_arg: alternative must be one of*"];
+.tst.assert_signal["durbin_watson_alt n = p + 1";{.diag.durbin_watson_alt[.lm.fit[(1 1f;1 2f;1 4f);1 2.5 2f];`less]};"invalid_arg: durbin_watson needs n > p + 1"];
+.tst.assert_equal["durbin_watson = durbin_watson_alt greater";.diag.durbin_watson dw_m;.diag.durbin_watson_alt[dw_m;`greater]];
