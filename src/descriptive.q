@@ -55,7 +55,7 @@
 / Trimmed mean: discard `tr` fraction from each tail, then average.
 / Parameter is named `tr` (not `trim`) because `trim` is a q builtin.
 .desc.trimmed_mean:{[x;tr]
-  .desc.validate[$[(0>type tr) and (abs type tr) within 5 9h; (tr>=0f) and tr<0.5; 0b];"trim fraction must be in [0, 0.5)"];
+  .desc.validate[$[(0>type tr) and (abs type tr) within 5 9h; (("f"$tr)>=0f) and 0f<0.5-"f"$tr; 0b];"trim fraction must be in [0, 0.5)"];
   v:$[0>type x; enlist x; x];
   n:count v;
   .desc.validate[n>0;"x must be non-empty"];
@@ -63,9 +63,18 @@
   is_num:$[vt in 5 6 7 8 9h; 1b; 0h=vt; all (type each v) in -5 -6 -7 -8 -9h; 0b];
   .desc.validate[is_num;"x must be numeric"];
   if[any null v; :0n];
-  s:$[0h=type v; "f"$v; v];
+  s:$[5h=vt; ?[0Wh=abs v; ?[v>0h;0w;-0w]; "f"$v];
+      6h=vt; ?[0Wi=abs v; ?[v>0i;0w;-0w]; "f"$v];
+      7h=vt; ?[0W=abs v; ?[v>0;0w;-0w]; "f"$v];
+      0h=vt; {[a]
+        ta:type a;
+        $[-5h=ta; $[0Wh=abs a; $[a>0h;0w;-0w]; "f"$a];
+          -6h=ta; $[0Wi=abs a; $[a>0i;0w;-0w]; "f"$a];
+          -7h=ta; $[0W=abs a; $[a>0;0w;-0w]; "f"$a];
+          "f"$a]} each v;
+      "f"$v];
   k:`long$floor ("f"$tr)*n;
-  avg "f"$(asc s)[k+til n-2*k]
+  avg (asc s)[k+til n-2*k]
  };
 
 /=============================================================================
