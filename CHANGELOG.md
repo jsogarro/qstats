@@ -4,6 +4,19 @@ All notable changes to qstats are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] — 2026-12-25
+
+### Fixed
+
+- `.diag.white_test` solves the auxiliary regression via column-pivoted Householder QR and sets `df = rank(X_aug) - 1`, fixing singular/collinear auxiliary designs (such as 0/1 indicator regressors where `d² = d`) and wide designs (more auxiliary columns than rows, such as Longley); validates that `X` has at least two columns including a constant and a non-constant predictor.
+- `.diag.rsquared` detects explicit and implicit constants in `X` and computes uncentered `R²` (`1 − RSS / ∑y²`) and adjusted `R²` (`1 − (1 − R²) · n / (n − p)`) when no constant is present, matching statsmodels `OLSResults`.
+- `.lm.fit` (and `.diag.breusch_pagan`) uses column-pivoted Householder QR instead of normal equations `(XᵀX)⁻¹ Xᵀy`, computing `leverage` from `Q` and `XtX_inv` from `R⁻¹` so ill-conditioned designs (such as Longley) match statsmodels OLS within `1e-8` relative error.
+- `.dist.pnorm` uses W. J. Cody's (1969) rational Chebyshev `erfc` approximation with split-exponent scaling instead of Abramowitz & Stegun 7.1.26, reducing body error from `~2.3e-7` to `≤ 1e-15` and accurately resolving extreme tails out to `z = -37` (propagating to `.htest.proptest`, `.htest.mannwhitney`, `.htest.wilcoxon`, and their `_alt` siblings).
+- `.la.det` replaces `O(n!)` recursive cofactor expansion with `O(n³)` LU decomposition with partial pivoting, log-domain overflow/underflow fallback, and square finite input validation.
+- `.dist.dbinom` returns the exact point-mass PMF at `p = 0` (`1` at `k = 0`) and `p = 1` (`1` at `k = n`) instead of `0n`, and removes dead duplicate `lnbinom` lines.
+- `.htest.chisq_gof` rejects non-positive expected counts and negative observed counts, and `.htest.chisq_ind` rejects negative entries and zero row or column totals, signaling `'invalid_arg`.
+- `.desc.trimmed_mean` signals `'invalid_arg: x must be non-empty` on empty input instead of returning `0n`, matching `statsmodels.stats.robust_compare.trim_mean` and `.desc.quantile_scalar`.
+
 ## [1.1.0] — 2026-12-25
 
 ### Added

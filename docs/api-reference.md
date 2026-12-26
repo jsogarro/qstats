@@ -45,6 +45,7 @@ Source: `src/distributions.q`. Every distribution exposes four functions followi
 **Algorithm notes:**
 
 - `qchisq` solves in `log(x)` via safeguarded **Halley's method** (3rd-order) with Wilson-Hilferty (`df >= 2`) or small-`x` gamma-series initial guess, bisection fallback, Temme (1979) uniform asymptotic `gammainc` for `a ≥ 1e5`, direct upper-tail `Q` residuals for `p > 0.5`, and a direct Wilson-Hilferty return for `df ≥ 1e12`. Supports all finite scalar `df > 0` (absolute error ≤ 1e-10 vs scipy for `df ∈ [0.1, 20]`, relative error ≤ 1e-9 across tested `df` up to `1e10` and `p ∈ [1e-12, 1 - 1e-12]`, returning `0f` when the true quantile underflows IEEE-754 float64). `qt` uses Halley's method with normal or Cornish-Fisher initial guesses and a Newton fallback near a zero Halley denominator. `qf`, `qbeta`, and `qgamma` use safeguarded **Newton-Raphson** with bisection fallback (tie-out tolerance ≤ 1e-6; ≤ 5e-8 on `qt` extreme tails).
+- `pnorm` uses W. J. Cody's (1969) piecewise rational Chebyshev `erfc` approximation with split-exponent scaling (≤ 1e-15 absolute error in `[-4, 4]` and accurate extreme tails out to `z = -37`, matching `scipy.stats.norm.cdf` within `1e-12` relative error). `dbinom` returns the exact point-mass PMF at `p = 0` (`1` at `k = 0`) and `p = 1` (`1` at `k = n`).
 - `qnorm` uses Acklam's piecewise rational approximation.
 - `qbinom`, `qpois` use binary search on the CDF.
 - `rnorm` uses Box-Muller; `rgamma` uses Marsaglia-Tsang (2000) with cancellation-free acceptance and direct Wilson-Hilferty expansion for `alpha ≥ 1e15`; `rchisq` fast-paths `df = 1` (squared normals) and `df = 2` (`rexp[n; 0.5]`) and otherwise draws from `rgamma[n; df/2; 0.5]` (supporting any finite `df > 0`, inherited by `rt` and `rf`, with log-space draws for `df < 2` to avoid underflow); `rbinom` is sum-of-Bernoullis; `rpois` implements Knuth's algorithm in log space (`O(λ)` per draw).
@@ -61,7 +62,7 @@ Source: `src/linalg.q`
 | `diag` | `[mat]` | Diagonal of a square matrix |
 | `diag_matrix` | `[vec]` | Diagonal matrix from a vector |
 | `trace` | `[mat]` | Sum of diagonal entries |
-| `det` | `[mat]` | Determinant |
+| `det` | `[mat]` | Determinant of a non-empty square finite numeric matrix via LU decomposition with partial pivoting (`O(n³)`) with log-domain overflow/underflow fallback; signals `det: empty matrix`, `det: mat must be a square matrix`, or `det: non-finite input` |
 | `solve` | `[A; b]` | Solve `A x = b` via `(inv A) mmu b` |
 | `crossprod` | `[X]` | `X' X` |
 | `outer` | `[x; y]` | Outer product `x · y'` |
@@ -84,7 +85,7 @@ Source: `src/descriptive.q`
 | `mean` | `[x]` | Arithmetic mean |
 | `median` | `[x]` | 50th percentile (type-7) |
 | `mode` | `[x]` | Most frequent value(s) |
-| `trimmed_mean` | `[x; tr]` | Mean after discarding `tr` fraction from each tail |
+| `trimmed_mean` | `[x; tr]` | Mean after discarding `tr` fraction from each tail; requires non-empty `x` and `tr ∈ [0, 0.5)` (raises `'invalid_arg` otherwise, matching `statsmodels.stats.robust_compare.trim_mean`) |
 
 ### Dispersion
 
@@ -150,8 +151,8 @@ Nine tests compute real confidence intervals; the rest return `(0n; 0n)` where a
 | `welch` | `[x; y]` | Welch's t-test (unequal variance, Satterthwaite df) | Yes (mean difference) |
 | `ttest_paired` | `[x; y]` | Paired t-test (reduces to `ttest1` on differences) | Yes (paired mean diff) |
 | `ftest` | `[x; y]` | F-test for variance ratio | Yes (F-quantile-inverted) |
-| `chisq_gof` | `[observed; expected]` | Chi-squared goodness-of-fit | No (omnibus) |
-| `chisq_ind` | `[matrix]` | Chi-squared test of independence on an `r × c` numeric contingency matrix (list of row vectors, e.g. from `.desc.crosstab`; Yates' correction on 2×2) | No (omnibus) |
+| `chisq_gof` | `[observed; expected]` | Chi-squared goodness-of-fit; requires `k ≥ 2`, non-negative `observed`, and strictly positive `expected` (raises `'invalid_arg` otherwise) | No (omnibus) |
+| `chisq_ind` | `[matrix]` | Chi-squared test of independence on an `r × c` numeric contingency matrix (list of row vectors, e.g. from `.desc.crosstab`; Yates' correction on 2×2); requires non-negative entries and strictly positive row and column totals (raises `'invalid_arg` otherwise) | No (omnibus) |
 | `anova1` | `[y; groups]` | One-way ANOVA F-test | No (omnibus) |
 | `cortest` | `[x; y]` | Pearson correlation t-test | Yes (Fisher z transform) |
 | `proptest` | `[x; n; p0]` | One-proportion z-test | Yes (Wilson score CI) |
@@ -178,9 +179,9 @@ Source: `src/diagnostics.q`
 
 | Function | Signature | Description |
 |---|---|---|
-| `fit` | `[X; y]` | Minimal OLS: returns a model dictionary `{X, y, beta, residuals, fitted, leverage, n, p, rss, tss, XtX_inv}` consumed by `.diag.*` |
+| `fit` | `[X; y]` | Minimal OLS via column-pivoted Householder QR (validates `n > p` and full column rank; computes `leverage` from `Q` and `XtX_inv` from `R⁻¹` without forming `XᵀX`): returns a model dictionary `{X, y, beta, residuals, fitted, leverage, n, p, rss, tss, XtX_inv}` consumed by `.diag.*` |
 
-**Note:** `.lm.fit` does not add or validate an intercept column. Supply an intercept as column 0 (typically `(n#1f),'X_raw`) for the documented `.diag.*` functions (`rsquared`, `breusch_pagan`, `white_test`, and `vif` assume an intercept is present, and `vif` always skips column 0).
+**Note:** `.lm.fit` does not add or validate an intercept column. `.diag.rsquared` detects explicit or implicit constants automatically and falls back to uncentered `R²` when none is present; supply an intercept as column 0 (typically `(n#1f),'X_raw`) for `breusch_pagan`, `white_test`, and `vif` (`vif` always skips column 0).
 
 ---
 
@@ -209,8 +210,8 @@ Source: `src/diagnostics.q`. All accept a model dict returned by `.lm.fit`.
 
 | Function | Signature | Returns |
 |---|---|---|
-| `breusch_pagan` | `[model]` | Standard `.htest` dict — Koenker's studentized LM = n · R² (matches statsmodels default) |
-| `white_test` | `[model]` | Standard `.htest` dict — auxiliary regression includes X, X², and pairwise cross-products of non-constant columns |
+| `breusch_pagan` | `[model]` | Standard `.htest` dict — Koenker's studentized LM = n · R² solved via column-pivoted Householder QR (matches statsmodels default) |
+| `white_test` | `[model]` | Standard `.htest` dict — auxiliary regression includes X, X², and pairwise cross-products of non-constant columns, solved via column-pivoted Householder QR with `df = rank(X_aug) - 1` (handles collinear indicators and wide designs; requires a constant column and at least one non-constant predictor, raising `'invalid_arg` otherwise) |
 
 ### Normality of residuals
 
@@ -222,7 +223,7 @@ Source: `src/diagnostics.q`. All accept a model dict returned by `.lm.fit`.
 
 | Function | Signature | Returns |
 |---|---|---|
-| `rsquared` | `[model]` | Dictionary `{rsq, adj_rsq}` |
+| `rsquared` | `[model]` | Dictionary `{rsq, adj_rsq}` — centered TSS with `n − 1` when `X` contains an explicit or implicit constant, uncentered TSS with `n` otherwise (matching statsmodels `OLSResults`) |
 | `aic` | `[model]` | Akaike information criterion (full statsmodels formula with normal-error log-likelihood) |
 | `bic` | `[model]` | Bayesian information criterion |
 
