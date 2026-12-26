@@ -128,14 +128,28 @@
 / 3. Chi-Squared Tests
 /=============================================================================
 
+.htest._is_num_vec:{[v] t:type v; (t in 5 6 7 8 9h) or (0h=t) and (0<count v) and all (type each v) in -5 -6 -7 -8 -9h};
+.htest._has_iinf:{[v]
+  t:type v;
+  $[5h=t; any 0Wh=abs v;
+    6h=t; any 0Wi=abs v;
+    7h=t; any 0W=abs v;
+    0h=t; any {[x] tx:type x; $[-5h=tx; 0Wh=abs x; -6h=tx; 0Wi=abs x; -7h=tx; 0W=abs x; 0b]} each v;
+    0b]
+ };
+
 / Chi-squared goodness-of-fit: sum (O - E)^2 / E, df = k - 1.
 .htest.chisq_gof:{[observed;expected]
+  .htest.validate[.htest._is_num_vec[observed] and .htest._is_num_vec expected;"observed and expected must be 1-D numeric vectors"];
   .htest.validate[(count observed)=count expected;"observed and expected must have the same length"];
   k:count observed;
   .htest.validate[k>1;"chisq_gof requires at least 2 categories"];
-  .htest.validate[all observed>=0f;"observed counts must be non-negative"];
-  .htest.validate[all expected>0f;"expected counts must be positive"];
-  chi:sum ((observed-expected) xexp 2)%expected;
+  .htest.validate[(not .htest._has_iinf observed) and not .htest._has_iinf expected;"counts must be finite"];
+  obs:"f"$observed;
+  expc:"f"$expected;
+  .htest.validate[all (obs>=0f) and obs<0w;"observed counts must be finite and non-negative"];
+  .htest.validate[all (expc>0f) and expc<0w;"expected counts must be finite and positive"];
+  chi:sum ((obs-expc) xexp 2)%expc;
   df:k-1;
   pval:last .special._gammainc_pq[df%2f;chi%2f];
   `statistic`df`p_value`method`alternative`ci!(chi;df;pval;"Chi-squared goodness-of-fit test";"two.sided";(0n;0n))
@@ -147,16 +161,21 @@
 / chisq.test and scipy's chi2_contingency defaults): replace |O - E| with
 / max(0, |O - E| - 0.5) before squaring.
 .htest.chisq_ind:{[tbl]
+  .htest.validate[(0h=type tbl) and 1<count tbl;"chisq_ind requires at least a 2x2 table"];
   r:count tbl;
   c:count first tbl;
-  .htest.validate[(r>1) and c>1;"chisq_ind requires at least a 2x2 table"];
-  .htest.validate[all (raze tbl)>=0f;"contingency table entries must be non-negative"];
-  rowtot:sum each tbl;
-  coltot:sum tbl;
+  .htest.validate[(c>1) and all (.htest._is_num_vec each tbl) and c=count each tbl;"chisq_ind requires a rectangular 2-D numeric matrix of at least 2x2"];
+  .htest.validate[not any .htest._has_iinf each tbl;"contingency table entries must be finite"];
+  M:"f"$tbl;
+  flat:raze M;
+  .htest.validate[all (flat>=0f) and flat<0w;"contingency table entries must be finite and non-negative"];
+  rowtot:sum each M;
+  coltot:sum M;
   .htest.validate[(all rowtot>0f) and all coltot>0f;"row and column totals must be positive"];
   grand:sum rowtot;
-  expected:(rowtot*/:\:coltot)%grand;
-  diff:abs tbl-expected;
+  .htest.validate[grand<0w;"contingency table total must be finite"];
+  expected:(rowtot%grand)*/:\:coltot;
+  diff:abs M-expected;
   if[(r=2) and c=2; diff:0f|diff-0.5];
   chi:sum raze (diff xexp 2)%expected;
   df:(r-1)*c-1;

@@ -563,9 +563,13 @@ def gen_htest():
 
     table_2x2 = [[10, 15], [20, 25]]
     table_3x3 = [[10, 20, 15], [12, 18, 20], [15, 22, 18]]
+    table_2x2_zero = [[10, 0], [5, 20]]
+    table_3x2_zero = [[2, 1], [1, 1], [0, 1]]
     data["chisq_ind"] = [
         {"table": table_2x2, **ind_ref(table_2x2)},
         {"table": table_3x3, **ind_ref(table_3x3)},
+        {"table": table_2x2_zero, **ind_ref(table_2x2_zero)},
+        {"table": table_3x2_zero, **ind_ref(table_3x2_zero)},
     ]
 
     # ----- ANOVA -----
