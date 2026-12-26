@@ -289,8 +289,22 @@ def gen_linalg():
         sym_case("sym_16x16_repeated", S16_rep),
     ]
 
+    det_rng = np.random.default_rng(2027)
+    det_mats = [
+        ("det_1x1", np.array([[7.5]])),
+        ("det_2x2_pivot", np.array([[0.0, 2.0], [3.0, 4.0]])),
+        ("det_3x3_singular", np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]])),
+        ("det_8x8", det_rng.standard_normal((8, 8))),
+        ("det_16x16", det_rng.standard_normal((16, 16))),
+        ("det_20x20", det_rng.standard_normal((20, 20))),
+    ]
+    data["det_cases"] = [
+        {"name": nm, "A": M.tolist(), "det": float(np.linalg.det(M))}
+        for nm, M in det_mats
+    ]
+
     _write_json("linalg.json", data)
-    sys.stdout.write(f"  linalg.json: 4x4 matrix ops + 3x3 solve + {len(data['eigen_jacobi'])} eigen_jacobi cases\n")
+    sys.stdout.write(f"  linalg.json: 4x4 matrix ops + 3x3 solve + {len(data['eigen_jacobi'])} eigen_jacobi + {len(data['det_cases'])} det cases\n")
 
 
 def gen_descriptive():
