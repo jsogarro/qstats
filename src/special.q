@@ -423,12 +423,11 @@
   if[y<1e-100;
     ly:log y;
     x:(neg .special._acklam_tail_lp ly-0.6931471805599453)%.special._SQRT2;
-    c2sp:1f%.special._SQRT_PI_2;
     i:0;
     while[i<4;
       ex:.special._erfcx_pos x;
       g:((log ex)-x*x)-ly;
-      x+:g*ex%c2sp;
+      x+:g*ex*.special._SQRT_PI_2;
       i+:1];
     :x];
   x:(neg .special._acklam_lo 0.5*y)%.special._SQRT2;

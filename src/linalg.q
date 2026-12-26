@@ -166,7 +166,12 @@
  };
 
 / Scaled Euclidean norm (avoids intermediate overflow/underflow in sum x*x).
-.la._norm2:{[x] m:max abs x; $[0f=m; 0f; m*sqrt sum (x%m)*(x%m)]};
+.la._norm2:{[x]
+  m:max abs x;
+  $[0f=m; 0f;
+    (9h=type x) and m within 1e-100 1e145; sqrt x mmu x;
+    [y:x%m; m*sqrt y mmu y]]
+ };
 
 / Single-start power iteration on pre-scaled M; returns (converged; lam).
 .la._power_run:{[M;v;maxiter;tol]
@@ -228,16 +233,17 @@
  };
 
 / @desc 2-norm condition number: sigma_max / sigma_min via .la.svd.
-/ Handles exact diagonal and zero matrices directly; returns 0w when A is
-/ singular or numerically singular (sigma_min <= n * eps * sigma_max).
+/ Handles exact diagonal matrices directly (0w only if a diagonal entry is 0);
+/ otherwise delegates to .la._svd_raw and returns 0w when sigma_min <= n * eps * sigma_max.
 / @param mat:float[][] — non-empty square finite input matrix
 / @return float — 2-norm condition number (0w if singular)
 .la.cond:{[mat]
   A:.la._check_sq_finite[mat;"cond";"mat must be a square matrix";0b];
   d:abs .la.diag A;
   if[A~.la.diag_matrix .la.diag A; :$[0f=min d; 0w; (max d)%min d]];
-  if[0f=max abs raze A; :0w];
-  s:(.la.svd A)`s;
+  r:.la._svd_raw A;
+  if[0f=r`scale; :0w];
+  s:r`s;
   $[(0f=last s) or (last s)<=((count A)*.la._EPS)*first s; 0w; (first s)%last s]
  };
 
@@ -375,16 +381,12 @@
   (v; 2f%v2; neg mx*s)
  };
 
-/ Apply Householder reflector (v; tau) starting at index k to a column vector c.
-.la._hh_apply_col:{[k;v;tau;c]
-  if[0f=tau; :c];
-  t:k _ c;
-  (k#c),t-(tau*sum v*t)*v
- };
+/ Rectangular m x n truncated identity matrix (1f on main diagonal, 0f elsewhere).
+.la._eye_rect:{[m;n] {[n;i] r:n#0f; if[i<n; r[i]:1f]; r}[n;] each til m};
 
 / Accumulate first ncols columns of orthogonal Q (m x ncols) from Householder reflectors.
 .la._hh_accum_q:{[m;ncols;vecs;taus]
-  Q:{[ncols;i] r:ncols#0f; if[i<ncols; r[i]:1f]; r}[ncols;] each til m;
+  Q:.la._eye_rect[m;ncols];
   k:(count taus)-1;
   while[k>=0;
     tau:taus k;
@@ -406,8 +408,7 @@
   nrows:$[full; m; kmax];
   sc:max abs raze M;
   if[0f=sc;
-    Q0:{[ncols;i] r:ncols#0f; if[i<ncols; r[i]:1f]; r}[ncols;] each til m;
-    :`q`r!(Q0; nrows#enlist n#0f)];
+    :`q`r!(.la._eye_rect[m;ncols]; nrows#enlist n#0f)];
   R:M%sc;
   vecs:();
   taus:`float$();
@@ -478,7 +479,10 @@
       taus,:tau;
       C[k]:(k#C k),d,((n-1)-k)#0f;
       if[(tau>0f) and k<pnz-1;
-        C:((k+1)#C),.la._hh_apply_col[k;v;tau;] each (k+1)_C];
+        rem:(k+1)_C;
+        sub:k _' rem;
+        w:tau*sub mmu v;
+        C:((k+1)#C),((k#') rem),'sub-w*\:v];
       k+:1]];
   steps:count taus;
   if[0=steps; :zero_qr];
@@ -568,7 +572,7 @@
     .la.validate[(not null d) and d>0f;"matrix is not positive definite"];
     ljj:sqrt d;
     if[j<n-1;
-      col:(1_Ms[;0])%ljj;
+      col:(1_Ms 0)%ljj;
       Lcols,:enlist (j#0f),ljj,col;
       Ms:(1_'1_Ms)-col*\:col];
     if[j=n-1;
@@ -612,47 +616,43 @@
   Ur
  };
 
-/ @desc Thin singular value decomposition A = U diag(s) V' via QR + one-sided Jacobi
-/ @param A:float[][] — non-empty 2-D finite numeric matrix (m x n)
-/ @return dict — `u (m x k), `s (descending length-k float[]), `v (n x k), k = m & n
-.la.svd:{[A]
-  Af:.la._check_rect_finite[A;"A must be a non-empty 2-D finite numeric matrix"];
+/ Internal thin SVD on validated float matrix Af returning unscaled svals and scale.
+.la._svd_raw:{[Af]
   m:count Af; n:count first Af;
   if[m<n;
-    st:.la.svd flip Af;
-    :`u`s`v!(st`v; st`s; st`u)];
-  if[n=1;
-    col:Af[;0];
-    nrm:.la._norm2 col;
-    if[0f=nrm; :`u`s`v!(enlist each 1f,(m-1)#0f; enlist 0f; enlist enlist 1f)];
-    :`u`s`v!(enlist each col%nrm; enlist nrm; enlist enlist 1f)];
+    st:.la._svd_raw flip Af;
+    :`u`s`v`scale!(st`v; st`s; st`u; st`scale)];
   sc:max abs raze Af;
   if[0f=sc;
-    U0:{[n;i] r:n#0f; if[i<n; r[i]:1f]; r}[n;] each til m;
-    :`u`s`v!(U0; n#0f; .la.eye n)];
+    :`u`s`v`scale!(.la._eye_rect[m;n]; n#0f; .la.eye n; 0f)];
+  if[n=1;
+    cs:Af[;0]%sc;
+    ns:.la._norm2 cs;
+    :`u`s`v`scale!(enlist each cs%ns; enlist ns; enlist enlist 1f; sc)];
   As:Af%sc;
   qr:.la._qr_householder[As;0b];
   Q:qr`q; R:qr`r;
   B:flip R;
   Vt:.la.eye n;
-  ord0:idesc .la._norm2 each B;
-  B:B ord0; Vt:Vt ord0;
+  nrms:.la._norm2 each B;
+  ord0:idesc nrms;
+  B:B ord0; Vt:Vt ord0; nrms:nrms ord0;
   tol:(n*.la._EPS)|1e-15;
+  efloor:tol*nrms;
   sweep:0;
   maxc:0f;
   converged:0b;
   while[(sweep<100) and not converged;
     maxc:0f;
     rotated:0b;
-    nfloor:tol*max .la._norm2 each B;
     pp:0;
     while[pp<n-1;
       qq:pp+1;
       while[qq<n;
-        bp:B pp; bq:B qq;
-        np:.la._norm2 bp; nq:.la._norm2 bq;
-        if[(np>0f) and (nq>0f) and nfloor<np|nq;
-          cpq:sum (bp%np)*bq%nq;
+        np:nrms pp; nq:nrms qq;
+        if[(np>0f) and (nq>0f) and (np>efloor pp) or nq>efloor qq;
+          bp:B pp; bq:B qq;
+          cpq:$[1e-150>np&nq; (bp%np) mmu bq%nq; (bp mmu bq)%np*nq];
           ac:abs cpq;
           if[ac>maxc; maxc:ac];
           if[ac>tol;
@@ -667,23 +667,35 @@
               B[qq]:(sn*bp)+cc*bq;
               vp:Vt pp; vq:Vt qq;
               Vt[pp]:(cc*vp)-sn*vq;
-              Vt[qq]:(sn*vp)+cc*vq]]];
+              Vt[qq]:(sn*vp)+cc*vq;
+              nrms[pp]:.la._norm2 B pp;
+              nrms[qq]:.la._norm2 B qq;
+              ep:efloor pp; eq:efloor qq;
+              efloor[pp]:((abs cc)*ep)+(abs sn)*eq;
+              efloor[qq]:((abs sn)*ep)+(abs cc)*eq]]];
         qq+:1];
       pp+:1];
     if[(maxc<=tol) or not rotated; converged:1b];
     sweep+:1];
   if[(not converged) and maxc>1e-10; '"svd: did not converge"];
-  svals:.la._norm2 each B;
-  ord:idesc svals;
-  svals:svals ord; B:B ord; Vt:Vt ord;
+  ord:idesc nrms;
+  svals:nrms ord; B:B ord; Vt:Vt ord;
   Ur:.la._svd_complete_u[B;svals];
-  `u`s`v!(Q mmu flip Ur; sc*svals; flip Vt)
+  `u`s`v`scale!(Q mmu flip Ur; svals; flip Vt; sc)
  };
 
-/ Effective rank from descending singular values without rc*s0 subnormal underflow.
+/ @desc Thin singular value decomposition A = U diag(s) V' via QR + one-sided Jacobi
+/ @param A:float[][] — non-empty 2-D finite numeric matrix (m x n)
+/ @return dict — `u (m x k), `s (descending length-k float[]), `v (n x k), k = m & n
+.la.svd:{[A]
+  r:.la._svd_raw .la._check_rect_finite[A;"A must be a non-empty 2-D finite numeric matrix"];
+  `u`s`v!(r`u; (r`scale)*r`s; r`v)
+ };
+
+/ Effective rank from descending unscaled singular values without subnormal underflow.
 .la._eff_rank:{[svals;rc]
   s0:first svals;
-  $[0f=s0; 0; 0w=s0; `long$sum 0w=svals; `long$sum (svals%s0)>rc]
+  $[0f=s0; 0; `long$sum (svals%s0)>rc]
  };
 
 / @desc Rank-aware minimum-norm least squares min ||A x - b||_2 with explicit rcond cutoff
@@ -701,14 +713,17 @@
     (m|n)*.la._EPS;
     [.la.validate[(not .la._has_int_inf rcond) and (rcond>=0f) and rcond<0w;"rcond must be finite and non-negative"];
      "f"$rcond]];
-  sd:.la.svd Af;
-  U:sd`u; svals:sd`s; V:sd`v;
-  rk:.la._eff_rank[svals;rc];
-  x:$[rk=0;
+  r:.la._svd_raw Af;
+  sc:r`scale; s0:r`s;
+  rk:$[0f=sc; 0; .la._eff_rank[s0;rc]];
+  bm:max abs raze bf;
+  x:$[(rk=0) or 0f=bm;
     $[is2d; n#enlist (count first bf)#0f; n#0f];
-    [uk:(rk#) each U; vk:(rk#) each V; sk:rk#svals;
-     vk mmu (((flip uk) mmu bf)%sk)]];
-  `x`rank`sv!(x; rk; svals)
+    [uk:(rk#) each r`u; vk:(rk#) each r`v; sk:rk#s0;
+     z:vk mmu (((flip uk) mmu (bf%bm))%sk);
+     ratio:bm%sc;
+     $[0w>ratio; z*ratio; (z*bm)%sc]]];
+  `x`rank`sv!(x; rk; sc*s0)
  };
 
 / @desc Rank-aware minimum-norm least squares with default cutoff max(m,n)*eps
@@ -725,12 +740,12 @@
 .la.pinv:{[A]
   Af:.la._check_rect_finite[A;"A must be a non-empty 2-D finite numeric matrix"];
   m:count Af; n:count first Af;
-  sd:.la.svd Af;
-  U:sd`u; svals:sd`s; V:sd`v;
-  rk:.la._eff_rank[svals;(m|n)*.la._EPS];
+  r:.la._svd_raw Af;
+  if[0f=r`scale; :n#enlist m#0f];
+  rk:.la._eff_rank[r`s;(m|n)*.la._EPS];
   if[rk=0; :n#enlist m#0f];
-  uk:(rk#) each U; vk:(rk#) each V; sk:rk#svals;
-  vk mmu ((flip uk)%sk)
+  uk:(rk#) each r`u; vk:(rk#) each r`v; sk:rk#r`s;
+  (vk mmu ((flip uk)%sk))%r`scale
  };
 
 / @desc Numerical matrix rank via thin SVD (cutoff max(m,n)*eps*max sv)
@@ -738,5 +753,6 @@
 / @return long — numerical rank
 .la.rank:{[A]
   Af:.la._check_rect_finite[A;"A must be a non-empty 2-D finite numeric matrix"];
-  .la._eff_rank[(.la.svd Af)`s;((count Af)|count first Af)*.la._EPS]
+  r:.la._svd_raw Af;
+  $[0f=r`scale; 0; .la._eff_rank[r`s;((count Af)|count first Af)*.la._EPS]]
  };

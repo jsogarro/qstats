@@ -16,9 +16,6 @@
 / Minimal OLS infrastructure (.lm namespace)
 /=============================================================================
 
-/ Solve upper-triangular r x r system R x = b (delegates to .la.solve_tri).
-.lm._triu_solve:{[R;b] .la.solve_tri[R;b]};
-
 / Column-normalized Householder QR with column pivoting (delegates to .la._qr_piv).
 .lm._qr_piv:{[A] .la._qr_piv A};
 
@@ -62,7 +59,7 @@
      resid:n#0f];
     [ym:max abs ys;
      qty:$[ym>0f; (flip Q) mmu ys%ym; p#0f];
-     bp:.lm._triu_solve[R;qty];
+     bp:.la.solve_tri[R;qty];
      b0:bp%sn perm;
      cm:cmax perm;
      by0:b0*ym;
