@@ -211,7 +211,7 @@ Source: `src/diagnostics.q`. All accept a model dict returned by `.lm.fit`.
 | Function | Signature | Returns |
 |---|---|---|
 | `breusch_pagan` | `[model]` | Standard `.htest` dict — Koenker's studentized LM = n · R² solved via column-pivoted Householder QR with residual scaling (matches statsmodels default for explicit constants and supports implicit constants; returns `statistic = 0f, p_value = 1f` on exact-zero or constant-magnitude residuals; requires `p ≥ 2` and a constant in `X`, raising `'invalid_arg` otherwise) |
-| `white_test` | `[model]` | Standard `.htest` dict — auxiliary regression augments `X` with scaled squares and pairwise cross-products of non-constant columns and scaled `e²`, solved via column-pivoted Householder QR with `df = rank(X_aug) - 1` (handles collinear indicators, wide designs, and explicit or implicit constants; returns `statistic = 0f, p_value = 1f` on exact-zero or constant-magnitude residuals; requires `p ≥ 2`, a constant in `X`, and at least one non-constant predictor, raising `'invalid_arg` otherwise) |
+| `white_test` | `[model]` | Standard `.htest` dict — auxiliary regression of scaled `e²` on `X` augmented with scaled squares and pairwise cross-products of non-constant columns, solved via column-pivoted Householder QR with `df = rank(X_aug) - 1` (handles collinear indicators, wide designs, and explicit or implicit constants; returns `statistic = 0f, p_value = 1f` on exact-zero or constant-magnitude residuals; requires `p ≥ 2`, a constant in `X`, and at least one non-constant predictor, raising `'invalid_arg` otherwise) |
 
 ### Normality of residuals
 

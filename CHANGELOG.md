@@ -15,7 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `.la.det` replaces `O(n!)` recursive cofactor expansion with row-scaled `O(n³)` LU decomposition with partial pivoting, subnormal-aware log-domain overflow/underflow fallback, and square finite input validation.
 - `.dist.dbinom` validates finite non-negative integer scalar `n` and finite scalar `p ∈ [0, 1]`, returns the exact point-mass PMF at `p = 0` (`1` at `k = 0`) and `p = 1` (`1` at `k = n`), returns `0f` outside integer support `{0, …, n}` (negative, `> n`, non-integer, or infinite `k`), propagates `0n`, and removes dead duplicate `lnbinom` lines.
 - `.htest.chisq_gof` and `.htest.chisq_ind` validate finite 1-D vectors / rectangular 2-D numeric matrices (rejecting `±0w` and `±0W`/`±0Wi`/`±0Wh`), reject negative observed/cell counts, non-positive expected counts, and zero row/column totals (signaling `'invalid_arg`), and divide by `grand` before the outer product in `chisq_ind` to prevent 64-bit integer overflow.
-- `.desc.trimmed_mean` validates finite scalar `tr ∈ [0, 0.5)` and non-empty numeric `x` (accepting scalars, signaling `'invalid_arg` otherwise) and propagates `0n` when `x` contains any null, matching `statsmodels.stats.robust_compare.trim_mean` and `.desc.quantile_scalar`.
+- `.desc.trimmed_mean` validates finite scalar `tr ∈ [0, 0.5)` and non-empty numeric `x` (accepting scalars, signaling `'invalid_arg` otherwise) and propagates `0n` when `x` contains any null, matching `statsmodels.stats.robust_compare.trim_mean`.
 
 ## [1.1.0] — 2026-12-25
 
@@ -116,6 +116,6 @@ First stable release. 106 public functions across 7 namespaces, validated agains
 - `.htest.shapiro` uses a wider `3e-4` W comparison tolerance vs scipy at `n = 4` (`1e-4` for `n ≥ 5`).
 - Random variates use q's PRNG (not Mersenne Twister), so seed-matched scipy tie-outs aren't possible; correctness is verified via property-based tests at large n.
 
-[1.1.1]: https://github.com/jsogarro/qstats/compare/711198977b13b868c2ca889f085b9f96f175f8f1...v1.1.1
-[1.1.0]: https://github.com/jsogarro/qstats/compare/v1.0.0...711198977b13b868c2ca889f085b9f96f175f8f1
+[1.1.1]: https://github.com/jsogarro/qstats/compare/c2011b331cd410e7ac242dd4fb528d6348f16b04...v1.1.1
+[1.1.0]: https://github.com/jsogarro/qstats/compare/v1.0.0...c2011b331cd410e7ac242dd4fb528d6348f16b04
 [1.0.0]: https://github.com/jsogarro/qstats/releases/tag/v1.0.0
