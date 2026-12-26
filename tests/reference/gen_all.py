@@ -1437,8 +1437,7 @@ def _gen_la_core_qr_tri(rng, ctx):
     A_rdef = rng.standard_normal((6, 3))
     A_rdef = np.column_stack([A_rdef, A_rdef[:, 0] + 2.0 * A_rdef[:, 1]])
     qr_cases = [
-        {"name": nm, "A": M.tolist(), "m": int(M.shape[0]), "n": int(M.shape[1]),
-         "sv": np.linalg.svd(M, compute_uv=False).tolist()}
+        {"name": nm, "A": M.tolist(), "m": int(M.shape[0]), "n": int(M.shape[1])}
         for nm, M in [
             ("tall_8x4", A_tall),
             ("square_5x5", A_sq),
@@ -1495,7 +1494,6 @@ def _gen_la_core_spd(rng, H6):
             "chol": np.linalg.cholesky(M).tolist(),
             "logdet": float(np.linalg.slogdet(M)[1]),
             "eigh_values": np.linalg.eigvalsh(M).tolist(),
-            "svd_s": np.linalg.svd(M, compute_uv=False).tolist(),
             "det": float(np.linalg.det(M)),
             "cond": float(np.linalg.cond(M)),
         }

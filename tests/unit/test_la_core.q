@@ -12,11 +12,11 @@ dense_x:-8f+0.08*til 201;
 dense_erf:.special.erf dense_x;
 dense_erfc:.special.erfc dense_x;
 dense_p:.dist.pnorm[dense_x;0f;1f];
-.tst.assert["dense erf monotone non-decreasing";all 0f<=1_deltas dense_erf];
-.tst.assert["dense erfc monotone non-increasing";all 0f>=1_deltas dense_erfc];
-.tst.assert_approx["dense erf odd symmetry";max abs dense_erf+reverse dense_erf;0f;1e-15];
-.tst.assert_approx["dense erf+erfc=1";max abs (dense_erf+dense_erfc)-1f;0f;1e-15];
-.tst.assert_approx["dense pnorm=0.5*erfc(-x/sqrt 2)";max abs dense_p-0.5*.special.erfc (neg dense_x)%sqrt 2f;0f;1e-14];
+.tst.assert["dense erf finite & monotone non-decreasing";(not any (null dense_erf) or 0w=abs dense_erf) and all 0f<=1_deltas dense_erf];
+.tst.assert["dense erfc finite & monotone non-increasing";(not any (null dense_erfc) or 0w=abs dense_erfc) and all 0f>=1_deltas dense_erfc];
+.tst.assert_approx["dense erf odd symmetry";dense_erf;neg reverse dense_erf;1e-15];
+.tst.assert_approx["dense erf+erfc=1";dense_erf+dense_erfc;(count dense_x)#1f;1e-15];
+.tst.assert_approx["dense pnorm=0.5*erfc(-x/sqrt 2)";dense_p;0.5*.special.erfc (neg dense_x)%sqrt 2f;1e-14];
 
 / Scalar, integer, empty, null, and infinity semantics
 .tst.assert_equal["erf(0f) = 0f";.special.erf 0f;0f];
@@ -53,12 +53,12 @@ dense_p:.dist.pnorm[dense_x;0f;1f];
 rt_x_mid:-1.5 -0.25 0 0.25 1.5;
 rt_x_pos:0 0.25 1.5 3f;
 rt_x:-3 -1.5 -0.25 0 0.25 1.5 3f;
-.tst.assert_approx["erfinv(erf(x)) mid round-trip";max abs (.special.erfinv .special.erf rt_x_mid)-rt_x_mid;0f;1e-14];
-.tst.assert_approx["erfinv(erf(x)) wide round-trip";max abs (.special.erfinv .special.erf rt_x)-rt_x;0f;1e-12];
-.tst.assert_approx["erfcinv(erfc(x)) pos round-trip";max abs (.special.erfcinv .special.erfc rt_x_pos)-rt_x_pos;0f;1e-14];
-.tst.assert_approx["erfcinv(erfc(x)) wide round-trip";max abs (.special.erfcinv .special.erfc rt_x)-rt_x;0f;1e-12];
+.tst.assert_approx["erfinv(erf(x)) mid round-trip";.special.erfinv .special.erf rt_x_mid;"f"$rt_x_mid;1e-14];
+.tst.assert_approx["erfinv(erf(x)) wide round-trip";.special.erfinv .special.erf rt_x;rt_x;1e-12];
+.tst.assert_approx["erfcinv(erfc(x)) pos round-trip";.special.erfcinv .special.erfc rt_x_pos;rt_x_pos;1e-14];
+.tst.assert_approx["erfcinv(erfc(x)) wide round-trip";.special.erfcinv .special.erfc rt_x;rt_x;1e-12];
 rt_p:0.0001 0.025 0.1 0.5 0.9 0.975 0.9999;
-.tst.assert_approx["pnorm(qnorm(p)) round-trip";max abs (.dist.pnorm[.dist.qnorm[rt_p;0f;1f];0f;1f])-rt_p;0f;1e-14];
+.tst.assert_approx["pnorm(qnorm(p)) round-trip";.dist.pnorm[.dist.qnorm[rt_p;0f;1f];0f;1f];rt_p;1e-14];
 .tst.assert_approx["qnorm non-standard (mu=5, sigma=2)";.dist.qnorm[0.975;5f;2f];5f+2f*.dist.qnorm[0.975;0f;1f];1e-14];
 .tst.assert_equal["qnorm(0.5; 0; 1) exact 0";.dist.qnorm[0.5;0f;1f];0f];
 
@@ -124,13 +124,13 @@ qr41:.la.qr (enlist 1f;enlist 2f;enlist 3f;enlist 4f);
 .tst.assert_approx["qr 4x1 thin QR=A";(qr41`q) mmu qr41`r;(enlist 1f;enlist 2f;enlist 3f;enlist 4f);1e-14];
 qrf41:.la.qr_full (enlist 1f;enlist 2f;enlist 3f;enlist 4f);
 .tst.assert["qr_full 4x1 shapes";(4=count qrf41`q) and (4=count first qrf41`q) and (4=count qrf41`r) and 1=count first qrf41`r];
-.tst.assert_approx["qr_full 4x1 Q'Q=I";max abs raze ((flip qrf41`q) mmu qrf41`q)-.la.eye 4;0f;1e-14];
-.tst.assert_approx["qr_full 4x1 QR=A";max abs raze ((qrf41`q) mmu qrf41`r)-(enlist 1f;enlist 2f;enlist 3f;enlist 4f);0f;1e-14];
+.tst.assert_approx["qr_full 4x1 Q'Q=I";(flip qrf41`q) mmu qrf41`q;.la.eye 4;1e-14];
+.tst.assert_approx["qr_full 4x1 QR=A";(qrf41`q) mmu qrf41`r;(enlist 1f;enlist 2f;enlist 3f;enlist 4f);1e-14];
 qrz:.la.qr (0 0f;0 0f;0 0f);
-.tst.assert_approx["qr zero 3x2 Q'Q=I";max abs raze ((flip qrz`q) mmu qrz`q)-.la.eye 2;0f;1e-14];
-.tst.assert_approx["qr zero 3x2 QR=0";max abs raze (qrz`q) mmu qrz`r;0f;1e-14];
+.tst.assert_approx["qr zero 3x2 Q'Q=I";(flip qrz`q) mmu qrz`q;.la.eye 2;1e-14];
+.tst.assert_approx["qr zero 3x2 QR=0";(qrz`q) mmu qrz`r;(0 0f;0 0f;0 0f);1e-14];
 qri:.la.qr ((1;2);(3;4);(5;6));
-.tst.assert_approx["qr integer 3x2 QR=A";max abs raze ((qri`q) mmu qri`r)-(1 2f;3 4f;5 6f);0f;1e-13];
+.tst.assert_approx["qr integer 3x2 QR=A";(qri`q) mmu qri`r;(1 2f;3 4f;5 6f);1e-13];
 A_dmax:(1e308 1e308;1e308 0.5e308);
 qr_dmax:.la.qr A_dmax;
 .tst.assert["qr near-DBL_MAX finite";(not any (null raze qr_dmax`r) or 0w=abs raze qr_dmax`r) and not any (null raze qr_dmax`q) or 0w=abs raze qr_dmax`q];
@@ -194,10 +194,10 @@ eh1:.la.eigh enlist enlist -5f;
 .tst.assert_equal["eigh 1x1 vectors";eh1`vectors;enlist enlist 1f];
 ehd:.la.eigh (5 0 0f;0 -2 0f;0 0 3f);
 .tst.assert_equal["eigh diag ascending values";ehd`values;-2 3 5f];
-.tst.assert_approx["eigh diag V D V'=A";max abs raze ((ehd[`vectors] mmu .la.diag_matrix ehd`values) mmu flip ehd`vectors)-(5 0 0f;0 -2 0f;0 0 3f);0f;1e-14];
+.tst.assert_approx["eigh diag V D V'=A";(ehd[`vectors] mmu .la.diag_matrix ehd`values) mmu flip ehd`vectors;(5 0 0f;0 -2 0f;0 0 3f);1e-14];
 ehz:.la.eigh (0 0f;0 0f);
 .tst.assert_equal["eigh zero 2x2 values";ehz`values;0 0f];
-.tst.assert_approx["eigh zero 2x2 V'V=I";max abs raze ((flip ehz`vectors) mmu ehz`vectors)-.la.eye 2;0f;1e-14];
+.tst.assert_approx["eigh zero 2x2 V'V=I";(flip ehz`vectors) mmu ehz`vectors;.la.eye 2;1e-14];
 .tst.assert_throws["eigh asymmetric throws";{.la.eigh (1 5f;0 2f)}];
 .tst.assert_throws["eigh rectangular throws";{.la.eigh (1 2 3f;4 5 6f)}];
 .tst.assert_throws["eigh empty throws";{.la.eigh ()}];
@@ -213,8 +213,8 @@ Z32:(0 0f;0 0f;0 0f);
 sz:.la.svd Z32;
 .tst.assert["svd zero 3x2 no nulls";(not any null raze sz`u) and (not any null sz`s) and not any null raze sz`v];
 .tst.assert_equal["svd zero 3x2 s=0";sz`s;0 0f];
-.tst.assert_approx["svd zero 3x2 U'U=I";max abs raze ((flip sz`u) mmu sz`u)-.la.eye 2;0f;1e-14];
-.tst.assert_approx["svd zero 3x2 V'V=I";max abs raze ((flip sz`v) mmu sz`v)-.la.eye 2;0f;1e-14];
+.tst.assert_approx["svd zero 3x2 U'U=I";(flip sz`u) mmu sz`u;.la.eye 2;1e-14];
+.tst.assert_approx["svd zero 3x2 V'V=I";(flip sz`v) mmu sz`v;.la.eye 2;1e-14];
 .tst.assert_equal["rank zero 3x2 = 0";.la.rank Z32;0];
 lsz:.la.lstsq[Z32;1 2 3f];
 .tst.assert_equal["lstsq zero 3x2 rank=0";lsz`rank;0];
@@ -224,7 +224,9 @@ lsz:.la.lstsq[Z32;1 2 3f];
 / Exact rank-deficient with zero column & wide zero matrix
 Zw:(0 0 0f;0 0 0f);
 szw:.la.svd Zw;
-.tst.assert["svd wide zero 2x3 no nulls & orthonormal";(not any null raze szw`u) and (1e-14>max abs raze ((flip szw`u) mmu szw`u)-.la.eye 2) and 1e-14>max abs raze ((flip szw`v) mmu szw`v)-.la.eye 2];
+.tst.assert["svd wide zero 2x3 no nulls & finite";(not any (null raze szw`u) or 0w=abs raze szw`u) and (not any (null szw`s) or 0w=abs szw`s) and not any (null raze szw`v) or 0w=abs raze szw`v];
+.tst.assert_approx["svd wide zero 2x3 U'U=I";(flip szw`u) mmu szw`u;.la.eye 2;1e-14];
+.tst.assert_approx["svd wide zero 2x3 V'V=I";(flip szw`v) mmu szw`v;.la.eye 2;1e-14];
 
 / 1x1, 1x3, 3x1 SVD
 s11:.la.svd enlist enlist -7f;
@@ -240,10 +242,10 @@ s31:.la.svd (enlist 3f;enlist 4f;enlist 0f);
 / Extreme scale SVD (no overflow/underflow)
 Abig:(2e160 1e160;1e160 2e160);
 sbig:.la.svd Abig;
-.tst.assert_approx["svd 1e160 scale s rel_err";max (abs (sbig`s)-3e160 1e160)%3e160 1e160;0f;1e-12];
+.tst.assert_approx["svd 1e160 scale s rel_err";(abs (sbig`s)-3e160 1e160)%3e160 1e160;0 0f;1e-12];
 Atiny:(2e-160 1e-160;1e-160 2e-160);
 stiny:.la.svd Atiny;
-.tst.assert_approx["svd 1e-160 scale s rel_err";max (abs (stiny`s)-3e-160 1e-160)%3e-160 1e-160;0f;1e-12];
+.tst.assert_approx["svd 1e-160 scale s rel_err";(abs (stiny`s)-3e-160 1e-160)%3e-160 1e-160;0 0f;1e-12];
 
 / High-dynamic-range SVD (ratio-safe rotation avoids r2/tau overflow)
 A_hdr1:(1e160 6e-150;0f,8e-150);
@@ -295,10 +297,10 @@ A_k15:(Q_rot2 mmu .la.diag_matrix 1 1e-15f) mmu flip Q_rot2;
 / Moore-Penrose 4 axioms on rank-deficient rectangular matrix
 Amp:(1 2 3f;2 4 6f;1 0 1f;0 2 2f);
 Ap:.la.pinv Amp;
-.tst.assert_approx["pinv axiom 1: A A+ A = A";max abs raze ((Amp mmu Ap) mmu Amp)-Amp;0f;1e-12];
-.tst.assert_approx["pinv axiom 2: A+ A A+ = A+";max abs raze ((Ap mmu Amp) mmu Ap)-Ap;0f;1e-12];
-.tst.assert_approx["pinv axiom 3: (A A+)' = A A+";max abs raze (Amp mmu Ap)-flip Amp mmu Ap;0f;1e-12];
-.tst.assert_approx["pinv axiom 4: (A+ A)' = A+ A";max abs raze (Ap mmu Amp)-flip Ap mmu Amp;0f;1e-12];
+.tst.assert_approx["pinv axiom 1: A A+ A = A";(Amp mmu Ap) mmu Amp;Amp;1e-12];
+.tst.assert_approx["pinv axiom 2: A+ A A+ = A+";(Ap mmu Amp) mmu Ap;Ap;1e-12];
+.tst.assert_approx["pinv axiom 3: (A A+)' = A A+";Amp mmu Ap;flip Amp mmu Ap;1e-12];
+.tst.assert_approx["pinv axiom 4: (A+ A)' = A+ A";Ap mmu Amp;flip Ap mmu Amp;1e-12];
 
 / Validation for svd / lstsq / lstsq_rcond / pinv / rank
 .tst.assert_throws["svd empty throws";{.la.svd ()}];

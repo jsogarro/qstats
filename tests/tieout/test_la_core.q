@@ -5,12 +5,29 @@
 
 ref_la:.j.k raze read0 `:tests/reference/la_core.json;
 
-/ Helper: max abs error of matrix/vector
-.tst._max_err:{[a;b] max abs (raze a)-raze b};
+/ Helper: shape and NaN/Inf-safe max abs/rel error of matrix/vector
+.tst._shape:{[x]
+  t:type x;
+  $[0>t; `long$();
+    t in 5 6 7 8 9h; enlist count x;
+    0h=t; $[0=count x; enlist 0;
+            all (.la._is_num_vec each x) and (count first x)=count each x; (count x;count first x);
+            enlist -1];
+    enlist -2]
+ };
+.tst._max_err:{[a;b]
+  if[not (.tst._shape a)~.tst._shape b; :0w];
+  if[(.la._has_int_inf a) or .la._has_int_inf b; :0w];
+  ea:"f"$raze a; eb:"f"$raze b;
+  if[(any null ea) or any null eb; :0n];
+  if[(any 0w=abs ea) or any 0w=abs eb; :0w];
+  $[0=count ea; 0f; max abs ea-eb]
+ };
 .tst._max_rel:{[a;b]
-  ea:raze a; eb:raze b;
-  sc:1f|max abs eb;
-  (max abs ea-eb)%sc
+  e:.tst._max_err[a;b];
+  if[(null e) or 0w=e; :e];
+  eb:"f"$raze b;
+  e%1f|$[0=count eb; 0f; max abs eb]
  };
 .tst._is_triu:{[R]
   m:count R; n:count first R;
@@ -30,8 +47,8 @@ gpnorm:.dist.pnorm[gx;0f;1f];
 .tst.assert_approx["erf 33-pt grid max_abs_err";.tst._max_err[gerf;g33`erf];0f;1e-12];
 .tst.assert_approx["erfc 33-pt grid max_abs_err";.tst._max_err[gerfc;g33`erfc];0f;1e-12];
 pos_i:where gx>=0f;
-erfc_rel:max (abs gerfc[pos_i]-(g33`erfc) pos_i)%(g33`erfc) pos_i;
-.tst.assert_approx["erfc 33-pt grid (x>=0) max_rel_err";erfc_rel;0f;1e-12];
+erfc_pos_e:(g33`erfc) pos_i;
+.tst.assert_approx["erfc 33-pt grid (x>=0) rel_err";(abs gerfc[pos_i]-erfc_pos_e)%erfc_pos_e;(count pos_i)#0f;1e-12];
 .tst.assert_approx["pnorm 33-pt grid max_abs_err";.tst._max_err[gpnorm;g33`pnorm];0f;1e-14];
 .tst.assert_approx["pnorm agrees with 0.5*erfc(-x/sqrt 2)";.tst._max_err[gpnorm;0.5*.special.erfc (neg gx)%sqrt 2f];0f;1e-14];
 
@@ -130,7 +147,7 @@ st_c:ref_la`solve_tri_cases;
   eh:.la.eigh A;
   vals:eh`values; vecs:eh`vectors;
   .tst.assert_equal["eigh(",nm,") keys";asc key eh;`values`vectors];
-  .tst.assert["eigh(",nm,") ascending";all 0f<=1_deltas vals];
+  .tst.assert["eigh(",nm,") ascending & finite";(not any (null vals) or 0w=abs vals) and all 0f<=1_deltas vals];
   .tst.assert_approx["eigh(",nm,") values";.tst._max_err[vals;c`eigh_values];0f;1e-10];
   .tst.assert_approx["eigh(",nm,") V'V=I";.tst._max_err[(flip vecs) mmu vecs;.la.eye n];0f;1e-10];
   .tst.assert_approx["eigh(",nm,") V D V'=A";.tst._max_rel[(vecs mmu .la.diag_matrix vals) mmu flip vecs;A];0f;1e-10];
@@ -146,6 +163,7 @@ st_c:ref_la`solve_tri_cases;
   nm:c`name; A:c`A; n:count A;
   eh:.la.eigh A;
   vals:eh`values; vecs:eh`vectors;
+  .tst.assert["eigh(",nm,") ascending & finite";(not any (null vals) or 0w=abs vals) and all 0f<=1_deltas vals];
   .tst.assert_approx["eigh(",nm,") values";.tst._max_err[vals;c`values];0f;1e-10];
   .tst.assert_approx["eigh(",nm,") V'V=I";.tst._max_err[(flip vecs) mmu vecs;.la.eye n];0f;1e-10];
   .tst.assert_approx["eigh(",nm,") V D V'=A";.tst._max_rel[(vecs mmu .la.diag_matrix vals) mmu flip vecs;A];0f;1e-10];
@@ -164,7 +182,7 @@ st_c:ref_la`solve_tri_cases;
   U:sd`u; svals:sd`s; V:sd`v;
   .tst.assert_equal["svd(",nm,") keys";asc key sd;`s`u`v];
   .tst.assert["svd(",nm,") shapes";(m=count U) and (k=count first U) and (k=count svals) and (n=count V) and k=count first V];
-  .tst.assert["svd(",nm,") s descending & finite";(not any null svals) and all 0f>=1_deltas svals];
+  .tst.assert["svd(",nm,") s descending & finite";(not any (null svals) or 0w=abs svals) and all 0f>=1_deltas svals];
   .tst.assert_approx["svd(",nm,") singular values";.tst._max_rel[svals;c`sv];0f;1e-10];
   .tst.assert_approx["svd(",nm,") U'U=I";.tst._max_err[(flip U) mmu U;.la.eye k];0f;1e-12];
   .tst.assert_approx["svd(",nm,") V'V=I";.tst._max_err[(flip V) mmu V;.la.eye k];0f;1e-12];
@@ -188,29 +206,33 @@ ls2d:ref_la`lstsq_2d;
 r2d:.la.lstsq[ls2d`A;ls2d`B];
 .tst.assert_equal["lstsq 2D rank";r2d`rank;`long$ls2d`rank];
 .tst.assert_approx["lstsq 2D X";.tst._max_err[r2d`x;ls2d`X];0f;1e-12];
+.tst.assert_approx["lstsq 2D sv";.tst._max_rel[r2d`sv;ls2d`sv];0f;1e-10];
 
 / Near-singular diag(1, 7e-16): effective rank (rcond=1e-15) vs reported rank (max(m,n)*eps)
 ns1:(ref_la`near_singular)`diag_1_7e16;
-.tst.assert_equal["near_singular diag rank (reported)";.la.rank ns1`A;2];
+.tst.assert_equal["near_singular diag rank (reported)";.la.rank ns1`A;`long$ns1`matrix_rank];
 r_ns_np:.la.lstsq[ns1`A;ns1`b];
-.tst.assert_equal["near_singular diag lstsq default rank=2";r_ns_np`rank;2];
+.tst.assert_equal["near_singular diag lstsq default rank";r_ns_np`rank;`long$(ns1`rcond_none)`rank];
 .tst.assert_approx["near_singular diag lstsq default x";.tst._max_rel[r_ns_np`x;(ns1`rcond_none)`x];0f;1e-12];
+.tst.assert_approx["near_singular diag lstsq default sv";.tst._max_rel[r_ns_np`sv;ns1`sv];0f;1e-10];
 r_ns_null:.la.lstsq_rcond[ns1`A;ns1`b;0n];
-.tst.assert_equal["near_singular diag lstsq_rcond[0n] matches lstsq";r_ns_null`rank;2];
+.tst.assert_equal["near_singular diag lstsq_rcond[0n] matches lstsq";r_ns_null`rank;`long$(ns1`rcond_none)`rank];
 .tst.assert_approx["near_singular diag lstsq_rcond[0n] x";.tst._max_rel[r_ns_null`x;(ns1`rcond_none)`x];0f;1e-12];
 r_ns_sm:.la.lstsq_rcond[ns1`A;ns1`b;1e-15];
-.tst.assert_equal["near_singular diag lstsq_rcond[1e-15] effective rank=1";r_ns_sm`rank;1];
+.tst.assert_equal["near_singular diag lstsq_rcond[1e-15] effective rank";r_ns_sm`rank;`long$(ns1`rcond_1e15)`rank];
 .tst.assert_approx["near_singular diag lstsq_rcond[1e-15] matches sm.OLS";.tst._max_err[r_ns_sm`x;ns1`sm_ols_params];0f;1e-12];
+.tst.assert_approx["near_singular diag lstsq_rcond[1e-15] x";.tst._max_err[r_ns_sm`x;(ns1`rcond_1e15)`x];0f;1e-12];
 
 / Near-singular rotated 4x3 (sv = [1, 0.5, 5e-11], cond = 2e10 -> kappa*eps = 4.4e-6): rcond=1e-10 (rank 2) vs rcond=1e-12 (rank 3)
 ns2:(ref_la`near_singular)`rotated_4x3;
-.tst.assert_equal["near_singular rotated rank=3";.la.rank ns2`A;3];
+.tst.assert_equal["near_singular rotated rank";.la.rank ns2`A;`long$ns2`matrix_rank];
 r_rot_def:.la.lstsq[ns2`A;ns2`b];
-.tst.assert_equal["near_singular rotated default rank=3";r_rot_def`rank;3];
+.tst.assert_equal["near_singular rotated default rank";r_rot_def`rank;`long$(ns2`rcond_none)`rank];
 .tst.assert_approx["near_singular rotated default x";.tst._max_rel[r_rot_def`x;(ns2`rcond_none)`x];0f;1e-6];
+.tst.assert_approx["near_singular rotated default sv";.tst._max_rel[r_rot_def`sv;ns2`sv];0f;1e-10];
 r_rot_10:.la.lstsq_rcond[ns2`A;ns2`b;1e-10];
-.tst.assert_equal["near_singular rotated rcond=1e-10 rank=2";r_rot_10`rank;2];
+.tst.assert_equal["near_singular rotated rcond=1e-10 rank";r_rot_10`rank;`long$(ns2`rcond_1e10)`rank];
 .tst.assert_approx["near_singular rotated rcond=1e-10 x";.tst._max_err[r_rot_10`x;(ns2`rcond_1e10)`x];0f;1e-12];
 r_rot_12:.la.lstsq_rcond[ns2`A;ns2`b;1e-12];
-.tst.assert_equal["near_singular rotated rcond=1e-12 rank=3";r_rot_12`rank;3];
+.tst.assert_equal["near_singular rotated rcond=1e-12 rank";r_rot_12`rank;`long$(ns2`rcond_1e12)`rank];
 .tst.assert_approx["near_singular rotated rcond=1e-12 x";.tst._max_rel[r_rot_12`x;(ns2`rcond_1e12)`x];0f;1e-6];
