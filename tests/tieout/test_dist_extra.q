@@ -48,6 +48,17 @@ test_binom:{[k]
  };
 test_binom each key ref`binom;
 
+{[c]
+  nn:c`n; pp:c`p; ks:c`k; ey:`float$c`y;
+  lbl:"dbinom(n=",(string nn),",p=",(string pp),")";
+  .tst.assert_approx[lbl;`float$.dist.dbinom[ks;nn;pp];ey;1e-12]
+ } each ref`dbinom_boundary;
+.tst.assert_equal["dbinom scalar(0;10;0) = 1";.dist.dbinom[0;10;0f];1f];
+.tst.assert_equal["dbinom scalar(10;10;1) = 1";.dist.dbinom[10;10;1f];1f];
+.tst.assert_equal["dbinom scalar(3;10;0) = 0";.dist.dbinom[3;10;0f];0f];
+.tst.assert_equal["dbinom scalar(3;10;1) = 0";.dist.dbinom[3;10;1f];0f];
+.tst.assert_equal["dbinom scalar(0n;10;0) = 0n";.dist.dbinom[0n;10;0f];0n];
+
 / ---------- Poisson ----------
 -1 "\nPoisson:";
 test_pois:{[k]

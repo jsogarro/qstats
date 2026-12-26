@@ -1173,6 +1173,15 @@ def gen_dist_extra():
             "qbinom": {"prob": ps, "y": [int(st.binom.ppf(p2, n, p)) for p2 in ps]},
         }
     data["binom"] = binom_groups
+    data["dbinom_boundary"] = [
+        {"n": n, "p": p, "k": ks, "y": [float(st.binom.pmf(k, n, p)) for k in ks]}
+        for n, p, ks in [
+            (10, 0.0, [0, 1, 5, 10]),
+            (10, 1.0, [0, 1, 5, 10]),
+            (0, 0.0, [0, 1]),
+            (0, 1.0, [0, 1]),
+        ]
+    ]
 
     # ---------- Poisson ----------
     pois_lams = [0.5, 1.0, 3.0, 10.0, 50.0]
