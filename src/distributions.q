@@ -29,10 +29,7 @@
  };
 
 / @desc Check that v is a numeric scalar or 1-D numeric vector (including empty lists).
-.dist._is_num_arg:{[v]
-  t:type v;
-  $[(0>t) and (abs t) within 5 9h; 1b; .la._is_num_vec v]
- };
+.dist._is_num_arg:{[v] .special._is_num_arg v};
 
 / @desc Validate sample count n is a finite non-negative integer.
 .dist._validate_n:{[nn]
@@ -52,19 +49,16 @@
   coef*exp neg 0.5*z*z
  };
 
-/ @desc Scalar normal CDF via W. J. Cody (1969) rational Chebyshev erfc
+/ @desc Scalar normal CDF via shared Cody (1969) rational Chebyshev erfc in .special
 / @param x:float — scalar input value
 / @param mu:float — mean
 / @param sigma:float — standard deviation (> 0)
 / @return float — CDF value
 .dist._pnorm_scalar:{[x;mu;sigma]
   if[null x; :0n];
+  isg:.special._inf_sign x;
+  if[0f<>isg; :$[isg>0f;1f;0f]];
   tx:type x;
-  if[(-7h=tx) and 0W=abs x; :$[x>0;1f;0f]];
-  if[(-6h=tx) and 0Wi=abs x; :$[x>0i;1f;0f]];
-  if[(-5h=tx) and 0Wh=abs x; :$[x>0h;1f;0f]];
-  if[x=0w; :1f];
-  if[x=-0w; :0f];
   tm:type mu;
   sf:"f"$sigma;
   z:$[(tx in -5 -6 -7h) and (tm in -5 -6 -7h) and ((x>=0)=(mu>=0));
@@ -75,24 +69,14 @@
   az:abs z;
   y:az%1.4142135623730951;
   if[y<=0.46875;
-    ysq:y*y;
-    num:3.20937758913846947e3+ysq*3.77485237685302021e2+ysq*1.13864154151050156e2+ysq*3.16112374387056560e0+ysq*1.85777706184603153e-1;
-    den:2.84423683343917062e3+ysq*1.28261652607737228e3+ysq*2.44024637934444173e2+ysq*2.36012909523441209e1+ysq;
-    e:y*num%den;
+    e:.special._erf_small y;
     :$[z<0f; 0.5-0.5*e; 0.5+0.5*e]];
   / At |z| >= 38.5, 0.5*erfc(|z|/sqrt 2) underflows below binary64 min subnormal (2^-1075).
   / Splitting az at 1/16 ensures z16^2 is exact in binary64, avoiding tail-exponent cancellation.
   if[az>=38.5; :$[z<0f; 0f; 1f]];
   z16:(floor 16f*az)%16f;
   ex:(exp neg 0.5*z16*z16)*exp neg 0.5*(az-z16)*az+z16;
-  erfc_y:$[y<=4f;
-    [num:1.23033935479799725e3+y*2.05107837782607147e3+y*1.71204761263407058e3+y*8.81952221241769090e2+y*2.98635138197400131e2+y*6.61191906371416295e1+y*8.88314979438837594e0+y*5.64188496988670089e-1+y*2.15311535474403846e-8;
-     den:1.23033935480374942e3+y*3.43936767414372164e3+y*4.36261909014324716e3+y*3.29079923573345963e3+y*1.62138957456669019e3+y*5.37181101862009858e2+y*1.17693950891312499e2+y*1.57449261107098347e1+y;
-     ex*num%den];
-    [u:1f%y*y;
-     num:6.58749161529837803e-4+u*1.60837851487422766e-2+u*1.25781726111229246e-1+u*3.60344899949804439e-1+u*3.05326634961232344e-1+u*1.63153871373020978e-2;
-     den:2.33520497626869185e-3+u*6.05183413124413191e-2+u*5.27905102951428412e-1+u*1.87295284992346047e0+u*2.56852019228982242e0+u;
-     (ex%y)*(0.564189583547756287-u*num%den)]];
+  erfc_y:ex*.special._erfcx_pos y;
   $[z<0f; 0.5*erfc_y; 1f-0.5*erfc_y]
  };
 
@@ -110,7 +94,7 @@
   .dist._pnorm_scalar[;mu;sigma] each xx
  };
 
-/ @desc Normal quantile function via Acklam's algorithm (scalar)
+/ @desc Normal quantile function via refined .special.erfcinv / .special.erfinv (scalar)
 / @param p:float — probability (0 < p < 1)
 / @param mu:float — mean
 / @param sigma:float — standard deviation (> 0)
@@ -118,55 +102,14 @@
 .dist.qnorm_scalar:{[p;mu;sigma]
   .dist.validate[(p>0f) and (1f-p)>0f;"p must be in (0,1)"];
   .dist.validate[sigma>0f;"sigma must be positive"];
-  / Acklam coefficients
-  a1:-3.969683028665376e+01;
-  a2:2.209460984245205e+02;
-  a3:-2.759285104469687e+02;
-  a4:1.383577518672690e+02;
-  a5:-3.066479806614716e+01;
-  a6:2.506628277459239e+00;
-  /
-  b1:-5.447609879822406e+01;
-  b2:1.615858368580409e+02;
-  b3:-1.556989798598866e+02;
-  b4:6.680131188771972e+01;
-  b5:-1.328068155288572e+01;
-  /
-  c1:-7.784894002430293e-03;
-  c2:-3.223964580411365e-01;
-  c3:-2.400758277161838e+00;
-  c4:-2.549732539343734e+00;
-  c5:4.374664141464968e+00;
-  c6:2.938163982698783e+00;
-  /
-  d1:7.784695709041462e-03;
-  d2:3.224671290700398e-01;
-  d3:2.445134137142996e+00;
-  d4:3.754408661907416e+00;
-  /
-  plo:0.02425;
-  phi:1-plo;
-  /
-  / For scalar p: use conditional logic
-  / Central region
-  $[(p>=plo) & p<=phi;
-    [qq:p-0.5; rr:qq*qq;
-     numer:(a1*rr)+a2; numer:(numer*rr)+a3; numer:(numer*rr)+a4; numer:(numer*rr)+a5; numer:(numer*rr)+a6; numer:numer*qq;
-     denom:(b1*rr)+b2; denom:(denom*rr)+b3; denom:(denom*rr)+b4; denom:(denom*rr)+b5; denom:(denom*rr)+1;
-     mu+(sigma*numer)%denom];
-    p<plo;
-    [rr:sqrt neg 2*log p;
-     numer:(c1*rr)+c2; numer:(numer*rr)+c3; numer:(numer*rr)+c4; numer:(numer*rr)+c5; numer:(numer*rr)+c6;
-     denom:(d1*rr)+d2; denom:(denom*rr)+d3; denom:(denom*rr)+d4; denom:(denom*rr)+1;
-     mu+(sigma*numer)%denom];
-    / p > phi (upper tail)
-    [rr:sqrt neg 2*log[1-p];
-     numer:(c1*rr)+c2; numer:(numer*rr)+c3; numer:(numer*rr)+c4; numer:(numer*rr)+c5; numer:(numer*rr)+c6;
-     denom:(d1*rr)+d2; denom:(denom*rr)+d3; denom:(denom*rr)+d4; denom:(denom*rr)+1;
-     mu+(sigma*neg numer)%denom]
-  ]
+  pf:"f"$p;
+  if[0f=pf-0.5; :"f"$mu];
+  z:$[pf<0.25; neg 1.4142135623730951*.special._erfcinv_pos 2f*pf;
+      (1f-pf)<0.25; 1.4142135623730951*.special._erfcinv_pos 2f*1f-pf;
+      1.4142135623730951*.special._erfinv_small (2f*pf)-1f];
+  mu+sigma*z
  };
-/ @desc Normal quantile function via Acklam's algorithm
+/ @desc Normal quantile function via .special.erfcinv / .special.erfinv
 / @param pp:float — probability (0 < p < 1) - scalar or vector
 / @param mu:float — mean
 / @param sigma:float — standard deviation
