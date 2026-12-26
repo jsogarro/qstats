@@ -14,28 +14,113 @@
 / Minimal OLS infrastructure (.lm namespace)
 /=============================================================================
 
-/ Fit OLS regression y ~ X. X must include the intercept column (if needed).
+/ Solve upper-triangular r x r system R x = b by back-substitution.
+.lm._triu_solve:{[R;b]
+  r:count b;
+  x:r#0f;
+  i:r-1;
+  while[i>=0;
+    s:$[i<r-1; sum R[i;j]*x j:(i+1)_til r; 0f];
+    x[i]:(b[i]-s)%R[i;i];
+    i-:1];
+  x
+ };
+
+/ Column-normalized Householder QR with column pivoting.
+/ For n x m matrix A, returns Q (n x r orthonormal), R (r x r upper-triangular),
+/ perm (first r original column indices), norms (column 2-norms), and rank r.
+.lm._qr_piv:{[A]
+  n:count A;
+  m:count first A;
+  At:flip "f"$A;
+  norms:.la._norm2 each At;
+  nz:where norms>0f;
+  if[0=count nz; :`Q`R`perm`norms`rank!(();();`long$();norms;0)];
+  C:At[nz]%norms nz;
+  perm:nz;
+  pnz:count nz;
+  kmax:n&pnz;
+  vecs:();
+  taus:`float$();
+  k:0;
+  done:0b;
+  while[(k<kmax) and not done;
+    rem_cols:k _' k _ C;
+    cnorms:.la._norm2 each rem_cols;
+    best:first idesc cnorms;
+    if[0f=cnorms best; done:1b];
+    if[not done;
+      if[best>0;
+        j:k+best;
+        tmp:C k; C[k]:C j; C[j]:tmp;
+        tp:perm k; perm[k]:perm j; perm[j]:tp];
+      x:k _ C k;
+      nx:.la._norm2 x;
+      s:$[x[0]>=0f; nx; neg nx];
+      v:x;
+      v[0]:x[0]+s;
+      tau:2f%sum v*v;
+      vecs,:enlist v;
+      taus,:tau;
+      C[k]:(k#C k),(neg s),((n-1)-k)#0f;
+      if[k<pnz-1;
+        j:k+1;
+        while[j<pnz;
+          cj:C j;
+          t:k _ cj;
+          C[j]:(k#cj),t-(tau*sum v*t)*v;
+          j+:1]];
+      k+:1]];
+  steps:count taus;
+  if[0=steps; :`Q`R`perm`norms`rank!(();();`long$();norms;0)];
+  rdiag:abs {[C;i] C[i;i]}[C;] each til steps;
+  tol:((n|m)*1e-14)*first rdiag;
+  r:sum rdiag>tol;
+  if[0=r; :`Q`R`perm`norms`rank!(();();`long$();norms;0)];
+  Qcols:{[n;i] z:n#0f; z[i]:1f; z}[n;] each til r;
+  kk:r-1;
+  while[kk>=0;
+    v:vecs kk;
+    tau:taus kk;
+    Qcols:{[kk;v;tau;q] t:kk _ q; (kk#q),t-(tau*sum v*t)*v}[kk;v;tau;] each Qcols;
+    kk-:1];
+  Q:flip Qcols;
+  R:flip (r#) each r#C;
+  `Q`R`perm`norms`rank!(Q;R;r#perm;norms;r)
+ };
+
+/ Fit OLS regression y ~ X via column-pivoted Householder QR.
+/ X must include the intercept column (if needed).
 / Returns a model dictionary with:
-/   X, y, beta, residuals, fitted, leverage, n, p, rss, tss
+/   X, y, beta, residuals, fitted, leverage, n, p, rss, tss, XtX_inv
 .lm.fit:{[X;y]
   n:count y;
   p:count first X;
   .diag.validate[n=count X;"X and y must have the same number of rows"];
   .diag.validate[n>p;"more observations than parameters required"];
-  XtX:.la.crossprod X;
-  Xty:(flip X) mmu y;
-  / beta = (X'X)^-1 X'y
-  XtX_inv:"f"$inv XtX;
-  beta:XtX_inv mmu Xty;
-  fitted:X mmu beta;
-  resid:y-fitted;
-  / Hat matrix diagonal: h_i = x_i^T (X^T X)^-1 x_i.
-  / Compute via diagonal of X @ XtX_inv @ X^T without materialising the full
-  / n x n hat matrix.
-  H_diag:{[XtX_inv;xi] sum xi*XtX_inv mmu xi}[XtX_inv;] each X;
+  Xf:"f"$X;
+  yf:"f"$y;
+  qr:.lm._qr_piv Xf;
+  .diag.validate[p=qr`rank;"design matrix X is rank-deficient"];
+  Q:qr`Q;
+  R:qr`R;
+  perm:qr`perm;
+  norms:qr`norms;
+  bp:.lm._triu_solve[R;(flip Q) mmu yf];
+  beta:p#0f;
+  beta[perm]:bp%norms perm;
+  fitted:Xf mmu beta;
+  resid:yf-fitted;
+  / Hat matrix diagonal: H = Q Q^T, so h_i = ||Q_i||^2 without forming (X'X)^-1.
+  H_diag:sum each Q*Q;
+  / (X'X)^-1 = U U^T where U[perm[i]] = Rinv[i] / norms[perm[i]].
+  Rinv:flip .lm._triu_solve[R;] each .la.eye p;
+  U:p#enlist p#0f;
+  U[perm]:Rinv%norms perm;
+  XtX_inv:U mmu flip U;
   rss:sum resid*resid;
-  tss:sum (y-avg y) xexp 2;
-  `X`y`beta`residuals`fitted`leverage`n`p`rss`tss`XtX_inv!(X;y;beta;resid;fitted;H_diag;n;p;rss;tss;XtX_inv)
+  tss:sum (yf-avg yf) xexp 2;
+  `X`y`beta`residuals`fitted`leverage`n`p`rss`tss`XtX_inv!(Xf;yf;beta;resid;fitted;H_diag;n;p;rss;tss;XtX_inv)
  };
 
 /=============================================================================
@@ -195,9 +280,8 @@
   n:model`n;
   p:model`p;
   u:e*e;
-  XtX_inv:"f"$inv .la.crossprod X;
-  b_aux:XtX_inv mmu (flip X) mmu u;
-  fit_aux:X mmu b_aux;
+  Q:(.lm._qr_piv X)`Q;
+  fit_aux:Q mmu (flip Q) mmu u;
   rss_aux:sum (u-fit_aux) xexp 2;
   tss_aux:sum (u-avg u) xexp 2;
   rsq:1f-rss_aux%tss_aux;
