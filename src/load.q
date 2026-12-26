@@ -31,6 +31,7 @@
 -1 "    .special.lgamma[z]          — log-gamma function";
 -1 "    .special.betainc[x;a;b]     — regularized incomplete beta";
 -1 "    .special.gammainc[a;x]      — regularized incomplete gamma";
+-1 "    .special.{erf,erfc,erfinv,erfcinv}";
 -1 "  Distributions (PDF/PMF, CDF, quantile, random):";
 -1 "    .dist.{d|p|q|r}norm         — normal distribution";
 -1 "    .dist.{d|p|q|r}chisq        — chi-squared distribution";
@@ -45,7 +46,9 @@
 -1 "  Linear algebra:";
 -1 "    .la.{diag,diag_matrix,trace,det,solve}";
 -1 "    .la.{crossprod,outer,eye,is_symmetric}";
--1 "    .la.{cond,power_iter,eigen_jacobi}";
+-1 "    .la.{cond,power_iter,eigen_jacobi,eigh}";
+-1 "    .la.{qr,qr_full,solve_tri,solve_tri_lower,chol,logdet}";
+-1 "    .la.{svd,lstsq,lstsq_rcond,pinv,rank}";
 -1 "  Descriptive statistics:";
 -1 "    .desc.{mean,median,mode,trimmed_mean}";
 -1 "    .desc.{var,sd,iqr,mad,cv}";
