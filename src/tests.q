@@ -275,9 +275,8 @@
 /=============================================================================
 
 / Two-sample KS test. D = max |F_x(t) - F_y(t)| over the pooled support.
-/ Asymptotic p-value via Kolmogorov distribution series with Stephens (1970)
-/ finite-sample correction lambda = (en + 0.12 + 0.11/en) * D, which is what
-/ scipy.stats.ks_2samp(method='asymp') uses for the p-value.
+/ Two-sided p-value uses the limiting Kolmogorov survival series at
+/ lambda = en * D (matching scipy.special.kolmogorov).
 / One-sided: the statistic is D+ = max(Fx-Fy) for greater and D- = max(Fy-Fx)
 / for less. The p-value follows scipy's Hodges approximation (not R's
 / exp(-2 n D^2)): z = sqrt(mn/(m+n)) D, m = max(nx,ny), n = min(nx,ny),
@@ -516,7 +515,7 @@
   num_w:sum a*sx;
   W:(num_w*num_w)%s2;
   / p-value via Royston transformation. For n in [12, 5000] use log(1-W) form;
-  / for n in [4, 11] use a polynomial form (omitted here -- accuracy lower).
+  / for n in [4, 11] use Royston's (1993) gamma-transform polynomial form.
   / Royston 1992 coefficients (n in [12, 5000]):
   /   mu  = 0.0038915*g^3 - 0.083751*g^2 - 0.31082*g - 1.5861
   /   sig = exp(0.0030302*g^2 - 0.082676*g - 0.4803)

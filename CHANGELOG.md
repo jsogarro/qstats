@@ -8,14 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
-- `.diag.white_test` solves the auxiliary regression via column-pivoted Householder QR and sets `df = rank(X_aug) - 1`, fixing singular/collinear auxiliary designs (such as 0/1 indicator regressors where `d² = d`) and wide designs (more auxiliary columns than rows, such as Longley); validates that `X` has at least two columns including a constant and a non-constant predictor.
-- `.diag.rsquared` detects explicit and implicit constants in `X` and computes uncentered `R²` (`1 − RSS / ∑y²`) and adjusted `R²` (`1 − (1 − R²) · n / (n − p)`) when no constant is present, matching statsmodels `OLSResults`.
-- `.lm.fit` (and `.diag.breusch_pagan`) uses column-pivoted Householder QR instead of normal equations `(XᵀX)⁻¹ Xᵀy`, computing `leverage` from `Q` and `XtX_inv` from `R⁻¹` so ill-conditioned designs (such as Longley) match statsmodels OLS within `1e-8` relative error.
-- `.dist.pnorm` uses W. J. Cody's (1969) rational Chebyshev `erfc` approximation with split-exponent scaling instead of Abramowitz & Stegun 7.1.26, reducing body error from `~2.3e-7` to `≤ 1e-15` and accurately resolving extreme tails out to `z = -37` (propagating to `.htest.proptest`, `.htest.mannwhitney`, `.htest.wilcoxon`, and their `_alt` siblings).
-- `.la.det` replaces `O(n!)` recursive cofactor expansion with `O(n³)` LU decomposition with partial pivoting, log-domain overflow/underflow fallback, and square finite input validation.
-- `.dist.dbinom` returns the exact point-mass PMF at `p = 0` (`1` at `k = 0`) and `p = 1` (`1` at `k = n`) instead of `0n`, and removes dead duplicate `lnbinom` lines.
-- `.htest.chisq_gof` rejects non-positive expected counts and negative observed counts, and `.htest.chisq_ind` rejects negative entries and zero row or column totals, signaling `'invalid_arg`.
-- `.desc.trimmed_mean` signals `'invalid_arg: x must be non-empty` on empty input instead of returning `0n`, matching `statsmodels.stats.robust_compare.trim_mean` and `.desc.quantile_scalar`.
+- `.diag.white_test` solves the auxiliary regression via column-pivoted Householder QR with column/residual scaling and sets `df = rank(X_aug) - 1`, fixing singular/collinear auxiliary designs (such as 0/1 indicator regressors where `d² = d`), implicit constants, scaled predictors, and wide designs (more auxiliary columns than rows, such as Longley); validates `p ≥ 2`, a constant in `X`, and at least one non-constant predictor, returning `statistic = 0f, p_value = 1f` on constant `e²`.
+- `.diag.rsquared` detects explicit and implicit constants in `X`, computes uncentered `R²` (`1 − RSS / ∑y²`) and adjusted `R²` (`1 − (RSS / TSS) · n / (n − p)`) when no constant is present (avoiding `1 − R²` cancellation near `R² = 1`), and returns `0n` when TSS ≤ 0 (including constant `y`), matching statsmodels `OLSResults`.
+- `.lm.fit` (plus `.diag.breusch_pagan` and `.diag.dfbetas`) uses column-pivoted Householder QR instead of normal equations `(XᵀX)⁻¹ Xᵀy`, computing `leverage` from `Q`, `XtX_inv` from `R⁻¹`, and `dfbetas` from `U Qᵀ` so ill-conditioned and near-collinear designs match statsmodels OLS. `.lm.fit` validates non-empty rectangular 2-D finite numeric `X`, non-empty 1-D finite numeric `y`, matching row counts, `n > p`, and full column rank (signaling `'invalid_arg` on rank-deficient or non-finite inputs) and stores float-normalized `X` and `y`; `.diag.breusch_pagan` validates `p ≥ 2` and a constant in `X`, scales residuals before squaring, and returns `statistic = 0f, p_value = 1f` on constant `e²`.
+- `.dist.pnorm` uses W. J. Cody's (1969) rational Chebyshev `erfc` approximation with split-exponent scaling instead of Abramowitz & Stegun 7.1.26, reducing body error from `~2.3e-7` to `≤ 1e-15`, accurately resolving extreme tails out to `z = -37` (propagating to `.htest.proptest`, `.htest.mannwhitney`, `.htest.wilcoxon`, and their `_alt` siblings), validating finite scalar `mu` and finite positive scalar `sigma`, and mapping integer infinities (`±0W`/`±0Wi`/`±0Wh`) cleanly to `1f`/`0f`.
+- `.la.det` replaces `O(n!)` recursive cofactor expansion with row-scaled `O(n³)` LU decomposition with partial pivoting, subnormal-aware log-domain overflow/underflow fallback, and square finite input validation.
+- `.dist.dbinom` validates finite non-negative integer scalar `n` and finite scalar `p ∈ [0, 1]`, returns the exact point-mass PMF at `p = 0` (`1` at `k = 0`) and `p = 1` (`1` at `k = n`), returns `0f` outside integer support `{0, …, n}` (negative, `> n`, non-integer, or infinite `k`), propagates `0n`, and removes dead duplicate `lnbinom` lines.
+- `.htest.chisq_gof` and `.htest.chisq_ind` validate finite 1-D vectors / rectangular 2-D numeric matrices (rejecting `±0w` and `±0W`/`±0Wi`/`±0Wh`), reject negative observed/cell counts, non-positive expected counts, and zero row/column totals (signaling `'invalid_arg`), and divide by `grand` before the outer product in `chisq_ind` to prevent 64-bit integer overflow.
+- `.desc.trimmed_mean` validates finite scalar `tr ∈ [0, 0.5)` and non-empty numeric `x` (accepting scalars, signaling `'invalid_arg` otherwise) and propagates `0n` when `x` contains any null, matching `statsmodels.stats.robust_compare.trim_mean` and `.desc.quantile_scalar`.
 
 ## [1.1.0] — 2026-12-25
 
@@ -116,5 +116,6 @@ First stable release. 106 public functions across 7 namespaces, validated agains
 - `.htest.shapiro` uses a wider `3e-4` W comparison tolerance vs scipy at `n = 4` (`1e-4` for `n ≥ 5`).
 - Random variates use q's PRNG (not Mersenne Twister), so seed-matched scipy tie-outs aren't possible; correctness is verified via property-based tests at large n.
 
+[1.1.1]: https://github.com/jsogarro/qstats/compare/711198977b13b868c2ca889f085b9f96f175f8f1...v1.1.1
 [1.1.0]: https://github.com/jsogarro/qstats/compare/v1.0.0...711198977b13b868c2ca889f085b9f96f175f8f1
 [1.0.0]: https://github.com/jsogarro/qstats/releases/tag/v1.0.0

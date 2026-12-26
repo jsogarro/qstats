@@ -41,7 +41,7 @@ wcx_cases:ref`wilcoxon;
  }'[wcx_cases;til count wcx_cases];
 
 / ----- Shapiro-Wilk -----
-/ Royston 1992 approximation; tolerance loosened. n < 12 returns p=0n.
+/ Royston 1992/1993 approximation; tolerance loosened (n in [4, 11] tested below).
 -1 "\nShapiro-Wilk:";
 sw_cases:ref`shapiro;
 {[c;i]
