@@ -82,6 +82,29 @@ test_binom each key ref`binom;
 .tst.assert_equal["dbinom(0W;10;0) = 0";.dist.dbinom[0W;10;0f];0f];
 .tst.assert_equal["dbinom(0W;10;1) = 0";.dist.dbinom[0W;10;1f];0f];
 .tst.assert_equal["dbinom vector out-of-support & null (p=0.5)";.dist.dbinom[(-2f;0n;1.5;13f;0w;-0w);10;0.5];0 0n 0 0 0 0f];
+/ Exact zero-referenced boundary tests (outside kdb+ 1e-14 tolerant float equality)
+.tst.assert_approx["dbinom(0;1;1-1e-14)";.dist.dbinom[0;1;1f-1e-14];1f-1f-1e-14;1e-15];
+.tst.assert_approx["dbinom(1;1;1-1e-14)";.dist.dbinom[1;1;1f-1e-14];1f-1e-14;1e-15];
+.tst.assert_approx["dbinom(1e8-1;1e8;1-1e-14)";.dist.dbinom[99999999;100000000;1f-1e-14];9.991997237610664e-7;1e-12];
+.tst.assert_approx["dbinom(1e8;1e8;1-1e-14)";.dist.dbinom[100000000;100000000;1f-1e-14];0.999999000799777;1e-12];
+.tst.assert_equal["dbinom non-integer large k (1e14+0.5) = 0";.dist.dbinom[100000000000000.5;100000000000001f;0.5];0f];
+.tst.assert_equal["dbinom(n-1,n,n+1;1e15;1) = 0 1 0";.dist.dbinom[999999999999999 1000000000000000 1000000000000001;1000000000000000;1f];0 1 0f];
+/ Large-n rare-event and extreme-n accuracy (no lgamma/log1p cancellation or 0w-0w=0n)
+.tst.assert_approx["dbinom(5;1e8;1e-8)";.dist.dbinom[5;100000000;1e-8];0.003065661841150611;1e-10];
+.tst.assert_approx["dbinom(1;1e12;1e-12)";.dist.dbinom[1;1000000000000;1e-12];0.36787944117162624;1e-10];
+.tst.assert_approx["dbinom(0;1e306;1e-306)";.dist.dbinom[0;1e306;1e-306];exp -1f;1e-12];
+.tst.assert_equal["dbinom(0;1e306;0.5) = 0";.dist.dbinom[0;1e306;0.5];0f];
+/ Unmasked scalar & typed/mixed vector integer-infinity tests (n >= inf_val)
+.tst.assert_equal["dbinom unmasked scalar 0Wh (n=32767,p=1)";.dist.dbinom[0Wh;32767;1f];0f];
+.tst.assert_equal["dbinom unmasked scalar 0Wi (n=2147483647,p=1)";.dist.dbinom[0Wi;2147483647;1f];0f];
+.tst.assert_equal["dbinom unmasked scalar 0W (n=0W,p=1)";.dist.dbinom[0W;"f"$0W;1f];0f];
+.tst.assert_equal["dbinom unmasked 5h vector 0Wh";.dist.dbinom[0 0Wh;32767;1f];0 0f];
+.tst.assert_equal["dbinom unmasked 6h vector 0Wi";.dist.dbinom[0 0Wi;2147483647;1f];0 0f];
+.tst.assert_equal["dbinom unmasked 7h vector 0W";.dist.dbinom[0 0W;"f"$0W;1f];0 0f];
+.tst.assert_equal["dbinom unmasked 0h mixed vector (p=0)";.dist.dbinom[(0;0N;0Wh;0Wi;0W);1e20f;0f];1 0n 0 0 0f];
+db_mix:.dist.dbinom[(0;0N;5f;0W);10;0.5];
+.tst.assert_equal["dbinom mixed 0h vector propagates 0N as 0n";db_mix 1;0n];
+.tst.assert_approx["dbinom mixed 0h vector non-null entries (p=0.5)";db_mix 0 2 3;0.0009765625 0.24609375 0f;1e-12];
 
 / ---------- Poisson ----------
 -1 "\nPoisson:";

@@ -13,6 +13,7 @@
 
 .tst.assert_throws["dbinom with n<0";{.dist.dbinom[1f;-1;0.5]}];
 .tst.assert_throws["dbinom with non-integer n";{.dist.dbinom[1f;2.5;0.5]}];
+.tst.assert_throws["dbinom with non-integer large n (1e14+0.5)";{.dist.dbinom[1f;100000000000000.5;0.5]}];
 .tst.assert_throws["dbinom with n=0n";{.dist.dbinom[1f;0n;0.5]}];
 .tst.assert_throws["dbinom with n=0w";{.dist.dbinom[1f;0w;0.5]}];
 .tst.assert_throws["dbinom with n=-0w";{.dist.dbinom[1f;-0w;0.5]}];
@@ -23,6 +24,7 @@
 .tst.assert_throws["dbinom with vector n";{.dist.dbinom[1f;5 10;0.5]}];
 .tst.assert_throws["dbinom with p<0";{.dist.dbinom[1f;10;-0.1]}];
 .tst.assert_throws["dbinom with p>1";{.dist.dbinom[1f;10;1.1]}];
+.tst.assert_throws["dbinom with p=1+5e-15";{.dist.dbinom[1f;10;1f+5e-15]}];
 .tst.assert_throws["dbinom with p=0n";{.dist.dbinom[1f;10;0n]}];
 .tst.assert_throws["dbinom with p=0w";{.dist.dbinom[1f;10;0w]}];
 .tst.assert_throws["dbinom with p=0W";{.dist.dbinom[1f;10;0W]}];
