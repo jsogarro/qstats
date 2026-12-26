@@ -57,6 +57,7 @@
 .desc.trimmed_mean:{[x;tr]
   .desc.validate[(tr>=0f) and tr<0.5;"trim fraction must be in [0, 0.5)"];
   n:count x;
+  .desc.validate[n>0;"x must be non-empty"];
   k:`long$floor tr*n;
   avg (asc x)[k+til n-2*k]
  };
