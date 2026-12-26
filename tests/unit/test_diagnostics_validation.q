@@ -58,3 +58,7 @@ vifs:.diag.vif mdl;
 rd:.diag.residual_data mdl;
 .tst.assert["residual_data has n rows";N=count rd];
 .tst.assert_equal["residual_data column order";cols rd;`fitted`residuals`std_residuals`leverage`cooks_d];
+
+/ white_test requires a constant column and at least one non-constant predictor
+.tst.assert_throws["white_test rejects model without constant";{.diag.white_test .lm.fit[flip (x_col;sin x_col);y_col]}];
+.tst.assert_throws["white_test rejects intercept-only model";{.diag.white_test .lm.fit[enlist each N#1f;y_col]}];

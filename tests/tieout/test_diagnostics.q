@@ -72,6 +72,12 @@ wh_res:.diag.white_test model;
 wh_ref:ref`white_test;
 .tst.assert_approx["white_test statistic";`float$wh_res`statistic;`float$wh_ref`statistic;1e-10];
 .tst.assert_approx["white_test p_value";`float$wh_res`p_value;`float$wh_ref`p_value;1e-10];
+wb:ref`white_binary;
+mwb:.lm.fit["f"$wb`X;"f"$wb`y];
+wh_bin:.diag.white_test mwb;
+.tst.assert_approx["white_test binary statistic";`float$wh_bin`statistic;`float$wb`statistic;1e-10];
+.tst.assert_approx["white_test binary p_value";`float$wh_bin`p_value;`float$wb`p_value;1e-10];
+.tst.assert_equal["white_test binary df";`long$wh_bin`df;`long$wb`df];
 
 / ----- R^2 / adjusted R^2 -----
 -1 "\n.diag.rsquared:";
@@ -121,3 +127,8 @@ bpl:.diag.breusch_pagan ml;
 bpl_ref:lg`breusch_pagan;
 .tst.assert_approx["longley breusch_pagan stat rel_err";(abs (`float$bpl`statistic)-`float$bpl_ref`statistic)%`float$bpl_ref`statistic;0f;1e-8];
 .tst.assert_approx["longley breusch_pagan p_value";`float$bpl`p_value;`float$bpl_ref`p_value;1e-8];
+whl:.diag.white_test ml;
+whl_ref:lg`white_test;
+.tst.assert_approx["longley white_test statistic";`float$whl`statistic;`float$whl_ref`statistic;1e-8];
+.tst.assert_approx["longley white_test p_value";`float$whl`p_value;`float$whl_ref`p_value;1e-8];
+.tst.assert_equal["longley white_test df";`long$whl`df;`long$whl_ref`df];

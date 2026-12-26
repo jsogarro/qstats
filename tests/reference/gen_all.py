@@ -1128,6 +1128,9 @@ def gen_diagnostics():
     m_long = sm.OLS(y_long, X_long).fit()
     infl_long = m_long.get_influence()
     bp_long = het_breuschpagan(m_long.resid, X_long)
+    wh_long = het_white(m_long.resid, X_long)
+    i0_l, i1_l = np.triu_indices(X_long.shape[1])
+    wh_long_df = int(np.linalg.matrix_rank(X_long[:, i0_l] * X_long[:, i1_l]) - 1)
     data["longley"] = {
         "X": X_long.tolist(),
         "y": y_long.tolist(),
@@ -1139,6 +1142,27 @@ def gen_diagnostics():
         "cooks_distance": infl_long.cooks_distance[0].tolist(),
         "breusch_pagan": {"statistic": float(bp_long[0]), "df": X_long.shape[1] - 1,
                           "p_value": float(bp_long[1])},
+        "white_test": {"statistic": float(wh_long[0]), "df": wh_long_df,
+                       "p_value": float(wh_long[1])},
+    }
+
+    # White's test with a 0/1 binary regressor (d^2 = d -> rank-deficient auxiliary X)
+    rng_wb = np.random.default_rng(77)
+    n_wb = 60
+    x_wb = rng_wb.standard_normal(n_wb)
+    d_wb = rng_wb.integers(0, 2, n_wb).astype(float)
+    X_wb = np.column_stack([np.ones(n_wb), x_wb, d_wb])
+    y_wb = 1.0 + 2.0 * x_wb - 0.5 * d_wb + rng_wb.standard_normal(n_wb) * (0.5 + 0.4 * d_wb)
+    m_wb = sm.OLS(y_wb, X_wb).fit()
+    wh_wb = het_white(m_wb.resid, X_wb)
+    i0_b, i1_b = np.triu_indices(X_wb.shape[1])
+    wh_wb_df = int(np.linalg.matrix_rank(X_wb[:, i0_b] * X_wb[:, i1_b]) - 1)
+    data["white_binary"] = {
+        "X": X_wb.tolist(),
+        "y": y_wb.tolist(),
+        "statistic": float(wh_wb[0]),
+        "df": wh_wb_df,
+        "p_value": float(wh_wb[1]),
     }
 
     # R^2 variants: no constant (uncentered), non-unit constant not in col 0,
