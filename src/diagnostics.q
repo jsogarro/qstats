@@ -344,14 +344,30 @@
 / 6. Model Selection Criteria
 /=============================================================================
 
-/ R^2 and adjusted R^2.
+/ True iff X has an explicit non-zero constant column or spans the vector of 1s.
+.diag._has_const:{[X]
+  colsX:flip "f"$X;
+  if[any {((min x)=max x) and 0f<>first x} each colsX; :1b];
+  n:count X;
+  qr:.lm._qr_piv X;
+  if[0=qr`rank; :0b];
+  Q:qr`Q;
+  ones:n#1f;
+  res:ones-Q mmu (flip Q) mmu ones;
+  (.la._norm2 res)<=1e-10*sqrt n
+ };
+
+/ R^2 and adjusted R^2. Uses centered TSS and (n - 1) when X contains a
+/ constant (explicit or implicit); uncentered TSS and n otherwise (matching
+/ statsmodels OLSResults.rsquared / rsquared_adj).
 .diag.rsquared:{[model]
   rss:model`rss;
-  tss:model`tss;
   n:model`n;
   p:model`p;
+  kc:$[.diag._has_const model`X; 1f; 0f];
+  tss:$[kc>0f; model`tss; sum (model`y)*model`y];
   r2:1f-rss%tss;
-  adj:1f-((1f-r2)*n-1f)%n-p;
+  adj:1f-((1f-r2)*n-kc)%n-p;
   `rsq`adj_rsq!(r2;adj)
  };
 
