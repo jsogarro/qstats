@@ -59,7 +59,11 @@
   if[(-5h=tx) and 0Wh=abs x; :$[x>0h;1f;0f]];
   if[x=0w; :1f];
   if[x=-0w; :0f];
-  z:(("f"$x)-"f"$mu)%"f"$sigma;
+  xf:"f"$x;
+  mf:"f"$mu;
+  sf:"f"$sigma;
+  d:xf-mf;
+  z:$[0w=abs d; (xf%sf)-mf%sf; d%sf];
   if[z=0w; :1f];
   if[z=-0w; :0f];
   az:abs z;

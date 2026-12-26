@@ -56,6 +56,8 @@ pnorm_t_actual:.dist.pnorm[pnorm_t_x;pnorm_t`mu;pnorm_t`sigma];
 .tst.assert_equal["pnorm(|z|>=38.5 lower cutoff)";.dist.pnorm[-38.5 -40f;0f;1f];0 0f];
 .tst.assert_equal["pnorm(|z|>=38.5 upper cutoff)";.dist.pnorm[38.5 40f;0f;1f];1 1f];
 .tst.assert_equal["pnorm finite z-overflow";.dist.pnorm[-1e308 1e308;0f;1e-10];0 1f];
+.tst.assert_approx["pnorm intermediate (x-mu) +overflow with large sigma";.dist.pnorm[1e308;-1e308;1e308];.dist.pnorm[2f;0f;1f];1e-15];
+.tst.assert_approx["pnorm intermediate (x-mu) -overflow with large sigma";.dist.pnorm[-1e308;1e308;1e308];.dist.pnorm[-2f;0f;1f];1e-15];
 .tst.assert_equal["pnorm mixed null/inf vector";.dist.pnorm[(-0w;0f;0n;0w);0f;1f];(0f;0.5;0n;1f)];
 .tst.assert_equal["pnorm integer scalar 0";.dist.pnorm[0;0;1];0.5];
 .tst.assert_approx["pnorm integer vector -1 0 1";.dist.pnorm[-1 0 1;0;1];.dist.pnorm[-1 0 1f;0f;1f];1e-15];
