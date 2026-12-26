@@ -42,6 +42,12 @@ dense_p:.dist.pnorm[dense_x;0f;1f];
 .tst.assert_equal["erfcinv(2f) = -0w";.special.erfcinv 2f;-0w];
 .tst.assert_equal["erfcinv(0n) = 0n";.special.erfcinv 0n;0n];
 .tst.assert_equal["erfcinv(empty) returns float[]";.special.erfcinv ();`float$()];
+.tst.assert_equal["erfinv(-1 0 1) int vec";.special.erfinv -1 0 1;-0w 0 0wf];
+.tst.assert_equal["erfcinv(0 1 2) int vec";.special.erfcinv 0 1 2;0w 0 -0wf];
+.tst.assert_equal["erfinv(0N) = 0n";.special.erfinv 0N;0n];
+.tst.assert_equal["erfcinv(0N) = 0n";.special.erfcinv 0N;0n];
+.tst.assert_equal["qnorm(empty float[]) returns float[]";.dist.qnorm[`float$();0f;1f];`float$()];
+.tst.assert_equal["qnorm(()) returns float[]";.dist.qnorm[();0f;1f];`float$()];
 
 / Round-trip identities (tight 1e-14 in well-conditioned domain; 1e-12 at |x|=3 where float64 ULP*deriv ~ 4e-13)
 rt_x_mid:-1.5 -0.25 0 0.25 1.5;
@@ -71,6 +77,37 @@ rt_p:0.0001 0.025 0.1 0.5 0.9 0.975 0.9999;
 .tst.assert_throws["erfcinv < 0 throws invalid_arg";{.special.erfcinv -0.01}];
 .tst.assert_throws["erfcinv > 2 throws invalid_arg";{.special.erfcinv 2.01}];
 .tst.assert_throws["erfcinv symbol throws invalid_arg";{.special.erfcinv `x}];
+.tst.assert_throws["erfinv(1+1e-15) throws";{.special.erfinv 1f+1e-15}];
+.tst.assert_throws["erfinv(-1-1e-15) throws";{.special.erfinv -1f-1e-15}];
+.tst.assert_throws["erfinv(0w) throws";{.special.erfinv 0w}];
+.tst.assert_throws["erfinv(0W) throws";{.special.erfinv 0W}];
+.tst.assert_throws["erfinv(0Wi) throws";{.special.erfinv 0Wi}];
+.tst.assert_throws["erfinv(0Wh) throws";{.special.erfinv 0Wh}];
+.tst.assert_throws["erfcinv(2+1e-15) throws";{.special.erfcinv 2f+1e-15}];
+.tst.assert_throws["erfcinv(-1e-15) throws";{.special.erfcinv -1e-15}];
+.tst.assert_throws["erfcinv(0w) throws";{.special.erfcinv 0w}];
+.tst.assert_throws["erfcinv(0W) throws";{.special.erfcinv 0W}];
+.tst.assert_throws["erfcinv(0Wi) throws";{.special.erfcinv 0Wi}];
+.tst.assert_throws["erfcinv(0Wh) throws";{.special.erfcinv 0Wh}];
+.tst.assert_throws["qnorm empty with bad sigma throws";{.dist.qnorm[`float$();0f;-1f]}];
+.tst.assert_throws["qnorm empty with bad mu throws";{.dist.qnorm[`float$();0w;1f]}];
+.tst.assert_throws["qnorm string throws invalid_arg";{.dist.qnorm["abc";0f;1f]}];
+.tst.assert_throws["qnorm symbol throws invalid_arg";{.dist.qnorm[`a;0f;1f]}];
+.tst.assert_throws["qnorm 2D matrix throws invalid_arg";{.dist.qnorm[(0.25 0.75;0.1 0.9);0f;1f]}];
+.tst.assert_throws["qnorm p=0n throws invalid_arg";{.dist.qnorm[0n;0f;1f]}];
+.tst.assert_throws["qnorm p=0N throws invalid_arg";{.dist.qnorm[0N;0f;1f]}];
+.tst.assert_throws["qnorm p=0w throws invalid_arg";{.dist.qnorm[0w;0f;1f]}];
+.tst.assert_throws["qnorm p=-0w throws invalid_arg";{.dist.qnorm[-0w;0f;1f]}];
+.tst.assert_throws["qnorm p=0W throws invalid_arg";{.dist.qnorm[0W;0f;1f]}];
+.tst.assert_throws["qnorm p=1+1e-15 throws invalid_arg";{.dist.qnorm[1f+1e-15;0f;1f]}];
+.tst.assert_throws["qnorm mu=0n throws invalid_arg";{.dist.qnorm[0.5;0n;1f]}];
+.tst.assert_throws["qnorm mu=0w throws invalid_arg";{.dist.qnorm[0.5;0w;1f]}];
+.tst.assert_throws["qnorm mu=0W throws invalid_arg";{.dist.qnorm[0.5;0W;1f]}];
+.tst.assert_throws["qnorm sigma=0w throws invalid_arg";{.dist.qnorm[0.5;0f;0w]}];
+.tst.assert_throws["qnorm sigma=0W throws invalid_arg";{.dist.qnorm[0.5;0f;0W]}];
+.tst.assert_throws["qnorm vector sigma throws invalid_arg";{.dist.qnorm[0.5;0f;1 2f]}];
+.tst.assert_throws["qnorm_scalar vector p throws invalid_arg";{.dist.qnorm_scalar[0.25 0.75;0f;1f]}];
+.tst.assert_throws["qnorm_scalar string mu throws invalid_arg";{.dist.qnorm_scalar[0.5;"a";1f]}];
 
 /=============================================================================
 / 2. .la.qr and .la.qr_full edge cases & validation

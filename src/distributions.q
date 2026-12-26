@@ -67,7 +67,7 @@
   if[z=0w; :1f];
   if[z=-0w; :0f];
   az:abs z;
-  y:az%1.4142135623730951;
+  y:az%.special._SQRT2;
   if[y<=0.46875;
     e:.special._erf_small y;
     :$[z<0f; 0.5-0.5*e; 0.5+0.5*e]];
@@ -94,28 +94,38 @@
   .dist._pnorm_scalar[;mu;sigma] each xx
  };
 
-/ @desc Normal quantile function via refined .special.erfcinv / .special.erfinv (scalar)
+.dist._qnorm_one:{[p;mf;sf]
+  .dist.validate[not .la._has_int_inf p;"p must be in (0,1)"];
+  pf:"f"$p;
+  .dist.validate[(not null pf) and (pf>0f) and (1f-pf)>0f;"p must be in (0,1)"];
+  if[0f=pf-0.5; :mf];
+  mf-sf*.special._SQRT2*.special._erfcinv_scalar 2f*pf
+ };
+
+/ @desc Normal quantile function via refined .special.erfcinv (scalar)
 / @param p:float — probability (0 < p < 1)
-/ @param mu:float — mean
-/ @param sigma:float — standard deviation (> 0)
+/ @param mu:float — mean (finite scalar)
+/ @param sigma:float — standard deviation (finite positive scalar)
 / @return float — quantile value
 .dist.qnorm_scalar:{[p;mu;sigma]
-  .dist.validate[(p>0f) and (1f-p)>0f;"p must be in (0,1)"];
-  .dist.validate[sigma>0f;"sigma must be positive"];
-  pf:"f"$p;
-  if[0f=pf-0.5; :"f"$mu];
-  z:$[pf<0.25; neg 1.4142135623730951*.special._erfcinv_pos 2f*pf;
-      (1f-pf)<0.25; 1.4142135623730951*.special._erfcinv_pos 2f*1f-pf;
-      1.4142135623730951*.special._erfinv_small (2f*pf)-1f];
-  mu+sigma*z
+  .dist.validate[(0>type p) and (abs type p) within 5 9h;"p must be in (0,1)"];
+  .dist.validate[.dist._is_finite_scalar mu;"mu must be finite"];
+  .dist.validate[.dist._is_pos_finite sigma;"sigma must be finite and positive"];
+  .dist._qnorm_one[p;"f"$mu;"f"$sigma]
  };
-/ @desc Normal quantile function via .special.erfcinv / .special.erfinv
-/ @param pp:float — probability (0 < p < 1) - scalar or vector
-/ @param mu:float — mean
-/ @param sigma:float — standard deviation
-/ @return float — quantile value(s)
+
+/ @desc Normal quantile function via .special.erfcinv
+/ @param pp:float — probability (0 < p < 1) - scalar or 1-D numeric vector
+/ @param mu:float — mean (finite scalar)
+/ @param sigma:float — standard deviation (finite positive scalar)
+/ @return float|float[] — quantile value(s)
 .dist.qnorm:{[pp;mu;sigma]
-  .dist.qnorm_scalar[;mu;sigma] each pp
+  .dist.validate[.dist._is_num_arg pp;"p must be a numeric scalar or 1-D numeric vector"];
+  .dist.validate[.dist._is_finite_scalar mu;"mu must be finite"];
+  .dist.validate[.dist._is_pos_finite sigma;"sigma must be finite and positive"];
+  if[0>type pp; :.dist._qnorm_one[pp;"f"$mu;"f"$sigma]];
+  if[0=count pp; :`float$()];
+  .dist._qnorm_one[;"f"$mu;"f"$sigma] each pp
  };
 
 / @desc Normal random variates via Box-Muller transform

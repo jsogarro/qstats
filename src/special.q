@@ -4,6 +4,8 @@
 / Namespace: .special
 
 .special.PI:acos -1f;
+.special._SQRT2:sqrt 2f;
+.special._SQRT_PI_2:0.5*sqrt .special.PI;
 
 / @desc Log-gamma function via Lanczos approximation (g=7, n=9)
 / @param z:float — input value(s)
@@ -256,7 +258,7 @@
     (1f%eta)-1f%mu];
   hz:0.5*z*z;
   corr:(exp neg hz)*c0%sqrt 2f*.special.PI*aa;
-  erfc_half:$[hz>=750f; 0f; hz<1.5; 0.5*1f-.special.gammainc_series[0.5;hz]; 0.5*.special.gammainc_cf[0.5;hz]];
+  erfc_half:0.5*.special._erfc_scalar (abs z)%.special._SQRT2;
   $[z>=0f; [q:0f|1f&erfc_half-corr; (1f-q;q)]; [p:0f|1f&erfc_half+corr; (p;1f-p)]]
  };
 
@@ -357,24 +359,34 @@
     [ec:.special._erfc_pos ax; $[xf<0f; 2f-ec; ec]]]
  };
 
+/ Validate and dispatch a unary special function over scalar, empty, or 1-D vector input.
+.special._unary_num:{[fn;v;msg]
+  .special.validate[.special._is_num_arg v;msg];
+  if[0>type v; :fn v];
+  if[0=count v; :`float$()];
+  fn each v
+ };
+
 / @desc Error function erf(x) via Cody (1969) rational Chebyshev approximation
 / @param x:float — numeric scalar or 1-D numeric vector
-/ @return float — erf(x)
+/ @return float|float[] — erf(x)
 .special.erf:{[x]
-  .special.validate[.special._is_num_arg x;"x must be a numeric scalar or 1-D numeric vector"];
-  if[0>type x; :.special._erf_scalar x];
-  if[0=count x; :`float$()];
-  .special._erf_scalar each x
+  .special._unary_num[.special._erf_scalar;x;"x must be a numeric scalar or 1-D numeric vector"]
  };
 
 / @desc Complementary error function erfc(x) = 1 - erf(x) via Cody (1969) approximation
 / @param x:float — numeric scalar or 1-D numeric vector
-/ @return float — erfc(x)
+/ @return float|float[] — erfc(x)
 .special.erfc:{[x]
-  .special.validate[.special._is_num_arg x;"x must be a numeric scalar or 1-D numeric vector"];
-  if[0>type x; :.special._erfc_scalar x];
-  if[0=count x; :`float$()];
-  .special._erfc_scalar each x
+  .special._unary_num[.special._erfc_scalar;x;"x must be a numeric scalar or 1-D numeric vector"]
+ };
+
+/ Acklam tail rational approximation from log(p) for 0 < p < 0.02425 (avoids 0.5*y subnormal underflow).
+.special._acklam_tail_lp:{[lp]
+  rr:sqrt neg 2f*lp;
+  num:2.938163982698783e0+rr*4.374664141464968e0+rr*-2.549732539343734e0+rr*-2.400758277161838e0+rr*-3.223964580411365e-1+rr*-7.784894002430293e-3;
+  den:1f+rr*3.754408661907416e0+rr*2.445134137142996e0+rr*3.224671290700398e-1+rr*7.784695709041462e-3;
+  num%den
  };
 
 / Acklam rational initial guess for standard normal quantile at 0 < p <= 0.5.
@@ -384,33 +396,34 @@
      num:qq*2.506628277459239e0+rr*-3.066479806614716e1+rr*1.383577518672690e2+rr*-2.759285104469687e2+rr*2.209460984245205e2+rr*-3.969683028665376e1;
      den:1f+rr*-1.328068155288572e1+rr*6.680131188771972e1+rr*-1.556989798598866e2+rr*1.615858368580409e2+rr*-5.447609879822406e1;
      num%den];
-    [rr:sqrt neg 2f*log p;
-     num:2.938163982698783e0+rr*4.374664141464968e0+rr*-2.549732539343734e0+rr*-2.400758277161838e0+rr*-3.223964580411365e-1+rr*-7.784894002430293e-3;
-     den:1f+rr*3.754408661907416e0+rr*2.445134137142996e0+rr*3.224671290700398e-1+rr*7.784695709041462e-3;
-     num%den]]
+    .special._acklam_tail_lp log p]
+ };
+
+/ Two Halley refinement steps for erf/erfc inversion where err_fn[x] = f(x) / sign(f'(x)).
+.special._halley2_erf:{[x;err_fn]
+  i:0;
+  while[i<2;
+    w:(err_fn x)*.special._SQRT_PI_2*exp x*x;
+    x-:w%1f+x*w;
+    i+:1];
+  x
  };
 
 / Inverse erf(y) for |y| <= 0.75 via Acklam initial guess + 2 Halley steps.
 .special._erfinv_small:{[y]
   if[0f=y; :0f];
   p:0.5*1f-abs y;
-  x:(neg .special._acklam_lo p)%1.4142135623730951;
+  x:(neg .special._acklam_lo p)%.special._SQRT2;
   if[y<0f; x:neg x];
-  sp2:0.88622692545275801365;
-  i:0;
-  while[i<2;
-    w:((.special._erf_scalar x)-y)*sp2*exp x*x;
-    x-:w%1f+x*w;
-    i+:1];
-  x
+  .special._halley2_erf[x;{[y;t] (.special._erf_scalar t)-y}[y;]]
  };
 
 / Inverse erfc(y) for 0 < y < 1 via Acklam initial guess + Halley/log-erfcx refinement.
 .special._erfcinv_pos:{[y]
-  x:(neg .special._acklam_lo 0.5*y)%1.4142135623730951;
   if[y<1e-100;
     ly:log y;
-    c2sp:1.1283791670955125739;
+    x:(neg .special._acklam_tail_lp ly-0.6931471805599453)%.special._SQRT2;
+    c2sp:1f%.special._SQRT_PI_2;
     i:0;
     while[i<4;
       ex:.special._erfcx_pos x;
@@ -418,18 +431,13 @@
       x+:g*ex%c2sp;
       i+:1];
     :x];
-  sp2:0.88622692545275801365;
-  i:0;
-  while[i<2;
-    w:(neg (.special._erfc_scalar x)-y)*sp2*exp x*x;
-    x-:w%1f+x*w;
-    i+:1];
-  x
+  x:(neg .special._acklam_lo 0.5*y)%.special._SQRT2;
+  .special._halley2_erf[x;{[y;t] y-.special._erfc_scalar t}[y;]]
  };
 
 .special._erfinv_scalar:{[y]
   if[null y; :0n];
-  if[0f<abs .special._inf_sign y; '"invalid_arg: y must be in [-1, 1]"];
+  .special.validate[0f=.special._inf_sign y;"y must be in [-1, 1]"];
   yf:"f"$y;
   .special.validate[((1f+yf)>=0f) and (1f-yf)>=0f;"y must be in [-1, 1]"];
   if[0f=1f-yf; :0w];
@@ -442,7 +450,7 @@
 
 .special._erfcinv_scalar:{[y]
   if[null y; :0n];
-  if[0f<abs .special._inf_sign y; '"invalid_arg: y must be in [0, 2]"];
+  .special.validate[0f=.special._inf_sign y;"y must be in [0, 2]"];
   yf:"f"$y;
   .special.validate[(yf>=0f) and (2f-yf)>=0f;"y must be in [0, 2]"];
   if[0f=yf; :0w];
@@ -456,20 +464,14 @@
 
 / @desc Inverse error function erfinv(y) for y in [-1, 1]
 / @param y:float — numeric scalar or 1-D numeric vector in [-1, 1]
-/ @return float — erfinv(y)
+/ @return float|float[] — erfinv(y)
 .special.erfinv:{[y]
-  .special.validate[.special._is_num_arg y;"y must be a numeric scalar or 1-D numeric vector"];
-  if[0>type y; :.special._erfinv_scalar y];
-  if[0=count y; :`float$()];
-  .special._erfinv_scalar each y
+  .special._unary_num[.special._erfinv_scalar;y;"y must be a numeric scalar or 1-D numeric vector"]
  };
 
 / @desc Inverse complementary error function erfcinv(y) for y in [0, 2]
 / @param y:float — numeric scalar or 1-D numeric vector in [0, 2]
-/ @return float — erfcinv(y)
+/ @return float|float[] — erfcinv(y)
 .special.erfcinv:{[y]
-  .special.validate[.special._is_num_arg y;"y must be a numeric scalar or 1-D numeric vector"];
-  if[0>type y; :.special._erfcinv_scalar y];
-  if[0=count y; :`float$()];
-  .special._erfcinv_scalar each y
+  .special._unary_num[.special._erfcinv_scalar;y;"y must be a numeric scalar or 1-D numeric vector"]
  };

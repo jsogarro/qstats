@@ -1381,15 +1381,27 @@ def gen_dist_extra():
     print(f"  dist_extra.json: {n_groups} groups across {n_dists} distributions")
 
 
+def _erfcinv_ref(v):
+    # SciPy's erfcinv computes ndtri(0.5*v), which underflows/rounds subnormal v (< DBL_MIN).
+    if v < np.finfo(float).tiny:
+        import scipy.optimize as opt
+        ly = float(np.log(v))
+        return float(opt.brentq(lambda x: float(np.log(sp.erfcx(x))) - x * x - ly, 25.0, 28.0, xtol=1e-15, rtol=1e-15))
+    return float(sp.erfcinv(v))
+
+
 def _gen_la_core_special():
     x_grid = np.linspace(-8.0, 8.0, 33).tolist()
     x_seams = [-26.0, -10.0, -5.0, -4.0001, -3.9999, -0.4688, -0.4687,
                -1e-6, 0.0, 1e-6, 0.4687, 0.4688, 3.9999, 4.0001, 5.0, 10.0, 26.0]
-    y_erfinv = [-0.9999999999, -0.9999, -0.99, -0.9, -0.75, -0.5, -0.1, -1e-6,
-                0.0, 1e-6, 0.1, 0.5, 0.75, 0.9, 0.99, 0.9999, 0.9999999999]
-    y_erfcinv = [1e-300, 1e-100, 1e-30, 1e-15, 1e-8, 1e-4, 0.01, 0.05, 0.1,
-                 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 1.9, 1.95, 1.99,
-                 1.9999, 2.0 - 1e-8, 2.0 - 1e-12]
+    y_erfinv = [-1.0 + 1e-15, -0.9999999999, -0.9999, -0.99, -0.95151, -0.95149,
+                -0.9, -0.7501, -0.75, -0.7499, -0.5, -0.1, -1e-6, 0.0, 1e-6,
+                0.1, 0.5, 0.7499, 0.75, 0.7501, 0.9, 0.95149, 0.95151, 0.99,
+                0.9999, 0.9999999999, 1.0 - 1e-15]
+    y_erfcinv = [5e-324, 1e-323, 1e-315, 1e-300, 1e-100, 1e-30, 1e-15, 1e-8, 1e-4, 0.01,
+                 0.04849, 0.04851, 0.05, 0.1, 0.2499, 0.25, 0.2501, 0.5, 0.75,
+                 1.0, 1.25, 1.5, 1.7499, 1.75, 1.7501, 1.9, 1.95, 1.95149,
+                 1.95151, 1.99, 1.9999, 2.0 - 1e-8, 2.0 - 1e-12, 2.0 - 1e-15]
     p_qnorm = [1e-300, 1e-100, 1e-15, 1e-12, 1e-8, 1e-4, 0.001, 0.01,
                0.02424, 0.02426, 0.025, 0.05, 0.25, 0.5, 0.75, 0.95,
                0.975, 0.97574, 0.97576, 0.99, 0.999, 1.0 - 1e-4,
@@ -1412,7 +1424,7 @@ def _gen_la_core_special():
             "erfc": [float(sp.erfc(v)) for v in x_seams],
         },
         "erfinv": {"y": y_erfinv, "x": [float(sp.erfinv(v)) for v in y_erfinv]},
-        "erfcinv": {"y": y_erfcinv, "x": [float(sp.erfcinv(v)) for v in y_erfcinv]},
+        "erfcinv": {"y": y_erfcinv, "x": [_erfcinv_ref(v) for v in y_erfcinv]},
         "qnorm_refined": {"p": p_qnorm, "z": [float(st.norm.ppf(p)) for p in p_qnorm]},
     }
 
