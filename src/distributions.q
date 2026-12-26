@@ -670,8 +670,39 @@
 / BINOMIAL DISTRIBUTION
 /=============================================================================
 
+/ Stirling's approximation error log(n!) - (n*log(n) - n + 0.5*log(2*pi*n)) for n > 64.
+/ Uses reciprocal powers r = 1/n so n up to DBL_MAX never overflows n*n.
+.dist._stirlerr:{[n]
+  r:1f%n;
+  r2:r*r;
+  r*((1f%12f)-r2*((1f%360f)-r2*((1f%1260f)-r2*((1f%1680f)-r2%1188f))))
+ };
+
+/ Loader's (2000) deviance term bd0(x, np) = x*log(x/np) + np - x without cancellation.
+.dist._bd0:{[x;np]
+  if[0w=x+np; :4f*.dist._bd0[0.25*x;0.25*np]];
+  if[(abs x-np)<0.1*x+np;
+    v:(x-np)%x+np;
+    s:(x-np)*v;
+    if[0f=s; :0f];
+    e:2f*x*v;
+    v2:v*v;
+    j:1;
+    while[j<1000;
+      e*:v2;
+      s1:s+e%(2*j)+1;
+      if[0f=s1-s; :s1];
+      s:s1;
+      j+:1];
+    :s];
+  r:x%np;
+  lr:$[0w=r; (log x)-log np; log r];
+  (x*lr)+np-x
+ };
+
 / Binomial PMF in log space: C(n, k) * p^k * (1-p)^(n-k).
 / Point mass at k = 0 when p = 0 and at k = n when p = 1; 0f outside integer support [0, n].
+/ Uses Loader's (2000) Stirling-deviance saddlepoint formula when min(k, n-k) > 64.
 .dist.dbinom:{[kk;nn;pp]
   nf:$[.dist._is_finite_scalar nn; "f"$nn; 0n];
   pf:$[.dist._is_finite_scalar pp; "f"$pp; 0n];
@@ -687,16 +718,19 @@
   if[0f=1f-pf; :?[null kf; 0n; ?[ok and 0f=nf-kf; 1f; 0f]]];
   ks:?[ok; kf; 0f];
   log1m:$[pf<1e-4; (neg pf)*1f+pf*(0.5+pf*((1f%3f)+0.25*pf)); log 1f-pf];
-  lnbc:{[nf;k]
+  lnpmf:{[nf;pf;log1m;k]
     mk:k&nf-k;
-    $[0f=mk; 0f;
-      mk<=64f; [m:`long$mk; sum log (nf-til m)%1f+til m];
-      [lgn:.special.lgamma 1f+nf;
-       $[0w=lgn; 0w; ((lgn-.special.lgamma 1f+k)-.special.lgamma 1f+nf-k)]]]
+    $[0f=mk; (k*log pf)+(nf-k)*log1m;
+      mk<=64f; [m:`long$mk; (sum log (nf-til m)%1f+til m)+(k*log pf)+(nf-k)*log1m];
+      [np:nf*pf; nq:nf*1f-pf;
+       if[(0f=np) or 0f=nq; :-0w];
+       se:((.dist._stirlerr nf)-.dist._stirlerr k)-.dist._stirlerr nf-k;
+       dv:.dist._bd0[k;np]+.dist._bd0[nf-k;nq];
+       lc:0.5*((log nf%nf-mk)-(log 2f*.special.PI)+log mk);
+       (se-dv)+lc]]
    };
-  lnbinom:$[0>type ks; lnbc[nf;ks]; lnbc[nf;] each ks];
-  lnp:(ks*log pf)+(nf-ks)*log1m;
-  ?[null kf; 0n; ?[ok; exp lnbinom+lnp; 0f]]
+  lnp:$[0>type ks; lnpmf[nf;pf;log1m;ks]; lnpmf[nf;pf;log1m;] each ks];
+  ?[null kf; 0n; ?[ok; exp lnp; 0f]]
  };
 
 / Binomial CDF: I_{1-p}(n-k, k+1). betainc is scalar internally so we map

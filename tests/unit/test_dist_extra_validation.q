@@ -11,24 +11,26 @@
 .tst.assert_throws["dgamma with alpha<=0";{.dist.dgamma[1f;0f;1f]}];
 .tst.assert_throws["qgamma with p<=0";{.dist.qgamma_scalar[0f;1f;1f]}];
 
-.tst.assert_throws["dbinom with n<0";{.dist.dbinom[1f;-1;0.5]}];
-.tst.assert_throws["dbinom with non-integer n";{.dist.dbinom[1f;2.5;0.5]}];
-.tst.assert_throws["dbinom with non-integer large n (1e14+0.5)";{.dist.dbinom[1f;100000000000000.5;0.5]}];
-.tst.assert_throws["dbinom with n=0n";{.dist.dbinom[1f;0n;0.5]}];
-.tst.assert_throws["dbinom with n=0w";{.dist.dbinom[1f;0w;0.5]}];
-.tst.assert_throws["dbinom with n=-0w";{.dist.dbinom[1f;-0w;0.5]}];
-.tst.assert_throws["dbinom with n=0W";{.dist.dbinom[1f;0W;0.5]}];
-.tst.assert_throws["dbinom with n=-0W";{.dist.dbinom[1f;-0W;0.5]}];
-.tst.assert_throws["dbinom with n=0Wi";{.dist.dbinom[1f;0Wi;0.5]}];
-.tst.assert_throws["dbinom with n=0Wh";{.dist.dbinom[1f;0Wh;0.5]}];
-.tst.assert_throws["dbinom with vector n";{.dist.dbinom[1f;5 10;0.5]}];
-.tst.assert_throws["dbinom with p<0";{.dist.dbinom[1f;10;-0.1]}];
-.tst.assert_throws["dbinom with p>1";{.dist.dbinom[1f;10;1.1]}];
-.tst.assert_throws["dbinom with p=1+5e-15";{.dist.dbinom[1f;10;1f+5e-15]}];
-.tst.assert_throws["dbinom with p=0n";{.dist.dbinom[1f;10;0n]}];
-.tst.assert_throws["dbinom with p=0w";{.dist.dbinom[1f;10;0w]}];
-.tst.assert_throws["dbinom with p=0W";{.dist.dbinom[1f;10;0W]}];
-.tst.assert_throws["dbinom with vector p";{.dist.dbinom[1f;10;0.2 0.5]}];
+.tst.assert_equal["dbinom with n<0";.tst._throws_msg {.dist.dbinom[1f;-1;0.5]};"invalid_arg: n must be a finite non-negative integer"];
+.tst.assert_equal["dbinom with non-integer n";.tst._throws_msg {.dist.dbinom[1f;2.5;0.5]};"invalid_arg: n must be a finite non-negative integer"];
+.tst.assert_equal["dbinom with non-integer large n (1e14+0.5)";.tst._throws_msg {.dist.dbinom[1f;100000000000000.5;0.5]};"invalid_arg: n must be a finite non-negative integer"];
+.tst.assert_equal["dbinom with n=0n";.tst._throws_msg {.dist.dbinom[1f;0n;0.5]};"invalid_arg: n must be a finite non-negative integer"];
+.tst.assert_equal["dbinom with n=0w";.tst._throws_msg {.dist.dbinom[1f;0w;0.5]};"invalid_arg: n must be a finite non-negative integer"];
+.tst.assert_equal["dbinom with n=-0w";.tst._throws_msg {.dist.dbinom[1f;-0w;0.5]};"invalid_arg: n must be a finite non-negative integer"];
+.tst.assert_equal["dbinom with n=0W";.tst._throws_msg {.dist.dbinom[1f;0W;0.5]};"invalid_arg: n must be a finite non-negative integer"];
+.tst.assert_equal["dbinom with n=-0W";.tst._throws_msg {.dist.dbinom[1f;-0W;0.5]};"invalid_arg: n must be a finite non-negative integer"];
+.tst.assert_equal["dbinom with n=0Wi";.tst._throws_msg {.dist.dbinom[1f;0Wi;0.5]};"invalid_arg: n must be a finite non-negative integer"];
+.tst.assert_equal["dbinom with n=0Wh";.tst._throws_msg {.dist.dbinom[1f;0Wh;0.5]};"invalid_arg: n must be a finite non-negative integer"];
+.tst.assert_equal["dbinom with n=0b";.tst._throws_msg {.dist.dbinom[1f;0b;0.5]};"invalid_arg: n must be a finite non-negative integer"];
+.tst.assert_equal["dbinom with vector n";.tst._throws_msg {.dist.dbinom[1f;5 10;0.5]};"invalid_arg: n must be a finite non-negative integer"];
+.tst.assert_equal["dbinom with p<0";.tst._throws_msg {.dist.dbinom[1f;10;-0.1]};"invalid_arg: p must be in [0, 1]"];
+.tst.assert_equal["dbinom with p>1";.tst._throws_msg {.dist.dbinom[1f;10;1.1]};"invalid_arg: p must be in [0, 1]"];
+.tst.assert_equal["dbinom with p=1+5e-15";.tst._throws_msg {.dist.dbinom[1f;10;1f+5e-15]};"invalid_arg: p must be in [0, 1]"];
+.tst.assert_equal["dbinom with p=0n";.tst._throws_msg {.dist.dbinom[1f;10;0n]};"invalid_arg: p must be in [0, 1]"];
+.tst.assert_equal["dbinom with p=0w";.tst._throws_msg {.dist.dbinom[1f;10;0w]};"invalid_arg: p must be in [0, 1]"];
+.tst.assert_equal["dbinom with p=0W";.tst._throws_msg {.dist.dbinom[1f;10;0W]};"invalid_arg: p must be in [0, 1]"];
+.tst.assert_equal["dbinom with p=0b";.tst._throws_msg {.dist.dbinom[1f;10;0b]};"invalid_arg: p must be in [0, 1]"];
+.tst.assert_equal["dbinom with vector p";.tst._throws_msg {.dist.dbinom[1f;10;0.2 0.5]};"invalid_arg: p must be in [0, 1]"];
 
 .tst.assert_throws["dpois with lambda<=0";{.dist.dpois[1f;0f]}];
 
