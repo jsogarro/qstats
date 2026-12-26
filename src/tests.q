@@ -149,6 +149,10 @@
   expc:"f"$expected;
   .htest.validate[all (obs>=0f) and obs<0w;"observed counts must be finite and non-negative"];
   .htest.validate[all (expc>0f) and expc<0w;"expected counts must be finite and positive"];
+  s:max obs,expc;
+  so:sum obs%s;
+  se:sum expc%s;
+  .htest.validate[(so>0f) and 0f<=((1e-8*so&se)-abs so-se);"observed and expected totals must agree within 1e-8 relative tolerance"];
   d:obs-expc;
   chi:sum d*d%expc;
   df:k-1;
@@ -175,7 +179,7 @@
   .htest.validate[(all rowtot>0f) and all coltot>0f;"row and column totals must be positive"];
   grand:sum rowtot;
   .htest.validate[grand<0w;"contingency table total must be finite"];
-  expected:(rowtot%grand)*/:\:coltot;
+  expected:{[g;c;ri] ((ri|c)%g)*ri&c}[grand;coltot;] each rowtot;
   .htest.validate[all raze expected>0f;"expected cell counts underflowed to zero"];
   diff:abs M-expected;
   if[(r=2) and c=2; diff:0f|diff-0.5];
@@ -529,7 +533,7 @@
      sig_y:exp ((0.0030302*g*g)-0.082676*g)-0.4803;
      yval:log 1f-W;
      z:(yval-mu_y)%sig_y;
-     1f-.dist.pnorm[z;0f;1f]];
+     .dist.pnorm[neg z;0f;1f]];
     / n in [4, 11]: Royston (1993) polynomial transform (exact scipy match)
     n<12;
     [uu:"f"$n;
@@ -540,7 +544,7 @@
      mu_s:((((neg 0.0006714)*uu xexp 3)+0.025054*uu xexp 2)-0.39978*uu)+0.5440;
      sig_s:exp ((((neg 0.0020322)*uu xexp 3)+0.062767*uu xexp 2)-0.77857*uu)+1.3822;
      z:(y_s-mu_s)%sig_s;
-     1f-.dist.pnorm[z;0f;1f]];
+     .dist.pnorm[neg z;0f;1f]];
     0n];
   `statistic`df`p_value`method`alternative`ci!(W;0n;pval;"Shapiro-Wilk normality test";"two.sided";(0n;0n))
  };

@@ -45,6 +45,10 @@
 .tst.assert_equal["chisq_gof rejects lambda";.tst._throws_msg {.htest.chisq_gof[{x};1 2f]};"invalid_arg: observed and expected must be 1-D numeric vectors"];
 gof_big:.htest.chisq_gof[2e160 1e160f;1.5e160 1.5e160f];
 .tst.assert_approx["chisq_gof large-scale avoids xexp 2 overflow";(abs gof_big[`statistic]-3.333333333333333e159)%3.333333333333333e159;0f;1e-12];
+.tst.assert_equal["chisq_gof zero observed total";.tst._throws_msg {.htest.chisq_gof[0 0f;10 10f]};"invalid_arg: observed and expected totals must agree within 1e-8 relative tolerance"];
+.tst.assert_equal["chisq_gof mismatched totals";.tst._throws_msg {.htest.chisq_gof[10 10f;20 20f]};"invalid_arg: observed and expected totals must agree within 1e-8 relative tolerance"];
+.tst.assert_equal["chisq_gof totals differ by 2e-8";.tst._throws_msg {.htest.chisq_gof[50000000 50000002f;50000000 50000000f]};"invalid_arg: observed and expected totals must agree within 1e-8 relative tolerance"];
+.tst.assert_approx["chisq_gof totals agree within 1e-8";(.htest.chisq_gof[500000000 500000005f;500000000 500000000f])`statistic;5e-8;1e-10];
 
 -1 "\n.htest.chisq_ind:";
 .tst.assert_equal["chisq_ind too small (1xN)";.tst._throws_msg {.htest.chisq_ind enlist 10 15 20f};"invalid_arg: chisq_ind requires at least a 2x2 table"];
@@ -72,6 +76,16 @@ ci_big:.htest.chisq_ind (3000000000 1000000000;1000000000 3000000000);
 ci_yates0:.htest.chisq_ind (10 10f;10 10f);
 .tst.assert_equal["chisq_ind 2x2 Yates clamp stat=0";ci_yates0`statistic;0f];
 .tst.assert_equal["chisq_ind 2x2 Yates clamp p=1";ci_yates0`p_value;1f];
+ci_ti:.htest.chisq_ind ((1e200;1e200);(1e-130;1e-130));
+ci_ti_t:.htest.chisq_ind flip ((1e200;1e200);(1e-130;1e-130));
+.tst.assert_equal["chisq_ind transpose-invariant stat";ci_ti`statistic;ci_ti_t`statistic];
+.tst.assert_equal["chisq_ind transpose-invariant p";ci_ti`p_value;ci_ti_t`p_value];
+/ Pin scipy.stats.chi2_contingency float64 parity on (3 3)#1e60 (P3-12)
+ci_u60:.htest.chisq_ind (3 3)#1e60;
+.tst.assert_approx["chisq_ind (3 3)#1e60 scipy parity stat";(ci_u60`statistic)%2.8645818417203707e29;1f;1e-12];
+.tst.assert_equal["chisq_ind (3 3)#1e60 scipy parity p";ci_u60`p_value;0f];
+sh_tail:.htest.shapiro (99#0f),1f;
+.tst.assert_approx["shapiro extreme upper-tail p-value rel_err";(sh_tail`p_value)%3.37114230778e-22;1f;1e-6];
 
 -1 "\n.htest.anova1:";
 .tst.assert_throws["anova1 length mismatch";{.htest.anova1[1 2 3 4f;1 2 3]}];
