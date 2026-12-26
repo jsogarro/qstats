@@ -2,9 +2,36 @@
 
 -1 "\n--- Regression Diagnostics Validation ---";
 
+-1 "\n.lm._qr_piv:";
+qr_e0:.lm._qr_piv ();
+.tst.assert_equal[".lm._qr_piv empty rows rank=0";qr_e0`rank;0];
+qr_e1:.lm._qr_piv (();());
+.tst.assert_equal[".lm._qr_piv empty cols rank=0";qr_e1`rank;0];
+
 -1 "\n.lm.fit:";
 .tst.assert_throws[".lm.fit X/y length mismatch";{.lm.fit[(2 2)#1 2 3 4f;1 2 3f]}];
 .tst.assert_throws[".lm.fit n<=p (singular)";{.lm.fit[(2 2)#1 2 3 4f;1 2f]}];
+.tst.assert_equal[".lm.fit rejects 1-D X";.tst._throws_msg {.lm.fit[1 2 3 4f;2 4 6 8f]};"invalid_arg: X must be a non-empty 2-D numeric matrix"];
+.tst.assert_equal[".lm.fit rejects p=0 X";.tst._throws_msg {.lm.fit[(();();());1 2 3f]};"invalid_arg: X must be a rectangular 2-D numeric matrix"];
+.tst.assert_equal[".lm.fit rejects ragged X";.tst._throws_msg {.lm.fit[(1 2f;1 2 3f;1 4f;1 5f);1 2 3 4f]};"invalid_arg: X must be a rectangular 2-D numeric matrix"];
+.tst.assert_equal[".lm.fit rejects empty X";.tst._throws_msg {.lm.fit[();1 2f]};"invalid_arg: X must be a non-empty 2-D numeric matrix"];
+.tst.assert_equal[".lm.fit rejects empty y";.tst._throws_msg {.lm.fit[(1 1f;1 2f;1 3f);`float$()]};"invalid_arg: y must be a non-empty 1-D numeric vector"];
+.tst.assert_equal[".lm.fit rejects 0n in X";.tst._throws_msg {.lm.fit[((1f;0n);(1f;1f);(1f;2f);(1f;3f));100 2 4 6f]};"invalid_arg: X and y must be finite"];
+.tst.assert_equal[".lm.fit rejects 0n in y";.tst._throws_msg {.lm.fit[(1 1f;1 2f;1 3f;1 4f);(1f;0n;3f;4f)]};"invalid_arg: X and y must be finite"];
+.tst.assert_equal[".lm.fit rejects +0w in X";.tst._throws_msg {.lm.fit[((1f;0w);(1f;1f);(1f;2f);(1f;3f));1 2 3 4f]};"invalid_arg: X and y must be finite"];
+.tst.assert_equal[".lm.fit rejects -0w in X";.tst._throws_msg {.lm.fit[((1f;-0w);(1f;1f);(1f;2f);(1f;3f));1 2 3 4f]};"invalid_arg: X and y must be finite"];
+.tst.assert_equal[".lm.fit rejects +0w in y";.tst._throws_msg {.lm.fit[(1 1f;1 2f;1 3f;1 4f);(1f;0w;3f;4f)]};"invalid_arg: X and y must be finite"];
+.tst.assert_equal[".lm.fit rejects -0w in y";.tst._throws_msg {.lm.fit[(1 1f;1 2f;1 3f;1 4f);(1f;-0w;3f;4f)]};"invalid_arg: X and y must be finite"];
+.tst.assert_equal[".lm.fit rejects 0W in X";.tst._throws_msg {.lm.fit[((1;0W);(1;1);(1;2);(1;3));1 2 3 4]};"invalid_arg: X and y must be finite"];
+.tst.assert_equal[".lm.fit rejects -0W in X";.tst._throws_msg {.lm.fit[((1;-0W);(1;1);(1;2);(1;3));1 2 3 4]};"invalid_arg: X and y must be finite"];
+.tst.assert_equal[".lm.fit rejects 0W in y";.tst._throws_msg {.lm.fit[(1 1;1 2;1 3;1 4);1 0W 3 4]};"invalid_arg: X and y must be finite"];
+.tst.assert_equal[".lm.fit rejects 0Wi in X";.tst._throws_msg {.lm.fit[((1i;0Wi);(1i;1i);(1i;2i);(1i;3i));1 2 3 4f]};"invalid_arg: X and y must be finite"];
+.tst.assert_equal[".lm.fit rejects 0Wh in y";.tst._throws_msg {.lm.fit[(1 1f;1 2f;1 3f;1 4f);1 0W 3 4h]};"invalid_arg: X and y must be finite"];
+.tst.assert_equal[".lm.fit rejects collinear X (n>p)";.tst._throws_msg {.lm.fit[flip (1 1 1 1f;1 2 3 4f;2 4 6 8f);1 2 3 4f]};"invalid_arg: design matrix X is rank-deficient"];
+.tst.assert_equal[".lm.fit rejects zero-column X (n>p)";.tst._throws_msg {.lm.fit[flip (1 1 1 1f;0 0 0 0f);1 2 3 4f]};"invalid_arg: design matrix X is rank-deficient"];
+mdl_int:.lm.fit[(1 1;1 2;1 3;1 4;1 5);3 5 7 9 11];
+.tst.assert_approx[".lm.fit integer X and y beta";mdl_int`beta;1 2f;1e-12];
+.tst.assert_equal[".lm.fit integer y stored as float";type mdl_int`y;9h];
 
 -1 "\n.diag sanity checks:";
 

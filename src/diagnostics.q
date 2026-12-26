@@ -10,6 +10,26 @@
   if[not check;'`$"invalid_arg: ",msg];
  };
 
+.diag._is_num_vec:{[v]
+  t:type v;
+  (0<count v) and ((t in 5 6 7 8 9h) or (0h=t) and all (type each v) in -5 -6 -7 -8 -9h)
+ };
+
+.diag._has_int_inf:{[v]
+  t:type v;
+  $[5h=t; any 0Wh=abs v;
+    6h=t; any 0Wi=abs v;
+    7h=t; any 0W=abs v;
+    0h=t; any {[x]
+      tx:type x;
+      $[-5h=tx; 0Wh=abs x;
+        -6h=tx; 0Wi=abs x;
+        -7h=tx; 0W=abs x;
+        tx in 0 5 6 7h; .diag._has_int_inf x;
+        0b]} each v;
+    0b]
+ };
+
 /=============================================================================
 / Minimal OLS infrastructure (.lm namespace)
 /=============================================================================
@@ -27,15 +47,20 @@
  };
 
 / Column-normalized Householder QR with column pivoting.
-/ For n x m matrix A, returns Q (n x r orthonormal), R (r x r upper-triangular),
+/ For n x m matrix A, satisfies A[;perm] = (Q mmu R) mmu .la.diag_matrix norms perm.
+/ Returns Q (n x r orthonormal), R (r x r upper-triangular),
 / perm (first r original column indices), norms (column 2-norms), and rank r.
 .lm._qr_piv:{[A]
   n:count A;
+  if[0=n; :`Q`R`perm`norms`rank!(();();`long$();`float$();0)];
   m:count first A;
+  if[0=m; :`Q`R`perm`norms`rank!(();();`long$();`float$();0)];
   At:flip "f"$A;
   norms:.la._norm2 each At;
+  zero_qr:`Q`R`perm`norms`rank!(();();`long$();norms;0);
   nz:where norms>0f;
-  if[0=count nz; :`Q`R`perm`norms`rank!(();();`long$();norms;0)];
+  if[0=count nz; :zero_qr];
+  apply_h:{[k;v;tau;c] t:k _ c; (k#c),t-(tau*sum v*t)*v};
   C:At[nz]%norms nz;
   perm:nz;
   pnz:count nz;
@@ -64,25 +89,18 @@
       taus,:tau;
       C[k]:(k#C k),(neg s),((n-1)-k)#0f;
       if[k<pnz-1;
-        j:k+1;
-        while[j<pnz;
-          cj:C j;
-          t:k _ cj;
-          C[j]:(k#cj),t-(tau*sum v*t)*v;
-          j+:1]];
+        C:((k+1)#C),apply_h[k;v;tau;] each (k+1)_C];
       k+:1]];
   steps:count taus;
-  if[0=steps; :`Q`R`perm`norms`rank!(();();`long$();norms;0)];
+  if[0=steps; :zero_qr];
   rdiag:abs {[C;i] C[i;i]}[C;] each til steps;
   tol:((n|m)*1e-14)*first rdiag;
   r:sum rdiag>tol;
-  if[0=r; :`Q`R`perm`norms`rank!(();();`long$();norms;0)];
+  if[0=r; :zero_qr];
   Qcols:{[n;i] z:n#0f; z[i]:1f; z}[n;] each til r;
   kk:r-1;
   while[kk>=0;
-    v:vecs kk;
-    tau:taus kk;
-    Qcols:{[kk;v;tau;q] t:kk _ q; (kk#q),t-(tau*sum v*t)*v}[kk;v;tau;] each Qcols;
+    Qcols:apply_h[kk;vecs kk;taus kk;] each Qcols;
     kk-:1];
   Q:flip Qcols;
   R:flip (r#) each r#C;
@@ -94,12 +112,18 @@
 / Returns a model dictionary with:
 /   X, y, beta, residuals, fitted, leverage, n, p, rss, tss, XtX_inv
 .lm.fit:{[X;y]
+  .diag.validate[(0h=type X) and 0<count X;"X must be a non-empty 2-D numeric matrix"];
+  .diag.validate[.diag._is_num_vec y;"y must be a non-empty 1-D numeric vector"];
   n:count y;
   p:count first X;
   .diag.validate[n=count X;"X and y must have the same number of rows"];
+  .diag.validate[(p>=1) and (all .diag._is_num_vec each X) and all p=count each X;"X must be a rectangular 2-D numeric matrix"];
   .diag.validate[n>p;"more observations than parameters required"];
+  .diag.validate[(not .diag._has_int_inf X) and not .diag._has_int_inf y;"X and y must be finite"];
   Xf:"f"$X;
   yf:"f"$y;
+  rx:raze Xf;
+  .diag.validate[(not any (null rx) or 0w=abs rx) and not any (null yf) or 0w=abs yf;"X and y must be finite"];
   qr:.lm._qr_piv Xf;
   .diag.validate[p=qr`rank;"design matrix X is rank-deficient"];
   Q:qr`Q;
