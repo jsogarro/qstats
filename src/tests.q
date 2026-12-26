@@ -128,7 +128,7 @@
 / 3. Chi-Squared Tests
 /=============================================================================
 
-.htest._is_num_vec:{[v] t:type v; (t in 5 6 7 8 9h) or (0h=t) and (0<count v) and all (type each v) in -5 -6 -7 -8 -9h};
+.htest._is_num_vec:{[v] t:type v; $[t in 5 6 7 8 9h; 1b; 0h=t; all (type each v) in -5 -6 -7 -8 -9h; 0b]};
 .htest._has_iinf:{[v]
   t:type v;
   $[5h=t; any 0Wh=abs v;
@@ -149,7 +149,8 @@
   expc:"f"$expected;
   .htest.validate[all (obs>=0f) and obs<0w;"observed counts must be finite and non-negative"];
   .htest.validate[all (expc>0f) and expc<0w;"expected counts must be finite and positive"];
-  chi:sum ((obs-expc) xexp 2)%expc;
+  d:obs-expc;
+  chi:sum d*d%expc;
   df:k-1;
   pval:last .special._gammainc_pq[df%2f;chi%2f];
   `statistic`df`p_value`method`alternative`ci!(chi;df;pval;"Chi-squared goodness-of-fit test";"two.sided";(0n;0n))
@@ -175,9 +176,10 @@
   grand:sum rowtot;
   .htest.validate[grand<0w;"contingency table total must be finite"];
   expected:(rowtot%grand)*/:\:coltot;
+  .htest.validate[all raze expected>0f;"expected cell counts underflowed to zero"];
   diff:abs M-expected;
   if[(r=2) and c=2; diff:0f|diff-0.5];
-  chi:sum raze (diff xexp 2)%expected;
+  chi:sum raze diff*diff%expected;
   df:(r-1)*c-1;
   pval:last .special._gammainc_pq[df%2f;chi%2f];
   `statistic`df`p_value`method`alternative`ci!(chi;df;pval;"Pearson's Chi-squared test of independence";"two.sided";(0n;0n))

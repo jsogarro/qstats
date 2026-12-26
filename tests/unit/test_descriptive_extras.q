@@ -75,6 +75,8 @@ ct2:.desc.crosstab[xx2;yy2];
 .tst.assert_equal["trimmed_mean empty general list";.tst._throws_msg {.desc.trimmed_mean[();0f]};"invalid_arg: x must be non-empty"];
 .tst.assert_equal["trimmed_mean non-numeric string";.tst._throws_msg {.desc.trimmed_mean["abc";0.1]};"invalid_arg: x must be numeric"];
 .tst.assert_equal["trimmed_mean non-numeric symbol";.tst._throws_msg {.desc.trimmed_mean[`a;0.1]};"invalid_arg: x must be numeric"];
+.tst.assert_equal["trimmed_mean rejects (::)";.tst._throws_msg {.desc.trimmed_mean[(::);0.1]};"invalid_arg: x must be numeric"];
+.tst.assert_equal["trimmed_mean rejects lambda";.tst._throws_msg {.desc.trimmed_mean[{x};0.1]};"invalid_arg: x must be numeric"];
 .tst.assert_equal["trimmed_mean propagates 0n with tr=0.2";.desc.trimmed_mean[1 2 0n 4 100f;0.2];0n];
 .tst.assert_equal["trimmed_mean propagates 0N with tr=0.2";.desc.trimmed_mean[1 2 0N 4 100;0.2];0n];
 .tst.assert_equal["trimmed_mean propagates scalar 0n with tr=0";.desc.trimmed_mean[0n;0f];0n];

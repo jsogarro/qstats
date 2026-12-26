@@ -97,7 +97,7 @@
     :()];
   is_num_row:{[r]
     t:type r;
-    (t in 5 6 7 8 9h) or (0h=t) and all (type each r) in -5 -6 -7 -8 -9h
+    $[t in 5 6 7 8 9h; 1b; 0h=t; all (type each r) in -5 -6 -7 -8 -9h; 0b]
    };
   if[not all (is_num_row each mat) and nn=count each mat;
     'prefix,": ",shape_msg];

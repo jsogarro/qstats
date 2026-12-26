@@ -12,7 +12,7 @@
 
 .diag._is_num_vec:{[v]
   t:type v;
-  (0<count v) and ((t in 5 6 7 8 9h) or (0h=t) and all (type each v) in -5 -6 -7 -8 -9h)
+  $[t in 5 6 7 8 9h; 0<count v; 0h=t; $[0<count v; all (type each v) in -5 -6 -7 -8 -9h; 0b]; 0b]
  };
 
 .diag._has_int_inf:{[v]

@@ -34,6 +34,12 @@
 .tst.assert_equal["chisq_gof 0Wi expected";.tst._throws_msg {.htest.chisq_gof[10 10i;10 0Wi]};"invalid_arg: counts must be finite"];
 .tst.assert_equal["chisq_gof 0Wh observed";.tst._throws_msg {.htest.chisq_gof[10 0Wh;10 10h]};"invalid_arg: counts must be finite"];
 .tst.assert_equal["chisq_gof 2-D input";.tst._throws_msg {.htest.chisq_gof[(10 10f;10 10f);(10 10f;10 10f)]};"invalid_arg: observed and expected must be 1-D numeric vectors"];
+.tst.assert_equal["chisq_gof empty ()";.tst._throws_msg {.htest.chisq_gof[();()]};"invalid_arg: chisq_gof requires at least 2 categories"];
+.tst.assert_equal["chisq_gof empty float[]";.tst._throws_msg {.htest.chisq_gof[`float$();`float$()]};"invalid_arg: chisq_gof requires at least 2 categories"];
+.tst.assert_equal["chisq_gof rejects (::)";.tst._throws_msg {.htest.chisq_gof[(::);1 2f]};"invalid_arg: observed and expected must be 1-D numeric vectors"];
+.tst.assert_equal["chisq_gof rejects lambda";.tst._throws_msg {.htest.chisq_gof[{x};1 2f]};"invalid_arg: observed and expected must be 1-D numeric vectors"];
+gof_big:.htest.chisq_gof[2e160 1e160f;1.5e160 1.5e160f];
+.tst.assert_approx["chisq_gof large-scale avoids xexp 2 overflow";(abs gof_big[`statistic]-3.333333333333333e159)%3.333333333333333e159;0f;1e-12];
 
 -1 "\n.htest.chisq_ind:";
 .tst.assert_equal["chisq_ind too small (1xN)";.tst._throws_msg {.htest.chisq_ind enlist 10 15 20f};"invalid_arg: chisq_ind requires at least a 2x2 table"];
@@ -50,6 +56,11 @@
 .tst.assert_equal["chisq_ind 0Wi entry";.tst._throws_msg {.htest.chisq_ind ((0Wi;1i);(1i;2i))};"invalid_arg: contingency table entries must be finite"];
 .tst.assert_equal["chisq_ind 0Wh entry";.tst._throws_msg {.htest.chisq_ind ((0Wh;1h);(1h;2h))};"invalid_arg: contingency table entries must be finite"];
 .tst.assert_equal["chisq_ind total overflow";.tst._throws_msg {.htest.chisq_ind ((1e308;1e308);(1e308;1e308))};"invalid_arg: contingency table total must be finite"];
+.tst.assert_equal["chisq_ind rejects (::) row";.tst._throws_msg {.htest.chisq_ind ((::);1 2f)};"invalid_arg: chisq_ind requires a rectangular 2-D numeric matrix of at least 2x2"];
+.tst.assert_equal["chisq_ind rejects lambda row";.tst._throws_msg {.htest.chisq_ind ({x};1 2f)};"invalid_arg: chisq_ind requires a rectangular 2-D numeric matrix of at least 2x2"];
+.tst.assert_equal["chisq_ind extreme-scale expected underflow";.tst._throws_msg {.htest.chisq_ind ((1e200;0f;0f);(0f;1e200;0f);(0f;0f;1e-200))};"invalid_arg: expected cell counts underflowed to zero"];
+ci_huge:.htest.chisq_ind ((2e160;1e160);(1e160;2e160));
+.tst.assert_approx["chisq_ind large-scale avoids xexp 2 overflow";(abs ci_huge[`statistic]-6.666666666666667e159)%6.666666666666667e159;0f;1e-12];
 ci_big:.htest.chisq_ind (3000000000 1000000000;1000000000 3000000000);
 .tst.assert_approx["chisq_ind large int avoids 64-bit overflow";(abs ci_big[`statistic]-1999999998.0000002)%1999999998.0000002;0f;1e-12];
 .tst.assert_equal["chisq_ind large int p_value = 0";ci_big`p_value;0f];
