@@ -21,9 +21,17 @@
 -1 "\n.htest.chisq_gof:";
 .tst.assert_throws["chisq_gof length mismatch";{.htest.chisq_gof[10 12 11f;10 10f]}];
 .tst.assert_throws["chisq_gof k=1";{.htest.chisq_gof[enlist 10f;enlist 10f]}];
+.tst.assert_throws["chisq_gof zero expected";{.htest.chisq_gof[10 0f;10 0f]}];
+.tst.assert_throws["chisq_gof zero expected nonzero obs";{.htest.chisq_gof[10 1f;10 0f]}];
+.tst.assert_throws["chisq_gof negative expected";{.htest.chisq_gof[10 5f;16 -1f]}];
+.tst.assert_throws["chisq_gof negative observed";{.htest.chisq_gof[-1 11f;5 5f]}];
 
 -1 "\n.htest.chisq_ind:";
 .tst.assert_throws["chisq_ind too small (1xN)";{.htest.chisq_ind enlist 10 15 20f}];
+.tst.assert_throws["chisq_ind zero row total";{.htest.chisq_ind (10 20f;0 0f)}];
+.tst.assert_throws["chisq_ind zero col total";{.htest.chisq_ind (10 0f;20 0f)}];
+.tst.assert_throws["chisq_ind all-zero table";{.htest.chisq_ind (0 0f;0 0f)}];
+.tst.assert_throws["chisq_ind negative entry";{.htest.chisq_ind (10 -1f;20 5f)}];
 
 -1 "\n.htest.anova1:";
 .tst.assert_throws["anova1 length mismatch";{.htest.anova1[1 2 3 4f;1 2 3]}];
