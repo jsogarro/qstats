@@ -1403,8 +1403,8 @@ def _gen_la_core_special():
                  1.0, 1.25, 1.5, 1.7499, 1.75, 1.7501, 1.9, 1.95, 1.95149,
                  1.95151, 1.99, 1.9999, 2.0 - 1e-8, 2.0 - 1e-12, 2.0 - 1e-15, 2.0 - 2.0**-52]
     p_qnorm = [5e-324, 1e-320, 1e-300, 1e-100, 1e-15, 1e-12, 1e-8, 1e-4, 0.001, 0.01,
-               0.02424, 0.02426, 0.025, 0.05, 0.25, 0.5, 0.75, 0.95,
-               0.975, 0.97574, 0.97576, 0.99, 0.999, 1.0 - 1e-4,
+               0.02424, 0.02426, 0.025, 0.05, 0.25, 0.5 - 2.0**-53, 0.5, 0.5 + 2.0**-53,
+               0.75, 0.95, 0.975, 0.97574, 0.97576, 0.99, 0.999, 1.0 - 1e-4,
                1.0 - 1e-8, 1.0 - 1e-12, 1.0 - 1e-15, 1.0 - 2.0**-53]
     return {
         "grid_33": {
@@ -1521,6 +1521,7 @@ def _gen_la_core_svd_lstsq(rng, ctx):
     A_tall, sm = ctx["A_tall"], ctx["sm"]
     def lstsq_case(name, A, b):
         x, _, rk, sv = np.linalg.lstsq(A, b, rcond=None)
+        rc = max(A.shape) * np.finfo(float).eps
         return {
             "name": name,
             "A": A.tolist(),
@@ -1528,7 +1529,7 @@ def _gen_la_core_svd_lstsq(rng, ctx):
             "x": x.tolist(),
             "rank": int(rk),
             "sv": sv.tolist(),
-            "pinv": np.linalg.pinv(A).tolist(),
+            "pinv": np.linalg.pinv(A, rcond=rc).tolist(),
             "matrix_rank": int(np.linalg.matrix_rank(A)),
         }
 
@@ -1582,6 +1583,7 @@ def _gen_la_core_svd_lstsq(rng, ctx):
             "b": b_ns.tolist(),
             "sv": sv_ns.tolist(),
             "matrix_rank": int(np.linalg.matrix_rank(A_ns)),
+            "pinv": np.linalg.pinv(A_ns, rcond=max(A_ns.shape) * np.finfo(float).eps).tolist(),
             "rcond_none": {"x": x_ns_np.tolist(), "rank": int(rk_ns_np)},
             "rcond_1e15": {"x": x_ns_sm.tolist(), "rank": int(rk_ns_sm)},
             "sm_ols_params": ols_ns.params.tolist(),

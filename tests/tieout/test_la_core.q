@@ -32,6 +32,12 @@ ref_la:.j.k raze read0 `:tests/reference/la_core.json;
   mx:$[0=count eb; 0f; max abs eb];
   $[0f=mx; $[0f=e; 0f; 0w]; e%mx]
  };
+.tst._max_comp_rel:{[a;b]
+  e:.tst._max_err[a;b];
+  if[(null e) or 0w=e; :e];
+  ea:"f"$raze a; eb:"f"$raze b;
+  $[0=count eb; 0f; max (abs ea-eb)%1f|abs eb]
+ };
 .tst._is_triu:{[R]
   m:count R; n:count first R;
   all raze {[R;n;i] k:i&n; $[k=0; enlist 1b; 0f=k#R i]}[R;n;] each til m
@@ -87,12 +93,12 @@ eciv_act:.special.erfcinv eciv`y;
   .tst.assert_approx["erfcinv(y=",string[y],") rel_err";(abs a-e)%sc;0f;1e-12]
  }'[eciv`y;eciv_act;eciv`x];
 
-/ Refined .dist.qnorm (fixes 1.6e-9 error at p=0.025)
+/ Refined .dist.qnorm (fixes 1.6e-9 error at p=0.025; true relative error near median)
 qr_d:serf`qnorm_refined;
 qr_act:.dist.qnorm[qr_d`p;0f;1f];
 {[p;a;e]
-  sc:1f|abs e;
-  .tst.assert_approx["qnorm_refined(p=",string[p],") rel_err";(abs a-e)%sc;0f;1e-12]
+  err:$[0f=e; abs a; (abs a-e)%abs e];
+  .tst.assert_approx["qnorm_refined(p=",string[p],") rel_err";err;0f;1e-12]
  }'[qr_d`p;qr_act;qr_d`z];
 
 /=============================================================================
@@ -122,7 +128,7 @@ qr_act:.dist.qnorm[qr_d`p;0f;1f];
 long_c:first (ref_la`lstsq_cases) where "longley_16x7"~/:(ref_la`lstsq_cases)`name;
 lqr:.la.qr long_c`A;
 lbeta:.la.solve_tri[lqr`r;(flip lqr`q) mmu long_c`b];
-.tst.assert_approx["qr+solve_tri Longley max_rel_err";.tst._max_rel[lbeta;long_c`x];0f;1e-9];
+.tst.assert_approx["qr+solve_tri Longley max_comp_rel_err";.tst._max_comp_rel[lbeta;long_c`x];0f;1e-8];
 
 /=============================================================================
 / 3. .la.solve_tri and .la.solve_tri_lower
@@ -154,7 +160,7 @@ st_c:ref_la`solve_tri_cases;
   .tst.assert_approx["eigh(",nm,") V'V=I";.tst._max_err[(flip vecs) mmu vecs;.la.eye n];0f;1e-10];
   .tst.assert_approx["eigh(",nm,") V D V'=A";.tst._max_rel[(vecs mmu .la.diag_matrix vals) mmu flip vecs;A];0f;1e-10];
   / Pre-parity defect regressions (F1, F2, F3)
-  .tst.assert_approx["eigen_jacobi(",nm,") regression";.tst._max_err[asc .la.eigen_jacobi A;c`eigh_values];0f;1e-10];
+  .tst.assert_approx["eigen_jacobi(",nm,") regression";.tst._max_err[.la.eigen_jacobi A;c`eigh_values];0f;1e-10];
   det_ref:`float$c`det;
   .tst.assert_approx["det(",nm,") regression rel_err";(abs (.la.det A)-det_ref)%1f|abs det_ref;0f;1e-10];
   cond_ref:`float$c`cond;
@@ -196,7 +202,7 @@ st_c:ref_la`solve_tri_cases;
   .tst.assert_equal["lstsq(",nm,") keys";asc key ls;`rank`sv`x];
   .tst.assert_equal["lstsq(",nm,") rank type";type ls`rank;-7h];
   .tst.assert_equal["lstsq(",nm,") rank";ls`rank;`long$c`rank];
-  .tst.assert_approx["lstsq(",nm,") x";.tst._max_rel[ls`x;c`x];0f;tol_x];
+  .tst.assert_approx["lstsq(",nm,") x";.tst._max_comp_rel[ls`x;c`x];0f;$[ill; 1e-8; tol_x]];
   .tst.assert_approx["lstsq(",nm,") sv";.tst._max_rel[ls`sv;c`sv];0f;1e-10];
   pi:.la.pinv A;
   .tst.assert["pinv(",nm,") shape";(n=count pi) and m=count first pi];
@@ -215,11 +221,12 @@ ns1:(ref_la`near_singular)`diag_1_7e16;
 .tst.assert_equal["near_singular diag rank (reported)";.la.rank ns1`A;`long$ns1`matrix_rank];
 r_ns_np:.la.lstsq[ns1`A;ns1`b];
 .tst.assert_equal["near_singular diag lstsq default rank";r_ns_np`rank;`long$(ns1`rcond_none)`rank];
-.tst.assert_approx["near_singular diag lstsq default x";.tst._max_rel[r_ns_np`x;(ns1`rcond_none)`x];0f;1e-12];
+.tst.assert_approx["near_singular diag lstsq default x";.tst._max_comp_rel[r_ns_np`x;(ns1`rcond_none)`x];0f;1e-12];
 .tst.assert_approx["near_singular diag sv componentwise rel_err";(abs (r_ns_np`sv)-ns1`sv)%ns1`sv;0 0f;1e-12];
+.tst.assert_approx["near_singular diag pinv";.tst._max_comp_rel[.la.pinv ns1`A;ns1`pinv];0f;1e-12];
 r_ns_null:.la.lstsq_rcond[ns1`A;ns1`b;0n];
 .tst.assert_equal["near_singular diag lstsq_rcond[0n] matches lstsq";r_ns_null`rank;`long$(ns1`rcond_none)`rank];
-.tst.assert_approx["near_singular diag lstsq_rcond[0n] x";.tst._max_rel[r_ns_null`x;(ns1`rcond_none)`x];0f;1e-12];
+.tst.assert_approx["near_singular diag lstsq_rcond[0n] x";.tst._max_comp_rel[r_ns_null`x;(ns1`rcond_none)`x];0f;1e-12];
 r_ns_sm:.la.lstsq_rcond[ns1`A;ns1`b;1e-15];
 .tst.assert_equal["near_singular diag lstsq_rcond[1e-15] effective rank";r_ns_sm`rank;`long$(ns1`rcond_1e15)`rank];
 .tst.assert_approx["near_singular diag lstsq_rcond[1e-15] matches sm.OLS";.tst._max_err[r_ns_sm`x;ns1`sm_ols_params];0f;1e-12];

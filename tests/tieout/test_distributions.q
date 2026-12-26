@@ -79,7 +79,7 @@ qnorm_mu:qnorm_data`mu;
 qnorm_sigma:qnorm_data`sigma;
 qnorm_expected:qnorm_data`y;
 qnorm_actual:.dist.qnorm[qnorm_p;qnorm_mu;qnorm_sigma];
-{.tst.assert_approx["qnorm(p=",string[x],")";y;z;1e-12*1f|abs z]}'[qnorm_p;qnorm_actual;qnorm_expected];
+{.tst.assert_approx["qnorm(p=",string[x],")";y;z;1e-12*$[0f=z;1f;abs z]]}'[qnorm_p;qnorm_actual;qnorm_expected];
 
 /=============================================================================
 / CHI-SQUARED DISTRIBUTION TESTS

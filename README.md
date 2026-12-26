@@ -6,7 +6,7 @@ Statistical testing and diagnostics library for Q/kdb+. Pure q, zero dependencie
 
 The kdb+ ecosystem has no lightweight statistics library. Everyone bridges to Python or writes ad-hoc functions. qstats provides production-quality implementations of the functions you need most — **135 functions across 7 namespaces** covering distributions, linear algebra, descriptive statistics, hypothesis tests, regression diagnostics, and special functions — all in pure q.
 
-Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests (**3164 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
+Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests (**3200 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
 
 ## Quick Start
 
@@ -163,7 +163,7 @@ cd tests/reference && python gen_all.py && cd ../..
 
 # Run the full tie-out + unit suite
 q tests/run_all.q
-# Expected: 3164 passed, 0 failed
+# Expected: 3200 passed, 0 failed
 ```
 
 ### Random-Variate Generators
@@ -202,7 +202,7 @@ qstats is validated via automated reference comparisons against SciPy, NumPy, st
 | Quantile functions (`qchisq`, `qt`, `qf`, `qbeta`, `qgamma`) | 1e-10 absolute for `qchisq` (`df ∈ {1, 2, 5, 10, 20}`; 1e-8 relative on `df ∈ [0.1, 2]` fixtures; 1e-9 relative up to `df = 1e10`); 1e-6 for `qt`, `qf`, `qbeta`, `qgamma` (5e-8 for `qt` extreme tails) | Halley's method in `log(x)` for `qchisq` (with bisection fallback, Temme uniform asymptotic `gammainc` for `a ≥ 1e5`, and Wilson-Hilferty direct return for `df ≥ 1e12`) and Halley's method for `qt`; safeguarded Newton-Raphson with bisection fallback for `qf`, `qbeta`, `qgamma` |
 | Quantile functions (`qnorm`, `qunif`, `qexp`, `qbinom`, `qpois`) | 1e-12 relative (`qnorm`); 1e-10 (`qunif`); 1e-12 (`qexp`); exact integer (`qbinom`, `qpois`) | `.special.erfcinv` / `.special.erfinv` refinement (`qnorm`); direct inverse formulas (`qunif`, `qexp`); CDF binary search (`qbinom`, `qpois`) |
 | Random variates | Property-based (see Random-Variate Generators) | Box-Muller, Marsaglia-Tsang, log-space Knuth (`rpois`), transformation method |
-| Linear algebra (`.la`) | 1e-10 (`diag`, `trace`, `solve`, `det`, `eigen_jacobi`, `eigh`, `power_iter`, `chol`, `logdet`, `svd`, `solve_tri`, `solve_tri_lower`); 1e-12 (`qr`, `qr_full`, rank-deficient `lstsq`/`lstsq_rcond`/`pinv`); 1e-9 (Longley `qr`/`qr_full` and Longley & Hilbert `lstsq`/`pinv`); 1e-6 (`cond`, `cond ~ 2e10` near-singular `lstsq`/`lstsq_rcond`); exact integer (`rank`) | `.la.cond` delegates to `.la.svd`; NumPy/SciPy/statsmodels tie-outs in `tests/reference/linalg.json` and `tests/reference/la_core.json`; unit tests in `tests/unit/test_linalg.q` and `tests/unit/test_la_core.q` |
+| Linear algebra (`.la`) | 1e-10 (`diag`, `trace`, `solve`, `det`, `eigen_jacobi`, `eigh`, `power_iter`, `chol`, `logdet`, `svd`, `solve_tri`, `solve_tri_lower`); 1e-12 (`qr`, `qr_full`, rank-deficient `lstsq`/`lstsq_rcond`/`pinv`); 1e-9 (Longley `qr`/`qr_full` and Longley & Hilbert `pinv`); 1e-8 (Longley & Hilbert componentwise `lstsq`); 1e-6 (`cond`, `cond ~ 2e10` near-singular `lstsq`/`lstsq_rcond`); exact integer (`rank`) | `.la.cond` delegates to values-only `.la.svd` (with exact monomial fast path); NumPy/SciPy/statsmodels tie-outs in `tests/reference/linalg.json` and `tests/reference/la_core.json`; unit tests in `tests/unit/test_linalg.q` and `tests/unit/test_la_core.q` |
 | Descriptive statistics | 1e-12 absolute | Exact match on `mode` and table structures |
 | Parametric tests (statistic + p-value + CI) | 1e-10 statistics and two-sided p-values; 1e-9 CIs and one-sided p-values | Two-sided and one-sided `proptest` / `proptest_alt` p-values asserted at 1e-10 |
 | Nonparametric tests | 1e-10 statistic; 1e-10 (`jarque_bera`, `mannwhitney`, `wilcoxon`), 1e-9 (`ks_alt`), 5e-6 (`ks`) p-value; Hodges-Lehmann CI and estimate 1e-9 on committed R `wilcox.test` fixtures | Shapiro-Wilk (`4 ≤ n ≤ 5000`) W at 3e-4 (`n = 4`) and 1e-4 (`n ≥ 5`); p-value at 5e-3 (`n = 4..11` fixtures) and 1e-2 (`n = 15, 30, 50, 100` fixtures) |
