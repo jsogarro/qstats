@@ -5,7 +5,19 @@
 
 -1 "\nTesting normal distribution validation:";
 .tst.assert_throws["dnorm with sigma=0"; {.dist.dnorm[0f;0f;0f]}];
+.tst.assert_throws["pnorm with sigma=0"; {.dist.pnorm[0f;0f;0f]}];
 .tst.assert_throws["pnorm with sigma=-1"; {.dist.pnorm[0f;0f;-1f]}];
+.tst.assert_throws["pnorm with sigma=0w"; {.dist.pnorm[5f;0f;0w]}];
+.tst.assert_throws["pnorm with sigma=0W"; {.dist.pnorm[5f;0f;0W]}];
+.tst.assert_throws["pnorm with vector sigma"; {.dist.pnorm[0f;0f;1 2f]}];
+.tst.assert_throws["pnorm with mu=0n"; {.dist.pnorm[0w;0n;1f]}];
+.tst.assert_throws["pnorm with mu=0w"; {.dist.pnorm[0w;0w;1f]}];
+.tst.assert_throws["pnorm with mu=-0w"; {.dist.pnorm[0f;-0w;1f]}];
+.tst.assert_throws["pnorm with mu=0W"; {.dist.pnorm[0f;0W;1f]}];
+.tst.assert_throws["pnorm with mu=-0W"; {.dist.pnorm[0f;-0W;1f]}];
+.tst.assert_throws["pnorm with mu=0Wi"; {.dist.pnorm[0f;0Wi;1f]}];
+.tst.assert_throws["pnorm with mu=-0Wh"; {.dist.pnorm[0f;-0Wh;1f]}];
+.tst.assert_throws["pnorm with vector mu"; {.dist.pnorm[0f;0 1f;1f]}];
 .tst.assert_throws["qnorm with p=0"; {.dist.qnorm[0f;0f;1f]}];
 .tst.assert_throws["qnorm with p=1"; {.dist.qnorm[1f;0f;1f]}];
 .tst.assert_throws["qnorm with p=-0.1"; {.dist.qnorm[-0.1;0f;1f]}];

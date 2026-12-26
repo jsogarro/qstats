@@ -52,6 +52,20 @@ pnorm_t_actual:.dist.pnorm[pnorm_t_x;pnorm_t`mu;pnorm_t`sigma];
 .tst.assert_equal["pnorm(-0w;0;1) = 0";.dist.pnorm[-0w;0f;1f];0f];
 .tst.assert_equal["pnorm(0w;0;1) = 1";.dist.pnorm[0w;0f;1f];1f];
 .tst.assert_equal["pnorm(empty) returns typed empty float";.dist.pnorm[`float$();0f;1f];`float$()];
+.tst.assert_equal["pnorm(()) returns typed empty float";.dist.pnorm[();0f;1f];`float$()];
+.tst.assert_equal["pnorm(|z|>=38.5 lower cutoff)";.dist.pnorm[-38.5 -40f;0f;1f];0 0f];
+.tst.assert_equal["pnorm(|z|>=38.5 upper cutoff)";.dist.pnorm[38.5 40f;0f;1f];1 1f];
+.tst.assert_equal["pnorm finite z-overflow";.dist.pnorm[-1e308 1e308;0f;1e-10];0 1f];
+.tst.assert_equal["pnorm mixed null/inf vector";.dist.pnorm[(-0w;0f;0n;0w);0f;1f];(0f;0.5;0n;1f)];
+.tst.assert_equal["pnorm integer scalar 0";.dist.pnorm[0;0;1];0.5];
+.tst.assert_approx["pnorm integer vector -1 0 1";.dist.pnorm[-1 0 1;0;1];.dist.pnorm[-1 0 1f;0f;1f];1e-15];
+.tst.assert_equal["pnorm integer null 0N";.dist.pnorm[0N;0;1];0n];
+.tst.assert_equal["pnorm integer +0W (large sigma)";.dist.pnorm[0W;0f;1e20];1f];
+.tst.assert_equal["pnorm integer -0W (large sigma)";.dist.pnorm[-0W;0f;1e20];0f];
+.tst.assert_equal["pnorm integer +0Wi (large sigma)";.dist.pnorm[0Wi;0f;1e10];1f];
+.tst.assert_equal["pnorm integer -0Wi (large sigma)";.dist.pnorm[-0Wi;0f;1e10];0f];
+.tst.assert_equal["pnorm integer +0Wh (large sigma)";.dist.pnorm[0Wh;0f;1e5];1f];
+.tst.assert_equal["pnorm integer -0Wh (large sigma)";.dist.pnorm[-0Wh;0f;1e5];0f];
 
 / Test qnorm
 -1 "\nTesting .dist.qnorm:";

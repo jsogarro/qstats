@@ -46,13 +46,17 @@
   coef*exp neg 0.5*z*z
  };
 
-/ @desc Standard normal CDF via W. J. Cody (1969) rational Chebyshev erfc
+/ @desc Scalar normal CDF via W. J. Cody (1969) rational Chebyshev erfc
 / @param x:float — scalar input value
 / @param mu:float — mean
 / @param sigma:float — standard deviation (> 0)
 / @return float — CDF value
 .dist._pnorm_scalar:{[x;mu;sigma]
   if[null x; :0n];
+  tx:type x;
+  if[(-7h=tx) and 0W=abs x; :$[x>0;1f;0f]];
+  if[(-6h=tx) and 0Wi=abs x; :$[x>0i;1f;0f]];
+  if[(-5h=tx) and 0Wh=abs x; :$[x>0h;1f;0f]];
   if[x=0w; :1f];
   if[x=-0w; :0f];
   z:(("f"$x)-"f"$mu)%"f"$sigma;
@@ -66,6 +70,8 @@
     den:2.84423683343917062e3+ysq*1.28261652607737228e3+ysq*2.44024637934444173e2+ysq*2.36012909523441209e1+ysq;
     e:y*num%den;
     :$[z<0f; 0.5-0.5*e; 0.5+0.5*e]];
+  / At |z| >= 38.5, 0.5*erfc(|z|/sqrt 2) underflows below binary64 min subnormal (2^-1075).
+  / Splitting az at 1/16 ensures z16^2 is exact in binary64, avoiding tail-exponent cancellation.
   if[az>=38.5; :$[z<0f; 0f; 1f]];
   z16:(floor 16f*az)%16f;
   ex:(exp neg 0.5*z16*z16)*exp neg 0.5*(az-z16)*az+z16;
@@ -82,11 +88,12 @@
 
 / @desc Normal cumulative distribution function via Cody rational erfc
 / @param xx:float — input value(s)
-/ @param mu:float — mean
-/ @param sigma:float — standard deviation (> 0)
+/ @param mu:float — mean (finite scalar)
+/ @param sigma:float — standard deviation (finite positive scalar)
 / @return float — CDF value(s)
 .dist.pnorm:{[xx;mu;sigma]
-  .dist.validate[sigma>0f;"sigma must be positive"];
+  .dist.validate[.dist._is_finite_scalar mu;"mu must be finite"];
+  .dist.validate[.dist._is_pos_finite sigma;"sigma must be finite and positive"];
   if[0>type xx; :.dist._pnorm_scalar[xx;mu;sigma]];
   if[0=count xx; :`float$()];
   .dist._pnorm_scalar[;mu;sigma] each xx

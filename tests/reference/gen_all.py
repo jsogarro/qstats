@@ -149,11 +149,12 @@ def gen_distributions():
             "mu": 5.0, "sigma": 2.0,
             "y": [float(st.norm.cdf(x, 5, 2)) for x in [0.0, 5.0, 7.0, 10.0]]
         },
-        # Body and extreme tail points for erfc-based pnorm accuracy
+        # Body, Cody piecewise seams, and extreme tails for erfc-based pnorm accuracy
         "pnorm_tails": {
-            "x": [-37.0, -30.0, -20.0, -10.0, -8.0, -6.0, -5.0, -1.4757, 1.4757, 5.0, 6.0, 8.0, 10.0],
+            "x": (x_tails := [-37.0, -30.0, -20.0, -10.0, -8.0, -6.0, -5.6569, -5.6568, -5.0, -1.4757,
+                              -0.6630, -0.6629, 0.6629, 0.6630, 1.4757, 5.0, 5.6568, 5.6569, 6.0, 8.0, 10.0, 15.0, 37.0]),
             "mu": 0.0, "sigma": 1.0,
-            "y": [float(st.norm.cdf(x, 0, 1)) for x in [-37.0, -30.0, -20.0, -10.0, -8.0, -6.0, -5.0, -1.4757, 1.4757, 5.0, 6.0, 8.0, 10.0]]
+            "y": [float(st.norm.cdf(x, 0, 1)) for x in x_tails]
         }
     }
 
