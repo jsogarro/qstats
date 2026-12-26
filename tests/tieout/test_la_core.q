@@ -8,15 +8,17 @@ ref_la:.j.k raze read0 `:tests/reference/la_core.json;
 / Helper: shape and NaN/Inf-safe max abs/rel error of matrix/vector
 .tst._shape:{[x]
   t:type x;
-  $[0>t; `long$();
+  $[(0>t) and (abs t) within 5 9h; `long$();
     t in 5 6 7 8 9h; enlist count x;
     0h=t; $[0=count x; enlist 0;
-            all (.la._is_num_vec each x) and (count first x)=count each x; (count x;count first x);
+            (0<count first x) and all (.la._is_num_vec each x) and (count first x)=count each x;
+              (count x;count first x);
             enlist -1];
     enlist -2]
  };
 .tst._max_err:{[a;b]
-  if[not (.tst._shape a)~.tst._shape b; :0w];
+  sa:.tst._shape a; sb:.tst._shape b;
+  if[(not sa~sb) or $[0=count sa;0b;0>first sa]; :0w];
   if[(.la._has_int_inf a) or .la._has_int_inf b; :0w];
   ea:"f"$raze a; eb:"f"$raze b;
   if[(any null ea) or any null eb; :0n];
@@ -27,7 +29,8 @@ ref_la:.j.k raze read0 `:tests/reference/la_core.json;
   e:.tst._max_err[a;b];
   if[(null e) or 0w=e; :e];
   eb:"f"$raze b;
-  e%1f|$[0=count eb; 0f; max abs eb]
+  mx:$[0=count eb; 0f; max abs eb];
+  $[0f=mx; $[0f=e; 0f; 0w]; e%mx]
  };
 .tst._is_triu:{[R]
   m:count R; n:count first R;
@@ -215,6 +218,7 @@ r_ns_np:.la.lstsq[ns1`A;ns1`b];
 .tst.assert_equal["near_singular diag lstsq default rank";r_ns_np`rank;`long$(ns1`rcond_none)`rank];
 .tst.assert_approx["near_singular diag lstsq default x";.tst._max_rel[r_ns_np`x;(ns1`rcond_none)`x];0f;1e-12];
 .tst.assert_approx["near_singular diag lstsq default sv";.tst._max_rel[r_ns_np`sv;ns1`sv];0f;1e-10];
+.tst.assert_approx["near_singular diag sv componentwise rel_err";(abs (r_ns_np`sv)-ns1`sv)%ns1`sv;0 0f;1e-12];
 r_ns_null:.la.lstsq_rcond[ns1`A;ns1`b;0n];
 .tst.assert_equal["near_singular diag lstsq_rcond[0n] matches lstsq";r_ns_null`rank;`long$(ns1`rcond_none)`rank];
 .tst.assert_approx["near_singular diag lstsq_rcond[0n] x";.tst._max_rel[r_ns_null`x;(ns1`rcond_none)`x];0f;1e-12];
@@ -230,6 +234,7 @@ r_rot_def:.la.lstsq[ns2`A;ns2`b];
 .tst.assert_equal["near_singular rotated default rank";r_rot_def`rank;`long$(ns2`rcond_none)`rank];
 .tst.assert_approx["near_singular rotated default x";.tst._max_rel[r_rot_def`x;(ns2`rcond_none)`x];0f;1e-6];
 .tst.assert_approx["near_singular rotated default sv";.tst._max_rel[r_rot_def`sv;ns2`sv];0f;1e-10];
+.tst.assert_approx["near_singular rotated sv componentwise rel_err";(abs (r_rot_def`sv)-ns2`sv)%ns2`sv;0 0 0f;1e-4];
 r_rot_10:.la.lstsq_rcond[ns2`A;ns2`b;1e-10];
 .tst.assert_equal["near_singular rotated rcond=1e-10 rank";r_rot_10`rank;`long$(ns2`rcond_1e10)`rank];
 .tst.assert_approx["near_singular rotated rcond=1e-10 x";.tst._max_err[r_rot_10`x;(ns2`rcond_1e10)`x];0f;1e-12];

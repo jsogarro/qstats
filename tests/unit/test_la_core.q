@@ -136,6 +136,16 @@ qr_dmax:.la.qr A_dmax;
 .tst.assert["qr near-DBL_MAX finite";(not any (null raze qr_dmax`r) or 0w=abs raze qr_dmax`r) and not any (null raze qr_dmax`q) or 0w=abs raze qr_dmax`q];
 .tst.assert_approx["qr near-DBL_MAX Q'Q=I";(flip qr_dmax`q) mmu qr_dmax`q;.la.eye 2;1e-14];
 .tst.assert_approx["qr near-DBL_MAX QR=A scaled";((qr_dmax`q) mmu (qr_dmax`r)%1e308);A_dmax%1e308;1e-14];
+A_qf_hi:(1e308 0.5e308;1e308 -0.5e308;0.5e308 1e308);
+qrf_hi:.la.qr_full A_qf_hi;
+.tst.assert_approx["qr_full 3x2 1e308 Q'Q=I";(flip qrf_hi`q) mmu qrf_hi`q;.la.eye 3;1e-14];
+.tst.assert_approx["qr_full 3x2 1e308 QR=A scaled";(qrf_hi`q) mmu (qrf_hi`r)%1e308;A_qf_hi%1e308;1e-14];
+A_qf_sub:(2e-312 1e-312;2e-312 -1e-312;1e-312 2e-312);
+qrf_sub:.la.qr_full A_qf_sub;
+.tst.assert_approx["qr_full 3x2 1e-312 Q'Q=I";(flip qrf_sub`q) mmu qrf_sub`q;.la.eye 3;1e-14];
+.tst.assert_approx["qr_full 3x2 1e-312 QR=A scaled";(qrf_sub`q) mmu (qrf_sub`r)%1e-312;A_qf_sub%1e-312;1e-11];
+qrfz:.la.qr_full (0 0f;0 0f;0 0f);
+.tst.assert_approx["qr_full zero 3x2 Q'Q=I";(flip qrfz`q) mmu qrfz`q;.la.eye 3;1e-14];
 
 .tst.assert_throws["qr empty throws invalid_arg";{.la.qr ()}];
 .tst.assert_throws["qr 1D vector throws invalid_arg";{.la.qr 1 2 3f}];
@@ -150,6 +160,10 @@ qr_dmax:.la.qr A_dmax;
 -1 "\nTesting .la.solve_tri and .la.solve_tri_lower edge cases:";
 .tst.assert_approx["solve_tri 1x1";.la.solve_tri[enlist enlist 4f;enlist 12f];enlist 3f;1e-14];
 .tst.assert_approx["solve_tri_lower 1x1";.la.solve_tri_lower[enlist enlist 4f;enlist 12f];enlist 3f;1e-14];
+.tst.assert_equal["solve_tri 1x1 2D 1x2";.la.solve_tri[enlist enlist 4f;enlist 8 12f];enlist 2 3f];
+.tst.assert_equal["solve_tri 1x1 2D 1x1";.la.solve_tri[enlist enlist 4f;enlist enlist 12f];enlist enlist 3f];
+.tst.assert_equal["solve_tri_lower 1x1 2D 1x2";.la.solve_tri_lower[enlist enlist 4f;enlist 8 12f];enlist 2 3f];
+.tst.assert_equal["solve_tri 2x2 2D 2x1";.la.solve_tri[(2 4f;0 2f);(enlist 10f;enlist 4f)];(enlist 1f;enlist 2f)];
 / Ignores opposite triangle (matches scipy.linalg.solve_triangular)
 .tst.assert_approx["solve_tri ignores lower triangle";.la.solve_tri[(2 3f;999 4f);8 8f];1 2f;1e-14];
 .tst.assert_approx["solve_tri_lower ignores upper triangle";.la.solve_tri_lower[(2 999f;3 4f);4 14f];2 2f;1e-14];
@@ -174,6 +188,14 @@ L_spd_big:.la.chol A_spd_big;
 A_spd_tiny:(2e-200 1e-200;1e-200 2e-200);
 L_spd_tiny:.la.chol A_spd_tiny;
 .tst.assert_approx["chol 1e-200 non-diag SPD L L'=A scaled";(L_spd_tiny%1e-100) mmu flip L_spd_tiny%1e-100;A_spd_tiny%1e-200;1e-14];
+A_c_hi:(1e308 0.5e308;0.5e308 1e308);
+L_c_hi:.la.chol A_c_hi;
+.tst.assert_approx["chol 1e308 L L'=A scaled";(L_c_hi%1e154) mmu flip L_c_hi%1e154;A_c_hi%1e308;1e-14];
+.tst.assert_approx["logdet 1e308";.la.logdet A_c_hi;(2f*log 1e308)+log 0.75;1e-12];
+A_c_sub:(2e-320 1e-320;1e-320 2e-320);
+L_c_sub:.la.chol A_c_sub;
+.tst.assert_approx["chol 1e-320 L L'=A scaled";(L_c_sub%sqrt 1e-320) mmu flip L_c_sub%sqrt 1e-320;A_c_sub%1e-320;1e-14];
+.tst.assert_approx["logdet 1e-320";.la.logdet A_c_sub;(2f*log 1e-320)+log 3f;1e-12];
 .tst.assert_throws["chol asymmetric throws";{.la.chol (1 100f;0 1f)}];
 .tst.assert_throws["logdet asymmetric throws";{.la.logdet (1 100f;0 1f)}];
 .tst.assert_throws["chol non-PD zero diag throws";{.la.chol (0 0f;0 1f)}];
@@ -272,6 +294,65 @@ sv1_40:sqrt 40f*sum (1f+til 40)*1f+til 40;
 .tst.assert_approx["svd 40x40 rank-1 U'U=I";(flip sr1_40`u) mmu sr1_40`u;.la.eye 40;1e-12];
 .tst.assert_approx["svd 40x40 rank-1 V'V=I";(flip sr1_40`v) mmu sr1_40`v;.la.eye 40;1e-12];
 .tst.assert_approx["svd 40x40 rank-1 recon";(((sr1_40`u) mmu .la.diag_matrix sr1_40`s) mmu flip sr1_40`v)%sv1_40;A_r1_40%sv1_40;1e-12];
+.tst.assert["svd 40x40 rank-1 trailing sv small";all (1_sr1_40`s)<=1e-13*sv1_40];
+
+/ Graded 3x3 singular subspace (tests per-column Demmel-Veselic noise floor)
+A_grad:(1 0 0f;0f,6e-20,8e-20;0f,0f,6e-20);
+s_grad:.la.svd A_grad;
+grad_sv_exp:1f,1.121110255092798e-19,3.211102550927979e-20;
+.tst.assert_approx["svd graded 3x3 sv rel_err";(abs (s_grad`s)-grad_sv_exp)%grad_sv_exp;0 0 0f;1e-12];
+.tst.assert_approx["svd graded 3x3 recon scaled";((((s_grad`u) mmu .la.diag_matrix s_grad`s) mmu flip s_grad`v)[1 2;1 2])%1e-20;A_grad[1 2;1 2]%1e-20;1e-12];
+ls_grad:.la.lstsq_rcond[A_grad;1f,1.4e-19,6e-20;1e-25];
+.tst.assert_equal["lstsq_rcond graded 3x3 rank=3";ls_grad`rank;3];
+.tst.assert_approx["lstsq_rcond graded 3x3 x=1 1 1";ls_grad`x;1 1 1f;1e-12];
+
+/ Coupled tiny 3x3 sub-threshold rows
+A_nf:(1 0 0f;0 1e-17 1e-17;0 1e-17 2e-17);
+snf:.la.svd A_nf;
+.tst.assert_approx["svd coupled tiny 3x3 U'U=I";(flip snf`u) mmu snf`u;.la.eye 3;1e-14];
+.tst.assert_approx["svd coupled tiny 3x3 V'V=I";(flip snf`v) mmu snf`v;.la.eye 3;1e-14];
+.tst.assert_approx["svd coupled tiny 3x3 recon";((snf`u) mmu .la.diag_matrix snf`s) mmu flip snf`v;A_nf;1e-15];
+
+/ n=1 and m=1 SVD at near-DBL_MAX and subnormal floor
+s41_hi:.la.svd 4#enlist enlist 1e308;
+.tst.assert_approx["svd 4x1 1e308 U'U=I";(flip s41_hi`u) mmu s41_hi`u;enlist enlist 1f;1e-14];
+s14_hi:.la.svd enlist 4#1e308;
+.tst.assert_approx["svd 1x4 1e308 V'V=I";(flip s14_hi`v) mmu s14_hi`v;enlist enlist 1f;1e-14];
+s21_sub:.la.svd 2#enlist enlist xexp[2f;-1074];
+.tst.assert_approx["svd 2x1 subnormal U'U=I";(flip s21_sub`u) mmu s21_sub`u;enlist enlist 1f;1e-14];
+s12_sub:.la.svd enlist 2#xexp[2f;-1074];
+.tst.assert_approx["svd 1x2 subnormal V'V=I";(flip s12_sub`v) mmu s12_sub`v;enlist enlist 1f;1e-14];
+
+/ Unscaled _svd_raw consumers near DBL_MAX and DBL_MIN
+H4_hi:1e308*(1 1 1 1f;1 1 -1 -1f;1 -1 1 -1f;1 -1 -1 1f);
+.tst.assert_approx["cond 1e308 Hadamard 4x4 = 1";.la.cond H4_hi;1f;1e-12];
+.tst.assert_equal["rank 1e308 Hadamard 4x4 = 4";.la.rank H4_hi;4];
+ls_h4:.la.lstsq[H4_hi;4#1e308];
+.tst.assert_equal["lstsq 1e308 Hadamard rank=4";ls_h4`rank;4];
+.tst.assert_approx["lstsq 1e308 Hadamard x=1 0 0 0";ls_h4`x;1 0 0 0f;1e-12];
+A42_hi:(1e308 0f;1e308 0f;1e308 1e307;1e308 -1e307);
+.tst.assert_equal["rank 1e308 A42 = 2";.la.rank A42_hi;2];
+ls_a42:.la.lstsq[A42_hi;4#1e308];
+.tst.assert_equal["lstsq 1e308 A42 rank=2";ls_a42`rank;2];
+.tst.assert_approx["lstsq 1e308 A42 x=1 0";ls_a42`x;1 0f;1e-12];
+u_sub:xexp[2f;-1074];
+A_sub_u:((u_sub;u_sub);(u_sub;2f*u_sub));
+.tst.assert_equal["rank subnormal (u,u;u,2u) = 2";.la.rank A_sub_u;2];
+.tst.assert_approx["cond subnormal (u,u;u,2u)";.la.cond A_sub_u;(3f+sqrt 5f)%3f-sqrt 5f;1e-12];
+A_sub_c:(1e-310 1e-310;1e-310 1.0000000001e-310);
+.tst.assert_equal["rank subnormal 1e-310 cond~4e10 = 2";.la.rank A_sub_c;2];
+.tst.assert_approx["cond subnormal 1e-310 cond~4e10 rel_err";(abs (.la.cond A_sub_c)-4e10)%4e10;0f;1e-3];
+
+/ lstsq_rcond 2D RHS: rank=0, rank=1, and m x 1 shape preservation
+ls_z2d:.la.lstsq_rcond[Z32;(1 2f;3 4f;5 6f);0n];
+.tst.assert_equal["lstsq_rcond zero 2D rank=0";ls_z2d`rank;0];
+.tst.assert_equal["lstsq_rcond zero 2D x shape 2x2";ls_z2d`x;(0 0f;0 0f)];
+ls_r1_2d:.la.lstsq_rcond[(1 0f;0 1e-12;0 0f);(2 6f;3 9f;4 12f);1e-10];
+.tst.assert_equal["lstsq_rcond rank=1 2D rank";ls_r1_2d`rank;1];
+.tst.assert_approx["lstsq_rcond rank=1 2D x";ls_r1_2d`x;(2 6f;0 0f);1e-14];
+ls_m1:.la.lstsq_rcond[(1 0f;0 2f;0 0f);(enlist 3f;enlist 8f;enlist 5f);0n];
+.tst.assert["lstsq_rcond m x 1 returns 2D n x 1";(0h=type ls_m1`x) and (2=count ls_m1`x) and all 1=count each ls_m1`x];
+.tst.assert_approx["lstsq_rcond m x 1 values";raze ls_m1`x;3 4f;1e-14];
 
 / Tiny rank-1 matrices (underflow-safe effective rank)
 A_sub1:(1e-309 3e-309;2e-309 6e-309);
