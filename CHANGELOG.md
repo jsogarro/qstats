@@ -4,6 +4,14 @@ All notable changes to qstats are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `src/optimize.q` (namespace `.opt`, registered in `src/load.q` and included in the single-file bundle):
+  - Numerical differentiation (`statsmodels.tools.numdiff` parity): `.opt.approx_fprime[f; x; opts]`, `.opt.grad[f; x]`, `.opt.approx_hess1[f; x; opts]`, `.opt.approx_hess2[f; x; opts]`, `.opt.approx_hess3[f; x; opts]`, `.opt.hess[f; x]`.
+  - 1D root-finding and bounded minimisation (`scipy.optimize` / `statsmodels.tools.rootfinding` parity): `.opt.brent[f; lo; hi; opts]`, `.opt.brentq_expanding[f; opts]`, `.opt.min1[f; lo; hi; opts]`.
+
 ## [1.1.1] — 2026-12-25
 
 ### Fixed
