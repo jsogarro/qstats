@@ -53,6 +53,23 @@ mdl:.lm.fit[X_design;y_col];
 r2:.diag.rsquared mdl;
 .tst.assert["rsq > 0.999 on perfectly linear data";(r2`rsq)>0.999];
 .tst.assert["adj_rsq <= rsq";(r2`adj_rsq)<=r2`rsq];
+/ Constant y (n=5 and n=6 where avg rounds by 1 ULP) -> tss = 0f -> 0n/0n
+m_c5:.lm.fit[flip (5#1f;1 2 3 4 5f;sin 1 2 3 4 5f);5#3.7f];
+r2_c5:.diag.rsquared m_c5;
+.tst.assert_equal["rsq constant y (n=5) is 0n";r2_c5`rsq;0n];
+.tst.assert_equal["adj_rsq constant y (n=5) is 0n";r2_c5`adj_rsq;0n];
+m_c6:.lm.fit[flip (6#1f;1 2 3 4 5 6f;sin 1 2 3 4 5 6f);6#3.7f];
+r2_c6:.diag.rsquared m_c6;
+.tst.assert_equal["rsq constant y (n=6) is 0n";r2_c6`rsq;0n];
+.tst.assert_equal["adj_rsq constant y (n=6) is 0n";r2_c6`adj_rsq;0n];
+m_znc:.lm.fit[flip (1 2 3 4 5f;sin 1 2 3 4 5f);5#0f];
+r2_znc:.diag.rsquared m_znc;
+.tst.assert_equal["rsq zero y no-const is 0n";r2_znc`rsq;0n];
+.tst.assert_equal["adj_rsq zero y no-const is 0n";r2_znc`adj_rsq;0n];
+/ Near-1 R^2 adjusted R^2 avoids 1f - r2 cancellation
+m_n1:`X`y`n`p`rss`tss!((1 1f;1 2f;1 3f);1 2 3f;10001;10000;5e-17;1f);
+r2_n1:.diag.rsquared m_n1;
+.tst.assert_approx["adj_rsq near-1 avoids 1-r2 cancellation";r2_n1`adj_rsq;1f-5e-13;1e-15];
 
 / AIC/BIC return floats
 .tst.assert["aic is finite";not null .diag.aic mdl];

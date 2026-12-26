@@ -143,7 +143,7 @@
   U[perm]:Rinv%norms perm;
   XtX_inv:U mmu flip U;
   rss:sum resid*resid;
-  tss:sum (yf-avg yf) xexp 2;
+  tss:$[(min yf)=max yf; 0f; sum (yf-avg yf) xexp 2];
   `X`y`beta`residuals`fitted`leverage`n`p`rss`tss`XtX_inv!(Xf;yf;beta;resid;fitted;H_diag;n;p;rss;tss;XtX_inv)
  };
 
@@ -401,9 +401,12 @@
   n:model`n;
   p:model`p;
   kc:$[.diag._has_const model`X; 1f; 0f];
-  tss:$[kc>0f; model`tss; sum (model`y)*model`y];
-  r2:1f-rss%tss;
-  adj:1f-((1f-r2)*n-kc)%n-p;
+  yf:model`y;
+  tss:$[kc>0f; model`tss; sum yf*yf];
+  if[tss<=0f; :`rsq`adj_rsq!(0n;0n)];
+  rt:rss%tss;
+  r2:1f-rt;
+  adj:1f-(rt*(n-kc))%n-p;
   `rsq`adj_rsq!(r2;adj)
  };
 
