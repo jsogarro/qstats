@@ -31,6 +31,11 @@
 .tst.assert_equal["dbinom with p=0W";.tst._throws_msg {.dist.dbinom[1f;10;0W]};"invalid_arg: p must be in [0, 1]"];
 .tst.assert_equal["dbinom with p=0b";.tst._throws_msg {.dist.dbinom[1f;10;0b]};"invalid_arg: p must be in [0, 1]"];
 .tst.assert_equal["dbinom with vector p";.tst._throws_msg {.dist.dbinom[1f;10;0.2 0.5]};"invalid_arg: p must be in [0, 1]"];
+.tst.assert_equal["dbinom with string k";.tst._throws_msg {.dist.dbinom["abc";100;0.97]};"invalid_arg: k must be a numeric scalar or 1-D numeric vector"];
+.tst.assert_equal["dbinom with boolean k";.tst._throws_msg {.dist.dbinom[0b;10;0.5]};"invalid_arg: k must be a numeric scalar or 1-D numeric vector"];
+.tst.assert_equal["dbinom with symbol k";.tst._throws_msg {.dist.dbinom[`a;10;0.5]};"invalid_arg: k must be a numeric scalar or 1-D numeric vector"];
+.tst.assert_equal["dbinom with (::) k";.tst._throws_msg {.dist.dbinom[(::);10;0.5]};"invalid_arg: k must be a numeric scalar or 1-D numeric vector"];
+.tst.assert_equal["dbinom with 2-D matrix k";.tst._throws_msg {.dist.dbinom[(1 2;3 4);10;0.5]};"invalid_arg: k must be a numeric scalar or 1-D numeric vector"];
 
 .tst.assert_throws["dpois with lambda<=0";{.dist.dpois[1f;0f]}];
 

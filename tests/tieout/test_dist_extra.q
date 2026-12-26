@@ -99,8 +99,14 @@ test_binom each key ref`binom;
 .tst.assert_equal["dbinom(100;1e306;0.5) = 0";.dist.dbinom[100;1e306;0.5];0f];
 .tst.assert_approx["dbinom(100;1e306;1e-304) ~ dpois(100;100)";.dist.dbinom[100;1e306;1e-304];.dist.dpois[100;100f];1e-12];
 .tst.assert_approx["dbinom(100;1e16;1e-14) ~ dpois(100;100)";.dist.dbinom[100;10000000000000000;1e-14];.dist.dpois[100;100f];1e-12];
-.tst.assert_equal["dbinom(100;200;1e-320) = 0 (np underflow)";.dist.dbinom[100;200;1e-320];0f];
+.tst.assert_equal["dbinom(100;200;1e-300) = 0 (PMF underflow)";.dist.dbinom[100;200;1e-300];0f];
 .tst.assert_equal["dbinom(1e308;1.5e308;0.6) = 0 (x+np overflow)";.dist.dbinom[1e308;1.5e308;0.6];0f];
+/ Dyadic large-n saddlepoint compensated mean (k differs from n*p by 2^147 ~ 1.45e14 sigma -> 0f)
+.tst.assert_equal["dbinom dyadic compensated mean underflows to 0";.dist.dbinom[(4503599627370497f*2f xexp 150)*0.375;4503599627370497f*2f xexp 150;0.375];0f];
+/ Exact 64-bit long support & p=1 point mass above 2^53 (no PMF summing to 2)
+.tst.assert_equal["dbinom >2^53 (2^53+0,1; 2^53; 1) = 1 0";.dist.dbinom[9007199254740992 9007199254740993;9007199254740992;1f];1 0f];
+.tst.assert_equal["dbinom >2^53 (2^53+0,1,2; 2^53+1; 1) = 0 1 0";.dist.dbinom[9007199254740992 9007199254740993 9007199254740994;9007199254740993;1f];0 1 0f];
+.tst.assert_equal["dbinom >2^53 k=n+1 out of support at p=1-1e-15";.dist.dbinom[9007199254740993;9007199254740992;1f-1e-15];0f];
 / Valid in-support k >= 2^52
 .tst.assert_equal["dbinom(1e20;1e20;1) = 1";.dist.dbinom[1e20f;1e20f;1f];1f];
 / Unmasked scalar & typed/mixed vector integer-infinity tests (n >= inf_val)

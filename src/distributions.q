@@ -28,6 +28,15 @@
   0w>abs "f"$v
  };
 
+/ @desc Check that v is a numeric scalar or 1-D numeric vector (including empty lists).
+.dist._is_num_arg:{[v]
+  t:type v;
+  $[(0>t) and (abs t) within 5 9h; 1b;
+    t in 5 6 7 8 9h; 1b;
+    0h=t; $[0=count v; 1b; all (type each v) in -5 -6 -7 -8 -9h];
+    0b]
+ };
+
 / @desc Validate sample count n is a finite non-negative integer.
 .dist._validate_n:{[nn]
   .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
@@ -59,11 +68,11 @@
   if[(-5h=tx) and 0Wh=abs x; :$[x>0h;1f;0f]];
   if[x=0w; :1f];
   if[x=-0w; :0f];
-  xf:"f"$x;
-  mf:"f"$mu;
+  tm:type mu;
   sf:"f"$sigma;
-  d:xf-mf;
-  z:$[0w=abs d; (xf%sf)-mf%sf; d%sf];
+  z:$[(tx in -5 -6 -7h) and (tm in -5 -6 -7h) and ((x>=0)=(mu>=0));
+    ("f"$((`long$x)-`long$mu))%sf;
+    [xf:"f"$x; mf:"f"$mu; d:xf-mf; $[0w=abs d; (xf%sf)-mf%sf; d%sf]]];
   if[z=0w; :1f];
   if[z=-0w; :0f];
   az:abs z;
@@ -96,6 +105,7 @@
 / @param sigma:float — standard deviation (finite positive scalar)
 / @return float — CDF value(s)
 .dist.pnorm:{[xx;mu;sigma]
+  .dist.validate[.dist._is_num_arg xx;"x must be a numeric scalar or 1-D numeric vector"];
   .dist.validate[.dist._is_finite_scalar mu;"mu must be finite"];
   .dist.validate[.dist._is_pos_finite sigma;"sigma must be finite and positive"];
   if[0>type xx; :.dist._pnorm_scalar[xx;mu;sigma]];
@@ -678,12 +688,30 @@
   r*((1f%12f)-r2*((1f%360f)-r2*((1f%1260f)-r2*((1f%1680f)-r2%1188f))))
  };
 
-/ Loader's (2000) deviance term bd0(x, np) = x*log(x/np) + np - x without cancellation.
-.dist._bd0:{[x;np]
-  if[0w=x+np; :4f*.dist._bd0[0.25*x;0.25*np]];
-  if[(abs x-np)<0.1*x+np;
-    v:(x-np)%x+np;
-    s:(x-np)*v;
+/ Dekker/Veltkamp compensated two-product returning (hi; lo) with hi + lo = a * b.
+.dist._two_prod:{[a;b]
+  if[(1e295<abs a) or 1e295<abs b;
+    s:$[1e295<abs a; 2f xexp -60; 1f];
+    t:$[1e295<abs b; 2f xexp -60; 1f];
+    r:.dist._two_prod[a*s;b*t];
+    :(r[0]%(s*t); r[1]%(s*t))];
+  p:a*b;
+  c:134217729f;
+  ca:c*a; ah:ca-ca-a; al:a-ah;
+  cb:c*b; bh:cb-cb-b; bl:b-bh;
+  e:((((ah*bh)-p)+(ah*bl))+(al*bh))+al*bl;
+  (p;e)
+ };
+
+/ Loader's (2000) deviance term bd0(x, n*p) using compensated product n*p = np_hi + np_lo.
+.dist._bd0_comp:{[x;n;p]
+  tp:.dist._two_prod[n;p];
+  np:tp 0; nplo:tp 1;
+  if[0w=x+np; :4f*.dist._bd0_comp[0.25*x;0.25*n;p]];
+  d:(x-np)-nplo;
+  if[(abs d)<0.1*x+np;
+    v:d%x+np;
+    s:d*v;
     if[0f=s; :0f];
     e:2f*x*v;
     v2:v*v;
@@ -697,40 +725,64 @@
     :s];
   r:x%np;
   lr:$[0w=r; (log x)-log np; log r];
-  (x*lr)+np-x
+  (x*lr)-d
  };
 
 / Binomial PMF in log space: C(n, k) * p^k * (1-p)^(n-k).
 / Point mass at k = 0 when p = 0 and at k = n when p = 1; 0f outside integer support [0, n].
 / Uses Loader's (2000) Stirling-deviance saddlepoint formula when min(k, n-k) > 64.
 .dist.dbinom:{[kk;nn;pp]
+  .dist.validate[.dist._is_num_arg kk;"k must be a numeric scalar or 1-D numeric vector"];
   nf:$[.dist._is_finite_scalar nn; "f"$nn; 0n];
   pf:$[.dist._is_finite_scalar pp; "f"$pp; 0n];
   / Every IEEE-754 float64 >= 2^52 (4503599627370496f) is an exact integer; floor overflows long above 2^63-1.
   .dist.validate[(not null nf) and (nf>=0f) and ((0f<=nf-4503599627370496f) or 0f=nf-floor nf);"n must be a finite non-negative integer"];
   .dist.validate[(not null pf) and (pf>=0f) and 0f<=1f-pf;"p must be in [0, 1]"];
   if[(0<=type kk) and 0=count kk; :`float$()];
-  kf:"f"$kk;
-  is_iinf:{t:type x; $[-7h=t;0W=abs x;-6h=t;0Wi=abs x;-5h=t;0Wh=abs x;0b]};
-  ki:$[0>type kk;is_iinf kk;7h=type kk;0W=abs kk;6h=type kk;0Wi=abs kk;5h=type kk;0Wh=abs kk;0h=type kk;is_iinf each kk;(count kk)#0b];
-  ok:(not null kf) and (not ki) and (kf>=0f) and (0f<=nf-kf) and (0w>abs kf) and ((0f<=kf-4503599627370496f) or 0f=kf-floor kf);
-  if[pf=0f; :?[null kf; 0n; ?[ok and kf=0f; 1f; 0f]]];
-  if[0f=1f-pf; :?[null kf; 0n; ?[ok and 0f=nf-kf; 1f; 0f]]];
-  ks:?[ok; kf; 0f];
+  has_nl:((type nn) in -5 -6 -7h) or 0f>nf-9223372036854775808f;
+  nl:$[(type nn) in -5 -6 -7h; `long$nn; has_nl; `long$nf; 0N];
   log1m:$[pf<1e-4; (neg pf)*1f+pf*(0.5+pf*((1f%3f)+0.25*pf)); log 1f-pf];
-  lnpmf:{[nf;pf;log1m;k]
-    mk:k&nf-k;
-    $[0f=mk; (k*log pf)+(nf-k)*log1m;
-      mk<=64f; [m:`long$mk; (sum log (nf-til m)%1f+til m)+(k*log pf)+(nf-k)*log1m];
-      [np:nf*pf; nq:nf*1f-pf;
-       if[(0f=np) or 0f=nq; :-0w];
-       se:((.dist._stirlerr nf)-.dist._stirlerr k)-.dist._stirlerr nf-k;
-       dv:.dist._bd0[k;np]+.dist._bd0[nf-k;nq];
+  eval_k:{[has_nl;nl;nf;pf;log1m;x]
+    if[null x; :0n];
+    t:type x;
+    if[((-7h=t) and 0W=abs x) or ((-6h=t) and 0Wi=abs x) or ((-5h=t) and 0Wh=abs x); :0f];
+    if[t in -5 -6 -7h;
+      xl:`long$x;
+      if[xl<0; :0f];
+      if[has_nl;
+        if[xl>nl; :0f];
+        if[pf=0f; :$[xl=0;1f;0f]];
+        if[0f=1f-pf; :$[xl=nl;1f;0f]];
+        kf:"f"$xl; rem:"f"$nl-xl];
+      if[not has_nl;
+        if[pf=0f; :$[xl=0;1f;0f]];
+        if[0f=1f-pf; :0f];
+        kf:"f"$xl; rem:nf-kf]];
+    if[not t in -5 -6 -7h;
+      kf:"f"$x;
+      if[(0w=abs kf) or (kf<0f) or not (0f<=kf-4503599627370496f) or 0f=kf-floor kf; :0f];
+      if[has_nl;
+        if[not 0f>kf-9223372036854775808f; :0f];
+        xl:`long$kf;
+        if[xl>nl; :0f];
+        if[pf=0f; :$[xl=0;1f;0f]];
+        if[0f=1f-pf; :$[xl=nl;1f;0f]];
+        rem:"f"$nl-xl];
+      if[not has_nl;
+        if[not 0f<=nf-kf; :0f];
+        if[pf=0f; :$[kf=0f;1f;0f]];
+        if[0f=1f-pf; :$[0f=nf-kf;1f;0f]];
+        rem:nf-kf]];
+    mk:kf&rem;
+    lnp:$[0f=mk; (kf*log pf)+rem*log1m;
+      mk<=64f; [m:`long$mk; (sum log (nf-til m)%1f+til m)+(kf*log pf)+rem*log1m];
+      [se:((.dist._stirlerr nf)-.dist._stirlerr kf)-.dist._stirlerr rem;
+       dv:.dist._bd0_comp[kf;nf;pf]+.dist._bd0_comp[rem;nf;1f-pf];
        lc:0.5*((log nf%nf-mk)-(log 2f*.special.PI)+log mk);
-       (se-dv)+lc]]
-   };
-  lnp:$[0>type ks; lnpmf[nf;pf;log1m;ks]; lnpmf[nf;pf;log1m;] each ks];
-  ?[null kf; 0n; ?[ok; exp lnp; 0f]]
+       (se-dv)+lc]];
+    exp lnp
+   }[has_nl;nl;nf;pf;log1m;];
+  $[0>type kk; eval_k kk; eval_k each kk]
  };
 
 / Binomial CDF: I_{1-p}(n-k, k+1). betainc is scalar internally so we map

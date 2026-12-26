@@ -68,6 +68,8 @@ pnorm_t_actual:.dist.pnorm[pnorm_t_x;pnorm_t`mu;pnorm_t`sigma];
 .tst.assert_equal["pnorm integer -0Wi (large sigma)";.dist.pnorm[-0Wi;0f;1e10];0f];
 .tst.assert_equal["pnorm integer +0Wh (large sigma)";.dist.pnorm[0Wh;0f;1e5];1f];
 .tst.assert_equal["pnorm integer -0Wh (large sigma)";.dist.pnorm[-0Wh;0f;1e5];0f];
+.tst.assert_approx["pnorm >2^53 exact integer diff (x-mu=1)";.dist.pnorm[9007199254740993;9007199254740992;1];.dist.pnorm[1f;0f;1f];1e-15];
+.tst.assert_approx["pnorm >2^53 exact negative integer diff";.dist.pnorm[-9007199254740993;-9007199254740992;1];.dist.pnorm[-1f;0f;1f];1e-15];
 
 / Test qnorm
 -1 "\nTesting .dist.qnorm:";
