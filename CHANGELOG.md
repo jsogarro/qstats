@@ -4,6 +4,14 @@ All notable changes to qstats are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `.special.erf`, `.special.erfc`, `.special.erfinv`, and `.special.erfcinv`: Cody (1969) piecewise rational Chebyshev error functions (sharing one core implementation with `.dist.pnorm`) and Halley / log-`erfcx`-refined inverse error functions; tightened `.special.gammainc_series` and `.special.gammainc_cf` convergence tolerance to `1e-15`.
+- `.dist.qnorm` refined via `.special.erfcinv` / `.special.erfinv` (matching `scipy.stats.norm.ppf` within `1e-12` relative error across `(0, 1)`, including `p = 0.025` and extreme tails down to `1e-300`).
+- `.la.qr`, `.la.qr_full`, `.la.solve_tri`, `.la.solve_tri_lower`, `.la.chol`, `.la.logdet`, `.la.eigh`, `.la.svd`, `.la.lstsq`, `.la.lstsq_rcond`, `.la.pinv`, and `.la.rank`: thin/full Householder QR, 1-D/2-D triangular solvers, Cholesky factorization and log-determinant, symmetric eigendecomposition (sharing cyclic Jacobi core with `.la.eigen_jacobi`), QR-preconditioned one-sided Jacobi thin SVD, rank-aware minimum-norm least squares (default `max(m, n) * eps` and explicit `rcond` cutoffs), Moore-Penrose pseudoinverse, and numerical matrix rank. `.lm._qr_piv` and `.lm._triu_solve` delegate to shared `.la` primitives.
+
 ## [1.1.1] — 2026-12-25
 
 ### Fixed
