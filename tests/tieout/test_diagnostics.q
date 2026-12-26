@@ -79,6 +79,12 @@ r2_res:.diag.rsquared model;
 r2_ref:ref`rsquared;
 .tst.assert_approx["rsq";`float$r2_res`rsq;`float$r2_ref`rsq;1e-12];
 .tst.assert_approx["adj_rsq";`float$r2_res`adj_rsq;`float$r2_ref`adj_rsq;1e-12];
+{[k;c]
+  mv:.lm.fit["f"$c`X;"f"$c`y];
+  rv:.diag.rsquared mv;
+  .tst.assert_approx["rsq(",string[k],")";`float$rv`rsq;`float$c`rsq;1e-12];
+  .tst.assert_approx["adj_rsq(",string[k],")";`float$rv`adj_rsq;`float$c`adj_rsq;1e-12]
+ }'[key ref`rsquared_variants;value ref`rsquared_variants];
 
 / ----- AIC / BIC -----
 -1 "\n.diag.aic, .diag.bic:";

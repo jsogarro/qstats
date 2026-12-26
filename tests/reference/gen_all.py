@@ -1141,6 +1141,28 @@ def gen_diagnostics():
                           "p_value": float(bp_long[1])},
     }
 
+    # R^2 variants: no constant (uncentered), non-unit constant not in col 0,
+    # and implicit constant (two complementary dummies spanning 1)
+    rng_r2 = np.random.default_rng(123)
+    n_r2 = 60
+    x_r2 = rng_r2.standard_normal(n_r2)
+    d_r2 = rng_r2.integers(0, 2, n_r2).astype(float)
+    y_r2 = 2.0 + 0.5 * x_r2 + rng_r2.standard_normal(n_r2) * 0.8
+    r2_variants = {}
+    for name, Xv in [
+        ("no_const", np.column_stack([x_r2, d_r2])),
+        ("const_col1", np.column_stack([x_r2, np.full(n_r2, 5.0)])),
+        ("implicit_const", np.column_stack([d_r2, 1.0 - d_r2, x_r2])),
+    ]:
+        mv = sm.OLS(y_r2, Xv).fit()
+        r2_variants[name] = {
+            "X": Xv.tolist(),
+            "y": y_r2.tolist(),
+            "rsq": float(mv.rsquared),
+            "adj_rsq": float(mv.rsquared_adj),
+        }
+    data["rsquared_variants"] = r2_variants
+
     _write_json("diagnostics.json", data)
     print(f"  diagnostics.json: 1 dataset + {len(data) - 1} diagnostic groups")
 
