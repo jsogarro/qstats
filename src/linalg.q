@@ -241,9 +241,7 @@
   A:.la._check_sq_finite[mat;"cond";"mat must be a square matrix";0b];
   d:abs .la.diag A;
   if[A~.la.diag_matrix .la.diag A; :$[0f=min d; 0w; (max d)%min d]];
-  r:.la._svd_raw A;
-  if[0f=r`scale; :0w];
-  s:r`s;
+  s:(.la._svd_raw A)`s;
   $[(0f=last s) or (last s)<=((count A)*.la._EPS)*first s; 0w; (first s)%last s]
  };
 
@@ -743,7 +741,6 @@
   r:.la._svd_raw Af;
   if[0f=r`scale; :n#enlist m#0f];
   rk:.la._eff_rank[r`s;(m|n)*.la._EPS];
-  if[rk=0; :n#enlist m#0f];
   uk:(rk#) each r`u; vk:(rk#) each r`v; sk:rk#r`s;
   (vk mmu ((flip uk)%sk))%r`scale
  };

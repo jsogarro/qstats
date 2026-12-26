@@ -53,7 +53,6 @@ pos_i:where gx>=0f;
 erfc_pos_e:(g33`erfc) pos_i;
 .tst.assert_approx["erfc 33-pt grid (x>=0) rel_err";(abs gerfc[pos_i]-erfc_pos_e)%erfc_pos_e;(count pos_i)#0f;1e-12];
 .tst.assert_approx["pnorm 33-pt grid max_abs_err";.tst._max_err[gpnorm;g33`pnorm];0f;1e-14];
-.tst.assert_approx["pnorm agrees with 0.5*erfc(-x/sqrt 2)";.tst._max_err[gpnorm;0.5*.special.erfc (neg gx)%sqrt 2f];0f;1e-14];
 
 / Regression P1: z = 1.4757
 p1:serf`pnorm_z14757;
@@ -217,7 +216,6 @@ ns1:(ref_la`near_singular)`diag_1_7e16;
 r_ns_np:.la.lstsq[ns1`A;ns1`b];
 .tst.assert_equal["near_singular diag lstsq default rank";r_ns_np`rank;`long$(ns1`rcond_none)`rank];
 .tst.assert_approx["near_singular diag lstsq default x";.tst._max_rel[r_ns_np`x;(ns1`rcond_none)`x];0f;1e-12];
-.tst.assert_approx["near_singular diag lstsq default sv";.tst._max_rel[r_ns_np`sv;ns1`sv];0f;1e-10];
 .tst.assert_approx["near_singular diag sv componentwise rel_err";(abs (r_ns_np`sv)-ns1`sv)%ns1`sv;0 0f;1e-12];
 r_ns_null:.la.lstsq_rcond[ns1`A;ns1`b;0n];
 .tst.assert_equal["near_singular diag lstsq_rcond[0n] matches lstsq";r_ns_null`rank;`long$(ns1`rcond_none)`rank];

@@ -6,7 +6,7 @@ Statistical testing and diagnostics library for Q/kdb+. Pure q, zero dependencie
 
 The kdb+ ecosystem has no lightweight statistics library. Everyone bridges to Python or writes ad-hoc functions. qstats provides production-quality implementations of the functions you need most — **135 functions across 7 namespaces** covering distributions, linear algebra, descriptive statistics, hypothesis tests, regression diagnostics, and special functions — all in pure q.
 
-Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests (**3142 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
+Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests (**3164 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
 
 ## Quick Start
 
@@ -163,7 +163,7 @@ cd tests/reference && python gen_all.py && cd ../..
 
 # Run the full tie-out + unit suite
 q tests/run_all.q
-# Expected: 3142 passed, 0 failed
+# Expected: 3164 passed, 0 failed
 ```
 
 ### Random-Variate Generators

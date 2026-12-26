@@ -409,9 +409,8 @@
   x
  };
 
-/ Inverse erf(y) for |y| <= 0.75 via Acklam initial guess + 2 Halley steps.
+/ Inverse erf(y) for 0 < |y| <= 0.75 via Acklam initial guess + 2 Halley steps.
 .special._erfinv_small:{[y]
-  if[0f=y; :0f];
   p:0.5*1f-abs y;
   x:(neg .special._acklam_lo p)%.special._SQRT2;
   if[y<0f; x:neg x];
