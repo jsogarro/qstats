@@ -3,7 +3,7 @@
 / against scipy reference values in tests/reference/nonparam.json.
 / Tolerances vary by test:
 /  - jarque_bera: 1e-10 (closed form)
-/  - mannwhitney, wilcoxon: 1e-10 statistic, 1e-6 p-value (pnorm floor)
+/  - mannwhitney, wilcoxon: 1e-10 statistic, 1e-10 p-value
 /  - ks: 1e-10 statistic, 5e-6 p-value (asymptotic series truncation)
 /  - shapiro: 1e-4 statistic, 1e-2 p-value (Royston 1992 approximation)
 
@@ -26,7 +26,7 @@ mw_cases:ref`mannwhitney;
 {[c;i]
   res:.htest.mannwhitney[c`x;c`y];
   .tst.assert_approx["mannwhitney[",string[i],"] U";`float$res`statistic;`float$c`statistic;1e-10];
-  .tst.assert_approx["mannwhitney[",string[i],"] p_value";`float$res`p_value;`float$c`p_value;1e-6]
+  .tst.assert_approx["mannwhitney[",string[i],"] p_value";`float$res`p_value;`float$c`p_value;1e-10]
  }'[mw_cases;til count mw_cases];
 
 / ----- Wilcoxon signed-rank -----
@@ -37,7 +37,7 @@ wcx_cases:ref`wilcoxon;
 {[c;i]
   res:.htest.wilcoxon[c`x;c`y];
   .tst.assert_approx["wilcoxon[",string[i],"] W+";`float$res`statistic;`float$c`w_plus;1e-10];
-  .tst.assert_approx["wilcoxon[",string[i],"] p_value";`float$res`p_value;`float$c`p_value;1e-6]
+  .tst.assert_approx["wilcoxon[",string[i],"] p_value";`float$res`p_value;`float$c`p_value;1e-10]
  }'[wcx_cases;til count wcx_cases];
 
 / ----- Shapiro-Wilk -----

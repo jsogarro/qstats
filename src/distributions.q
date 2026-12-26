@@ -35,22 +35,50 @@
   coef*exp neg 0.5*z*z
  };
 
-/ @desc Normal cumulative distribution function via Abramowitz & Stegun
+/ @desc Standard normal CDF via W. J. Cody (1969) rational Chebyshev erfc
+/ @param x:float — scalar input value
+/ @param mu:float — mean
+/ @param sigma:float — standard deviation (> 0)
+/ @return float — CDF value
+.dist._pnorm_scalar:{[x;mu;sigma]
+  if[null x; :0n];
+  if[x=0w; :1f];
+  if[x=-0w; :0f];
+  z:(("f"$x)-"f"$mu)%"f"$sigma;
+  if[z=0w; :1f];
+  if[z=-0w; :0f];
+  az:abs z;
+  y:az%1.4142135623730951;
+  if[y<=0.46875;
+    ysq:y*y;
+    num:3.20937758913846947e3+ysq*3.77485237685302021e2+ysq*1.13864154151050156e2+ysq*3.16112374387056560e0+ysq*1.85777706184603153e-1;
+    den:2.84423683343917062e3+ysq*1.28261652607737228e3+ysq*2.44024637934444173e2+ysq*2.36012909523441209e1+ysq;
+    e:y*num%den;
+    :$[z<0f; 0.5-0.5*e; 0.5+0.5*e]];
+  if[az>=38.5; :$[z<0f; 0f; 1f]];
+  z16:(floor 16f*az)%16f;
+  ex:(exp neg 0.5*z16*z16)*exp neg 0.5*(az-z16)*az+z16;
+  erfc_y:$[y<=4f;
+    [num:1.23033935479799725e3+y*2.05107837782607147e3+y*1.71204761263407058e3+y*8.81952221241769090e2+y*2.98635138197400131e2+y*6.61191906371416295e1+y*8.88314979438837594e0+y*5.64188496988670089e-1+y*2.15311535474403846e-8;
+     den:1.23033935480374942e3+y*3.43936767414372164e3+y*4.36261909014324716e3+y*3.29079923573345963e3+y*1.62138957456669019e3+y*5.37181101862009858e2+y*1.17693950891312499e2+y*1.57449261107098347e1+y;
+     ex*num%den];
+    [u:1f%y*y;
+     num:6.58749161529837803e-4+u*1.60837851487422766e-2+u*1.25781726111229246e-1+u*3.60344899949804439e-1+u*3.05326634961232344e-1+u*1.63153871373020978e-2;
+     den:2.33520497626869185e-3+u*6.05183413124413191e-2+u*5.27905102951428412e-1+u*1.87295284992346047e0+u*2.56852019228982242e0+u;
+     (ex%y)*(0.564189583547756287-u*num%den)]];
+  $[z<0f; 0.5*erfc_y; 1f-0.5*erfc_y]
+ };
+
+/ @desc Normal cumulative distribution function via Cody rational erfc
 / @param xx:float — input value(s)
 / @param mu:float — mean
 / @param sigma:float — standard deviation (> 0)
 / @return float — CDF value(s)
 .dist.pnorm:{[xx;mu;sigma]
   .dist.validate[sigma>0f;"sigma must be positive"];
-  / @desc Normal CDF via Abramowitz & Stegun rational approximation
-  / @param x - value (scalar or vector), mu - mean, sigma - std dev
-  / @return cumulative probability
-  zz:(xx-mu)%sigma;
-  az:abs zz;
-  tt:1%1+0.2316419*az;
-  dd:0.3989422804*exp neg 0.5*az*az;
-  pp:dd*tt*(0.3193815+tt*(-0.3565638+tt*(1.781478+tt*(-1.821256+tt*1.330274))));
-  ?[zz<0;pp;1-pp]
+  if[0>type xx; :.dist._pnorm_scalar[xx;mu;sigma]];
+  if[0=count xx; :`float$()];
+  .dist._pnorm_scalar[;mu;sigma] each xx
  };
 
 / @desc Normal quantile function via Acklam's algorithm (scalar)

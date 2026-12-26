@@ -56,7 +56,7 @@ r2:.htest.ttest2[1 2 3 4 5f;2 3 4 5 6f];
 r3:.htest.cortest[1 2 3 4 5f;2 4 6 8 10f];
 .tst.assert["cortest perfect correlation -> p<1e-10";r3[`p_value]<1e-10];
 
-/ Equal proportions -> z ~ 0, p ~ 1 (p uses pnorm; 5e-7 precision floor)
+/ Equal proportions -> z = 0, p = 1
 r4:.htest.proptest[50;100;0.5];
 .tst.assert_approx["proptest at p0 stat=0";r4`statistic;0f;1e-12];
-.tst.assert_approx["proptest at p0 p=1";r4`p_value;1f;1e-6];
+.tst.assert_approx["proptest at p0 p=1";r4`p_value;1f;1e-12];

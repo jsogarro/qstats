@@ -25,7 +25,7 @@ pnorm_mu:pnorm_data`mu;
 pnorm_sigma:pnorm_data`sigma;
 pnorm_expected:pnorm_data`y;
 pnorm_actual:.dist.pnorm[pnorm_x;pnorm_mu;pnorm_sigma];
-{.tst.assert_approx["pnorm(x=",string[x],")";y;z;1e-14]}'[pnorm_x;pnorm_actual;pnorm_expected];
+{.tst.assert_approx["pnorm(x=",string[x],")";y;z;1e-15]}'[pnorm_x;pnorm_actual;pnorm_expected];
 
 / Test pnorm (non-standard)
 -1 "\nTesting .dist.pnorm (non-standard):";
@@ -35,7 +35,7 @@ pnorm_ns_mu:pnorm_ns`mu;
 pnorm_ns_sigma:pnorm_ns`sigma;
 pnorm_ns_expected:pnorm_ns`y;
 pnorm_ns_actual:.dist.pnorm[pnorm_ns_x;pnorm_ns_mu;pnorm_ns_sigma];
-{.tst.assert_approx["pnorm(x=",string[x],", mu=5, sigma=2)";y;z;1e-14]}'[pnorm_ns_x;pnorm_ns_actual;pnorm_ns_expected];
+{.tst.assert_approx["pnorm(x=",string[x],", mu=5, sigma=2)";y;z;1e-15]}'[pnorm_ns_x;pnorm_ns_actual;pnorm_ns_expected];
 
 / Test pnorm (body & extreme tails, relative error)
 -1 "\nTesting .dist.pnorm (tails):";
