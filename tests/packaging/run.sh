@@ -247,7 +247,7 @@ awk 'index($0, "ms:(") {
   print "  ms:(\"linalg.q\";\"special.q\";"
   print "      / comment \"ignored.q\""
   print "      \"distributions.q\";\"descriptive.q\";"
-  print "      \"tests.q\";\"diagnostics.q\");"
+  print "      \"tests.q\";\"diagnostics.q\";\"optimize.q\");"
   print "  ld:{system each \"l \",/:x};"
   next
 } { print }' "$T/repo_ml/src/load.q" > "$T/repo_ml/src/load.q.tmp" && mv "$T/repo_ml/src/load.q.tmp" "$T/repo_ml/src/load.q"
