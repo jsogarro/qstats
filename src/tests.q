@@ -133,6 +133,8 @@
   .htest.validate[(count observed)=count expected;"observed and expected must have the same length"];
   k:count observed;
   .htest.validate[k>1;"chisq_gof requires at least 2 categories"];
+  .htest.validate[all observed>=0f;"observed counts must be non-negative"];
+  .htest.validate[all expected>0f;"expected counts must be positive"];
   chi:sum ((observed-expected) xexp 2)%expected;
   df:k-1;
   pval:last .special._gammainc_pq[df%2f;chi%2f];
@@ -148,8 +150,10 @@
   r:count tbl;
   c:count first tbl;
   .htest.validate[(r>1) and c>1;"chisq_ind requires at least a 2x2 table"];
+  .htest.validate[all (raze tbl)>=0f;"contingency table entries must be non-negative"];
   rowtot:sum each tbl;
   coltot:sum tbl;
+  .htest.validate[(all rowtot>0f) and all coltot>0f;"row and column totals must be positive"];
   grand:sum rowtot;
   expected:(rowtot*/:\:coltot)%grand;
   diff:abs tbl-expected;
