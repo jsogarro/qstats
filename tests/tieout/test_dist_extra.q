@@ -51,13 +51,37 @@ test_binom each key ref`binom;
 {[c]
   nn:c`n; pp:c`p; ks:c`k; ey:`float$c`y;
   lbl:"dbinom(n=",(string nn),",p=",(string pp),")";
-  .tst.assert_approx[lbl;`float$.dist.dbinom[ks;nn;pp];ey;1e-12]
+  .tst.assert_equal[lbl;.dist.dbinom[ks;nn;pp];ey]
  } each ref`dbinom_boundary;
 .tst.assert_equal["dbinom scalar(0;10;0) = 1";.dist.dbinom[0;10;0f];1f];
 .tst.assert_equal["dbinom scalar(10;10;1) = 1";.dist.dbinom[10;10;1f];1f];
 .tst.assert_equal["dbinom scalar(3;10;0) = 0";.dist.dbinom[3;10;0f];0f];
 .tst.assert_equal["dbinom scalar(3;10;1) = 0";.dist.dbinom[3;10;1f];0f];
 .tst.assert_equal["dbinom scalar(0n;10;0) = 0n";.dist.dbinom[0n;10;0f];0n];
+.tst.assert_equal["dbinom scalar(0n;10;1) = 0n";.dist.dbinom[0n;10;1f];0n];
+.tst.assert_equal["dbinom scalar(0n;10;0.5) = 0n";.dist.dbinom[0n;10;0.5];0n];
+.tst.assert_equal["dbinom scalar(0N;10;0.5) = 0n";.dist.dbinom[0N;10;0.5];0n];
+.tst.assert_equal["dbinom vector nulls (p=0)";.dist.dbinom[0 0n 10f;10;0f];1 0n 0f];
+.tst.assert_equal["dbinom vector nulls (p=1)";.dist.dbinom[0 0n 10f;10;1f];0 0n 1f];
+.tst.assert_equal["dbinom empty float[] (p=0)";.dist.dbinom[`float$();10;0f];`float$()];
+.tst.assert_equal["dbinom empty float[] (p=1)";.dist.dbinom[`float$();10;1f];`float$()];
+.tst.assert_equal["dbinom empty float[] (p=0.5)";.dist.dbinom[`float$();10;0.5];`float$()];
+.tst.assert_equal["dbinom empty () (p=0.5)";.dist.dbinom[();10;0.5];`float$()];
+.tst.assert_equal["dbinom(20;10;1-1e-8) = 0";.dist.dbinom[20;10;1f-1e-8];0f];
+.tst.assert_equal["dbinom(-10;10;1e-8) = 0";.dist.dbinom[-10;10;1e-8];0f];
+.tst.assert_equal["dbinom(13;10;0.5) = 0";.dist.dbinom[13;10;0.5];0f];
+.tst.assert_equal["dbinom(-2;10;0.5) = 0";.dist.dbinom[-2;10;0.5];0f];
+.tst.assert_equal["dbinom(1.5;10;0.5) = 0";.dist.dbinom[1.5;10;0.5];0f];
+.tst.assert_equal["dbinom(-1;10;0) = 0";.dist.dbinom[-1;10;0f];0f];
+.tst.assert_equal["dbinom(0w;10;0.5) = 0";.dist.dbinom[0w;10;0.5];0f];
+.tst.assert_equal["dbinom(-0w;10;0.5) = 0";.dist.dbinom[-0w;10;0.5];0f];
+.tst.assert_equal["dbinom(0W;10;0.5) = 0";.dist.dbinom[0W;10;0.5];0f];
+.tst.assert_equal["dbinom(-0W;10;0.5) = 0";.dist.dbinom[-0W;10;0.5];0f];
+.tst.assert_equal["dbinom(0Wi;10;0.5) = 0";.dist.dbinom[0Wi;10;0.5];0f];
+.tst.assert_equal["dbinom(0Wh;10;0.5) = 0";.dist.dbinom[0Wh;10;0.5];0f];
+.tst.assert_equal["dbinom(0W;10;0) = 0";.dist.dbinom[0W;10;0f];0f];
+.tst.assert_equal["dbinom(0W;10;1) = 0";.dist.dbinom[0W;10;1f];0f];
+.tst.assert_equal["dbinom vector out-of-support & null (p=0.5)";.dist.dbinom[(-2f;0n;1.5;13f;0w;-0w);10;0.5];0 0n 0 0 0 0f];
 
 / ---------- Poisson ----------
 -1 "\nPoisson:";

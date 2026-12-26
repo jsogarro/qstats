@@ -17,6 +17,17 @@
 / @desc Check that v is a finite positive numeric scalar (delegates to .special).
 .dist._is_pos_finite:{[v] .special._is_pos_finite v};
 
+/ @desc Check that v is a finite numeric scalar (rejects nulls, +-0w, +-0W/0Wi/0Wh, vectors).
+.dist._is_finite_scalar:{[v]
+  t:type v;
+  if[not (0>t) and (abs t) within 5 9h; :0b];
+  if[null v; :0b];
+  if[(-7h=t) and 0W=abs v; :0b];
+  if[(-6h=t) and 0Wi=abs v; :0b];
+  if[(-5h=t) and 0Wh=abs v; :0b];
+  0w>abs "f"$v
+ };
+
 / @desc Validate sample count n is a finite non-negative integer.
 .dist._validate_n:{[nn]
   .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
@@ -649,15 +660,22 @@
 /=============================================================================
 
 / Binomial PMF in log space: C(n, k) * p^k * (1-p)^(n-k).
-/ Point mass at k = 0 when p = 0 and at k = n when p = 1.
+/ Point mass at k = 0 when p = 0 and at k = n when p = 1; 0f outside integer support [0, n].
 .dist.dbinom:{[kk;nn;pp]
-  .dist.validate[nn>=0;"n must be non-negative"];
-  .dist.validate[(pp>=0f) and pp<=1f;"p must be in [0, 1]"];
-  if[pp=0f; :?[null kk; 0n; ?[kk=0f; 1f; 0f]]];
-  if[pp=1f; :?[null kk; 0n; ?[kk=nn; 1f; 0f]]];
-  lnbinom:((.special.lgamma 1f+nn)-(.special.lgamma 1f+kk))-(.special.lgamma 1f+nn-kk);
-  lnp:(kk*log pp)+(nn-kk)*log 1f-pp;
-  exp lnbinom+lnp
+  .dist.validate[$[.dist._is_finite_scalar nn; (nn>=0f) and ("f"$nn)=floor "f"$nn; 0b];"n must be a finite non-negative integer"];
+  .dist.validate[$[.dist._is_finite_scalar pp; (pp>=0f) and pp<=1f; 0b];"p must be in [0, 1]"];
+  if[(0<=type kk) and 0=count kk; :`float$()];
+  nf:"f"$nn;
+  kf:"f"$kk;
+  is_iinf:{t:type x; $[-7h=t;0W=abs x;-6h=t;0Wi=abs x;-5h=t;0Wh=abs x;0b]};
+  ki:$[0>type kk;is_iinf kk;7h=type kk;0W=abs kk;6h=type kk;0Wi=abs kk;5h=type kk;0Wh=abs kk;0h=type kk;is_iinf each kk;(count kk)#0b];
+  ok:(not null kk) and (not ki) and (kf>=0f) and (kf<=nf) and (0w>abs kf) and kf=floor kf;
+  if[pp=0f; :?[null kk; 0n; ?[ok and kf=0f; 1f; 0f]]];
+  if[pp=1f; :?[null kk; 0n; ?[ok and kf=nf; 1f; 0f]]];
+  ks:?[ok; kf; 0f];
+  lnbinom:((.special.lgamma 1f+nf)-(.special.lgamma 1f+ks))-(.special.lgamma 1f+nf-ks);
+  lnp:(ks*log pp)+(nf-ks)*log 1f-pp;
+  ?[null kk; 0n; ?[ok; exp lnbinom+lnp; 0f]]
  };
 
 / Binomial CDF: I_{1-p}(n-k, k+1). betainc is scalar internally so we map
