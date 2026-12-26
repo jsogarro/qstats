@@ -86,6 +86,38 @@ rd:.diag.residual_data mdl;
 .tst.assert["residual_data has n rows";N=count rd];
 .tst.assert_equal["residual_data column order";cols rd;`fitted`residuals`std_residuals`leverage`cooks_d];
 
-/ white_test requires a constant column and at least one non-constant predictor
-.tst.assert_throws["white_test rejects model without constant";{.diag.white_test .lm.fit[flip (x_col;sin x_col);y_col]}];
-.tst.assert_throws["white_test rejects intercept-only model";{.diag.white_test .lm.fit[enlist each N#1f;y_col]}];
+/ breusch_pagan edge cases & validation
+mdl_exact:.lm.fit[X_design;N#0f];
+bp_exact:.diag.breusch_pagan mdl_exact;
+.tst.assert_equal["breusch_pagan exact-fit statistic = 0";bp_exact`statistic;0f];
+.tst.assert_equal["breusch_pagan exact-fit p_value = 1";bp_exact`p_value;1f];
+x_ce:1 1 2 2 3 3f;
+mdl_ce:.lm.fit[flip (6#1f;x_ce);(1f+2f*x_ce)+1 -1 1 -1 1 -1f];
+bp_ce:.diag.breusch_pagan mdl_ce;
+.tst.assert_equal["breusch_pagan constant-e^2 statistic = 0";bp_ce`statistic;0f];
+.tst.assert_equal["breusch_pagan constant-e^2 p_value = 1";bp_ce`p_value;1f];
+.tst.assert_equal["breusch_pagan rejects p=1";.tst._throws_msg {.diag.breusch_pagan .lm.fit[enlist each N#1f;y_col]};"invalid_arg: breusch_pagan requires at least two columns including a constant"];
+.tst.assert_equal["breusch_pagan rejects model without constant";.tst._throws_msg {.diag.breusch_pagan .lm.fit[flip (x_col;sin x_col);y_col]};"invalid_arg: breusch_pagan requires a constant in X"];
+bp_base:.diag.breusch_pagan mdl;
+bp_scaled:.diag.breusch_pagan .lm.fit[X_design;1e160*y_col];
+.tst.assert_approx["breusch_pagan scaled-e statistic";bp_scaled`statistic;bp_base`statistic;1e-10];
+.tst.assert_approx["breusch_pagan scaled-e p_value";bp_scaled`p_value;bp_base`p_value;1e-10];
+
+/ white_test edge cases & validation
+wh_exact:.diag.white_test mdl_exact;
+.tst.assert_equal["white_test exact-fit statistic = 0";wh_exact`statistic;0f];
+.tst.assert_equal["white_test exact-fit p_value = 1";wh_exact`p_value;1f];
+wh_ce:.diag.white_test mdl_ce;
+.tst.assert_equal["white_test constant-e^2 statistic = 0";wh_ce`statistic;0f];
+.tst.assert_equal["white_test constant-e^2 p_value = 1";wh_ce`p_value;1f];
+X_wh2:flip (N#1f;x_col;sin x_col);
+wh_base:.diag.white_test .lm.fit[X_wh2;y_col];
+wh_bigx:.diag.white_test .lm.fit[flip (N#1f;1e160*x_col;sin x_col);y_col];
+.tst.assert_equal["white_test scaled predictor df=5";wh_bigx`df;5];
+.tst.assert_approx["white_test scaled predictor statistic";wh_bigx`statistic;wh_base`statistic;1e-8];
+.tst.assert_approx["white_test scaled predictor p_value";wh_bigx`p_value;wh_base`p_value;1e-8];
+wh_bige:.diag.white_test .lm.fit[X_wh2;1e160*y_col];
+.tst.assert_approx["white_test scaled-e statistic";wh_bige`statistic;wh_base`statistic;1e-8];
+.tst.assert_approx["white_test scaled-e p_value";wh_bige`p_value;wh_base`p_value;1e-8];
+.tst.assert_equal["white_test rejects model without constant";.tst._throws_msg {.diag.white_test .lm.fit[flip (x_col;sin x_col);y_col]};"invalid_arg: white_test requires a constant in X"];
+.tst.assert_equal["white_test rejects intercept-only model";.tst._throws_msg {.diag.white_test .lm.fit[enlist each N#1f;y_col]};"invalid_arg: white_test requires at least two columns including a constant"];

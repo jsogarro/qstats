@@ -1125,7 +1125,9 @@ def gen_diagnostics():
                              "p_value": float(bp[1])}
 
     wh = het_white(model.resid, X)
-    data["white_test"] = {"statistic": float(wh[0]),
+    i0_w, i1_w = np.triu_indices(X.shape[1])
+    wh_df = int(np.linalg.matrix_rank(X[:, i0_w] * X[:, i1_w]) - 1)
+    data["white_test"] = {"statistic": float(wh[0]), "df": wh_df,
                           "p_value": float(wh[1])}
 
     data["rsquared"] = {"rsq": float(model.rsquared),
@@ -1156,12 +1158,36 @@ def gen_diagnostics():
         "residuals": m_long.resid.tolist(),
         "fitted": m_long.fittedvalues.tolist(),
         "leverage": infl_long.hat_matrix_diag.tolist(),
+        "XtX_inv": m_long.normalized_cov_params.tolist(),
+        "dfbetas": infl_long.dfbetas.tolist(),
         "rss": float(m_long.ssr),
         "cooks_distance": infl_long.cooks_distance[0].tolist(),
         "breusch_pagan": {"statistic": float(bp_long[0]), "df": X_long.shape[1] - 1,
                           "p_value": float(bp_long[1])},
         "white_test": {"statistic": float(wh_long[0]), "df": wh_long_df,
                        "p_value": float(wh_long[1])},
+    }
+
+    # Genuinely near-collinear design (cond(X) ~ 2e8, cond(X'X) ~ 1e16):
+    # normal equations fail catastrophically on XtX_inv, leverage, dfbetas, and BP.
+    rng_nc = np.random.default_rng(202612)
+    n_nc = 40
+    x1_nc = rng_nc.standard_normal(n_nc)
+    x2_nc = rng_nc.standard_normal(n_nc)
+    X_nc = np.column_stack([np.ones(n_nc), x1_nc, x1_nc + 1e-8 * x2_nc])
+    y_nc = 1.0 + 2.0 * x1_nc - 3.0 * (x1_nc + 1e-8 * x2_nc) + rng_nc.standard_normal(n_nc) * (0.5 + np.abs(x1_nc))
+    m_nc = sm.OLS(y_nc, X_nc).fit()
+    infl_nc = m_nc.get_influence()
+    bp_nc = het_breuschpagan(m_nc.resid, X_nc)
+    data["near_collinear"] = {
+        "X": X_nc.tolist(),
+        "y": y_nc.tolist(),
+        "beta": m_nc.params.tolist(),
+        "leverage": infl_nc.hat_matrix_diag.tolist(),
+        "XtX_inv": m_nc.normalized_cov_params.tolist(),
+        "dfbetas": infl_nc.dfbetas.tolist(),
+        "breusch_pagan": {"statistic": float(bp_nc[0]), "df": X_nc.shape[1] - 1,
+                          "p_value": float(bp_nc[1])},
     }
 
     # White's test with a 0/1 binary regressor (d^2 = d -> rank-deficient auxiliary X)
@@ -1181,6 +1207,47 @@ def gen_diagnostics():
         "statistic": float(wh_wb[0]),
         "df": wh_wb_df,
         "p_value": float(wh_wb[1]),
+    }
+
+    # Unsaturated wide+collinear White's test: rank(X_aug) = 12 < n = 14 < m_aug = 15
+    rng_wc = np.random.default_rng(202613)
+    n_wc = 14
+    x_wc = rng_wc.standard_normal(n_wc)
+    d1_wc = np.array([1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0], dtype=float)
+    d2_wc = np.array([1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1], dtype=float)
+    d3_wc = np.array([1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0], dtype=float)
+    X_wc = np.column_stack([np.ones(n_wc), x_wc, d1_wc, d2_wc, d3_wc])
+    y_wc = 1.0 + 1.5 * x_wc + 0.5 * d1_wc - 0.8 * d2_wc + 0.3 * d3_wc + rng_wc.standard_normal(n_wc) * (0.4 + 0.6 * d1_wc)
+    m_wc = sm.OLS(y_wc, X_wc).fit()
+    wh_wc = het_white(m_wc.resid, X_wc)
+    i0_c, i1_c = np.triu_indices(X_wc.shape[1])
+    wh_wc_df = int(np.linalg.matrix_rank(X_wc[:, i0_c] * X_wc[:, i1_c]) - 1)
+    data["white_wide_collinear"] = {
+        "X": X_wc.tolist(),
+        "y": y_wc.tolist(),
+        "statistic": float(wh_wc[0]),
+        "df": wh_wc_df,
+        "p_value": float(wh_wc[1]),
+    }
+
+    # Implicit-constant White's test: X = [d, 1-d, x] spans the same space as [1, d, x]
+    rng_wi = np.random.default_rng(202614)
+    n_wi = 60
+    x_wi = rng_wi.standard_normal(n_wi)
+    d_wi = rng_wi.integers(0, 2, n_wi).astype(float)
+    X_wi_imp = np.column_stack([d_wi, 1.0 - d_wi, x_wi])
+    X_wi_exp = np.column_stack([np.ones(n_wi), d_wi, x_wi])
+    y_wi = 2.0 + 0.5 * x_wi - 1.0 * d_wi + rng_wi.standard_normal(n_wi) * (0.5 + 0.7 * d_wi)
+    m_wi_exp = sm.OLS(y_wi, X_wi_exp).fit()
+    wh_wi = het_white(m_wi_exp.resid, X_wi_exp)
+    i0_i, i1_i = np.triu_indices(X_wi_exp.shape[1])
+    wh_wi_df = int(np.linalg.matrix_rank(X_wi_exp[:, i0_i] * X_wi_exp[:, i1_i]) - 1)
+    data["white_implicit_const"] = {
+        "X": X_wi_imp.tolist(),
+        "y": y_wi.tolist(),
+        "statistic": float(wh_wi[0]),
+        "df": wh_wi_df,
+        "p_value": float(wh_wi[1]),
     }
 
     # R^2 variants: no constant (uncentered), non-unit constant not in col 0,

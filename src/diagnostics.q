@@ -219,30 +219,31 @@
 
 / DFBETAS: n x p matrix. For observation i and coefficient j:
 /   DFBETAS_{i,j} = ((X^T X)^-1 x_i)_j * e_i / ((1 - h_i) * sigma_(i) * sqrt((X^T X)^-1_{jj}))
-/ Matches statsmodels OLSInfluence.dfbetas (externally studentized).
+/ Computed via QR factor U (where X U = Q and (X^T X)^-1 X^T = U Q^T) to avoid
+/ cond(X)^2 cancellation in XtX_inv mmu x_i; matches statsmodels OLSInfluence.dfbetas.
 .diag.dfbetas:{[model]
   X:model`X;
   resid:model`residuals;
   h:model`leverage;
   p:model`p;
   n:model`n;
-  XtX_inv:model`XtX_inv;
   mse:(model`rss)%n-p;
   ei2_over_1mh:(resid*resid)%1f-h;
   sigma_ext_sq:(((n-p)*mse)-ei2_over_1mh)%(n-p)-1f;
   sigma_ext:sqrt sigma_ext_sq;
-  XtX_inv_diag_sqrt:sqrt .la.diag XtX_inv;
-  / Per-observation: delta_beta_i = (XtX_inv mmu x_i) * (e_i / (1 - h_i))
+  qr:.lm._qr_piv X;
+  Q:qr`Q;
+  Rinv:flip .lm._triu_solve[qr`R;] each .la.eye p;
+  U:p#enlist p#0f;
+  U[qr`perm]:Rinv%(qr`norms) qr`perm;
+  XtX_inv_diag_sqrt:sqrt sum each U*U;
+  / Per-observation: delta_beta_i = (U mmu Q_i) * (e_i / (1 - h_i))
   / Then DFBETAS_{i,j} = delta_beta_i[j] / (sigma_ext[i] * sqrt(XtX_inv[j,j]))
-  one_row:{[XtX_inv;XtX_inv_diag_sqrt;X;resid;h;sigma_ext;i]
-    x_i:X[i];
-    e_i:resid[i];
-    h_i:h[i];
-    sig_i:sigma_ext[i];
-    delta_b:(XtX_inv mmu x_i)*e_i%1f-h_i;
-    delta_b%sig_i*XtX_inv_diag_sqrt
+  one_row:{[U;XtX_inv_diag_sqrt;Q;resid;h;sigma_ext;i]
+    delta_b:(U mmu Q i)*resid[i]%1f-h i;
+    delta_b%sigma_ext[i]*XtX_inv_diag_sqrt
    };
-  one_row[XtX_inv;XtX_inv_diag_sqrt;X;resid;h;sigma_ext;] each til n
+  one_row[U;XtX_inv_diag_sqrt;Q;resid;h;sigma_ext;] each til n
  };
 
 /=============================================================================
@@ -292,23 +293,38 @@
 / 4. Heteroskedasticity Tests
 /=============================================================================
 
+/ Orthogonal projection of vector v onto column space of orthonormal Q.
+.lm._qr_proj:{[Q;v] Q mmu (flip Q) mmu v};
+
+/ Boolean mask of explicit non-zero constant columns in column-list colsX.
+.diag._const_cols:{[colsX] {((min x)=max x) and 0f<>first x} each colsX};
+
+/ Scale residuals by max|e| before squaring so e^2 cannot overflow/underflow.
+.diag._scaled_sq:{[e] me:max abs e; $[me>0f; {x*x} e%me; (count e)#0f]};
+
+/ Centered R^2 of auxiliary regression u ~ Q, clamped to [0, 1] (0 when u is constant).
+.diag._aux_rsq:{[Q;u]
+  if[(min u)=max u; :0f];
+  d:u-.lm._qr_proj[Q;u];
+  uc:u-avg u;
+  tss:sum uc*uc;
+  $[tss<=0f; 0f; 0f|1f&1f-(sum d*d)%tss]
+ };
+
 / Breusch-Pagan LM test, Koenker's studentized form.
 / Regress e^2 on X; LM = n * R^2 ~ chi^2(p-1).
 / Matches statsmodels.stats.diagnostic.het_breuschpagan defaults when X
-/ already includes the intercept column. The earlier impl used ESS/2 (the
-/ original BP-under-normality formula), which agrees with Koenker only up
-/ to a constant of proportionality -- they differ in general.
+/ includes an explicit constant, and also supports implicit constants.
 .diag.breusch_pagan:{[model]
   X:model`X;
   e:model`residuals;
   n:model`n;
   p:model`p;
-  u:e*e;
+  .diag.validate[p>=2;"breusch_pagan requires at least two columns including a constant"];
+  .diag.validate[.diag._has_const X;"breusch_pagan requires a constant in X"];
+  u:.diag._scaled_sq e;
   Q:(.lm._qr_piv X)`Q;
-  fit_aux:Q mmu (flip Q) mmu u;
-  rss_aux:sum (u-fit_aux) xexp 2;
-  tss_aux:sum (u-avg u) xexp 2;
-  rsq:1f-rss_aux%tss_aux;
+  rsq:.diag._aux_rsq[Q;u];
   lm:n*rsq;
   df:p-1;
   pval:last .special._gammainc_pq[df%2f;lm%2f];
@@ -316,9 +332,10 @@
  };
 
 / White's test: auxiliary regression includes original X plus squares and
-/ pairwise cross-products of non-constant columns. Uses column-pivoted
-/ Householder QR so collinear auxiliary terms (e.g. 0/1 dummies where d^2 = d)
-/ and wide designs match statsmodels het_white with df = rank(X_aug) - 1.
+/ pairwise cross-products of non-constant columns (scaled to prevent overflow).
+/ Uses column-pivoted Householder QR so collinear auxiliary terms (e.g. 0/1
+/ dummies where d^2 = d), implicit constants, and wide designs match
+/ statsmodels het_white with df = rank(X_aug) - 1.
 .diag.white_test:{[model]
   X:model`X;
   e:model`residuals;
@@ -326,31 +343,28 @@
   p:model`p;
   .diag.validate[p>=2;"white_test requires at least two columns including a constant"];
   colsX:flip "f"$X;
-  is_const:{((min x)=max x) and 0f<>first x} each colsX;
-  .diag.validate[any is_const;"white_test requires a constant column in X"];
+  is_const:.diag._const_cols colsX;
+  .diag.validate[.diag._has_const X;"white_test requires a constant in X"];
   nonconst:where not is_const;
   .diag.validate[0<count nonconst;"white_test requires at least one non-constant predictor"];
-  sq_cols:{x*x} each colsX nonconst;
+  nc_scaled:{s:max abs x; $[s>0f; x%s; x]} each colsX nonconst;
+  sq_cols:{x*x} each nc_scaled;
   pairs:();
-  cn:count nonconst;
+  cn:count nc_scaled;
   if[cn>1;
     i:0;
     while[i<cn-1;
       j:i+1;
       while[j<cn;
-        pairs,:enlist (colsX nonconst i)*colsX nonconst j;
+        pairs,:enlist (nc_scaled i)*nc_scaled j;
         j+:1];
       i+:1]];
   X_aug:flip colsX,sq_cols,pairs;
   qr:.lm._qr_piv X_aug;
   df:(qr`rank)-1;
   .diag.validate[df>0;"white_test auxiliary design has zero model degrees of freedom"];
-  Q:qr`Q;
-  u2:e*e;
-  fit_aux:Q mmu (flip Q) mmu u2;
-  rss_aux:sum (u2-fit_aux) xexp 2;
-  tss_aux:sum (u2-avg u2) xexp 2;
-  rsq:$[tss_aux=0f; 0f; 0f|1f&1f-rss_aux%tss_aux];
+  u2:.diag._scaled_sq e;
+  rsq:.diag._aux_rsq[qr`Q;u2];
   lm:n*rsq;
   pval:last .special._gammainc_pq[df%2f;lm%2f];
   `statistic`df`p_value`method`alternative`ci!(lm;df;pval;"White's test for heteroskedasticity";"two.sided";(0n;0n))
@@ -370,13 +384,12 @@
 / True iff X has an explicit non-zero constant column or spans the vector of 1s.
 .diag._has_const:{[X]
   colsX:flip "f"$X;
-  if[any {((min x)=max x) and 0f<>first x} each colsX; :1b];
+  if[any .diag._const_cols colsX; :1b];
   n:count X;
   qr:.lm._qr_piv X;
   if[0=qr`rank; :0b];
-  Q:qr`Q;
   ones:n#1f;
-  res:ones-Q mmu (flip Q) mmu ones;
+  res:ones-.lm._qr_proj[qr`Q;ones];
   (.la._norm2 res)<=1e-10*sqrt n
  };
 
