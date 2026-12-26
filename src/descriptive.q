@@ -55,11 +55,16 @@
 / Trimmed mean: discard `tr` fraction from each tail, then average.
 / Parameter is named `tr` (not `trim`) because `trim` is a q builtin.
 .desc.trimmed_mean:{[x;tr]
-  .desc.validate[(tr>=0f) and tr<0.5;"trim fraction must be in [0, 0.5)"];
-  n:count x;
+  .desc.validate[$[(0>type tr) and (abs type tr) within 5 9h; (tr>=0f) and tr<0.5; 0b];"trim fraction must be in [0, 0.5)"];
+  v:$[0>type x; enlist x; x];
+  n:count v;
   .desc.validate[n>0;"x must be non-empty"];
-  k:`long$floor tr*n;
-  avg (asc x)[k+til n-2*k]
+  is_num:(type[v] in 5 6 7 8 9h) or (0h=type v) and all (type each v) in -5 -6 -7 -8 -9h;
+  .desc.validate[is_num;"x must be numeric"];
+  if[any null v; :0n];
+  s:$[0h=type v; "f"$v; v];
+  k:`long$floor ("f"$tr)*n;
+  avg "f"$(asc s)[k+til n-2*k]
  };
 
 /=============================================================================
