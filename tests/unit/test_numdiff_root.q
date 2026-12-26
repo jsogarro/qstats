@@ -11,8 +11,9 @@
 .tst.assert_approx["grad scalar x, scalar f";.opt.grad[{x*x*x};2f];12f;1e-8];
 .tst.assert_approx["approx_fprime scalar x, vector f";.opt.approx_fprime[{(x*x;2f*x)};3f;enlist[`centered]!enlist 1b];6 2f;1e-8];
 
-/ Integer vector x promoted to float
+/ Integer and mixed numeric vectors promoted to float
 .tst.assert_approx["grad integer vector x";.opt.grad[{sum x*x};1 2 3];2 4 6f;1e-8];
+.tst.assert_approx["grad mixed numeric vector x";.opt.grad[{sum x*x};(1;2.5;3h)];2 5 6f;1e-8];
 
 / Projected callable closing over data
 f_proj:{[w;x] sum w*x*x}[1 3 5f;];
@@ -21,6 +22,8 @@ f_proj:{[w;x] sum w*x*x}[1 3 5f;];
 / Validation errors for approx_fprime
 .tst.assert_throws["approx_fprime unknown opt key";{.opt.approx_fprime[{sum x*x};1 2f;enlist[`bogus]!enlist 1]}];
 .tst.assert_throws["approx_fprime non-dict opts";{.opt.approx_fprime[{sum x*x};1 2f;1 2]}];
+.tst.assert_throws["approx_fprime keyed-table opts";{.opt.approx_fprime[{sum x*x};1 2f;([a:`long$()] b:`long$())]}];
+.tst.assert_throws["approx_fprime symbol-null epsilon";{.opt.approx_fprime[{sum x*x};1 2f;enlist[`epsilon]!enlist `]}];
 .tst.assert_throws["approx_fprime non-callable f";{.opt.approx_fprime[42;1 2f;()!()]}];
 .tst.assert_throws["approx_fprime empty x";{.opt.approx_fprime[{sum x*x};`float$();()!()]}];
 .tst.assert_throws["approx_fprime 2D matrix x";{.opt.approx_fprime[{sum raze x};(1 2f;3 4f);()!()]}];
@@ -110,8 +113,12 @@ r_nc1:.opt.brent[{(x*x*x)-x+2f};1f;2f;enlist[`maxiter]!enlist 1];
 .tst.assert_equal["brent maxiter=1 converged=0b";r_nc1`converged;0b];
 .tst.assert_equal["brent maxiter=1 iterations=1";r_nc1`iterations;1];
 
+/ Interior non-finite evaluation returns converged:0b
+r_bnan:.opt.brent[{$[x=0f;-1f;x=2f;1f;0n]};0f;2f;()!()];
+.tst.assert_equal["brent interior NaN converged=0b";r_bnan`converged;0b];
+
 / Validation errors for brent
-.tst.assert_throws["brent same sign";{.opt.brent[{x*x+1f};-1f;1f;()!()]}];
+.tst.assert_throws["brent same sign";{.opt.brent[{1f+x*x};-1f;1f;()!()]}];
 .tst.assert_throws["brent equal bounds non-root";{.opt.brent[{x-2f};1f;1f;()!()]}];
 .tst.assert_throws["brent null lo";{.opt.brent[{x};0n;1f;()!()]}];
 .tst.assert_throws["brent inf hi";{.opt.brent[{x};-1f;0w;()!()]}];
@@ -143,6 +150,10 @@ r_bqe_nan_probe:.opt.brentq_expanding[{$[x<=-0.9;0n;x-15f]};`low`start_upp!(0n;1
 / Projected callable
 r_bqe_proj:.opt.brentq_expanding[{[target;x] x-target}[77.5;];()!()];
 .tst.assert_approx["brentq_expanding projected callable";r_bqe_proj;77.5;1e-5];
+
+/ Slowly-varying initial bracket (diff 2e-14 < q fuzzy tol 1.1e-13) still detects increasing
+r_bqe_exact_lt:.opt.brentq_expanding[{$[x<=1f;-1f+1e-14*x;x-5f]};()!()];
+.tst.assert_approx["brentq_expanding exact float lt";r_bqe_exact_lt;5f;1e-5];
 
 / Validation errors for brentq_expanding
 .tst.assert_throws["brentq_expanding start_low > 0";{.opt.brentq_expanding[{x-5f};enlist[`start_low]!enlist 1f]}];
@@ -177,12 +188,19 @@ r_m1nc:.opt.min1[{d:x-2.3; d*d};0f;5f;enlist[`maxiter]!enlist 2];
 .tst.assert_equal["min1 maxiter=2 iterations=2";r_m1nc`iterations;2];
 .tst.assert["min1 maxiter=2 non-empty message";0<count r_m1nc`message];
 
-/ NaN objective value returns converged:0b
+/ NaN and infinite objective values return converged:0b
 r_m1nan:.opt.min1[{0n};0f;1f;()!()];
 .tst.assert_equal["min1 NaN objective converged=0b";r_m1nan`converged;0b];
+r_m1inf:.opt.min1[{0w};0f;1f;()!()];
+.tst.assert_equal["min1 Inf objective converged=0b";r_m1inf`converged;0b];
+
+/ Flat quartic minimum guards exact IEEE-754 float comparison (defeats q fuzzy <=)
+r_m1flat:.opt.min1[{(cos x)+0.5*x*x};-0.5;0.5;()!()];
+.tst.assert["min1 flat quartic exact compare";(r_m1flat`converged) and (2e-4>abs r_m1flat`x) and 1e-15>abs (r_m1flat`fval)-1f];
 
 / Validation errors for min1
 .tst.assert_throws["min1 lo > hi";{.opt.min1[{x*x};5f;1f;()!()]}];
+.tst.assert_throws["min1 lo > hi within q fuzzy tol";{.opt.min1[{x*x};1f+1e-14;1f;()!()]}];
 .tst.assert_throws["min1 null lo";{.opt.min1[{x*x};0n;1f;()!()]}];
 .tst.assert_throws["min1 inf hi";{.opt.min1[{x*x};0f;0w;()!()]}];
 .tst.assert_throws["min1 int inf 0W hi";{.opt.min1[{x*x};0f;0W;()!()]}];

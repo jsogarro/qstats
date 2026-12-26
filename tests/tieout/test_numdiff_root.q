@@ -6,11 +6,11 @@
 ref:.j.k raze read0 `:tests/reference/numdiff_root.json;
 
 / Helper: compare two 2D float matrices element-by-element
-.tst._assert_mat_approx:{[nm;act;exp;tol]
-  ok_shape:(count act)=count exp;
-  if[ok_shape; ok_shape:all (count each act)=count each exp];
+.tst._assert_mat_approx:{[nm;act;expt;tol]
+  ok_shape:(count act)=count expt;
+  if[ok_shape; ok_shape:all (count each act)=count each expt];
   .tst.assert[nm," shape";ok_shape];
-  if[ok_shape; .tst.assert_approx[nm;`float$raze act;`float$raze exp;tol]];
+  if[ok_shape; .tst.assert_approx[nm;`float$raze act;`float$raze expt;tol]];
  };
 
 / ----- 1. Numerical differentiation (.opt.approx_fprime, grad, approx_hess1/2/3, hess) -----
@@ -21,7 +21,7 @@ qp:nd`quad_params;
 qA:"f"$qp`A;
 qb:"f"$qp`b;
 qc:`float$qp`c;
-f_quad:{[A;b;c;x] (0.5*sum x*A mmu x)-(sum b*x)-c}[qA;qb;qc;];
+f_quad:{[A;b;c;x] ((0.5*sum x*A mmu x)-sum b*x)+c}[qA;qb;qc;];
 
 f_rosen:{[x] a:1f-x 0; b:x[1]-(x 0)*x 0; (a*a)+100f*b*b};
 
@@ -30,52 +30,73 @@ lX:"f"$ld`X;
 ly:"f"$ld`y;
 f_logit:{[X;y;beta] eta:X mmu beta; sum (log 1f+exp eta)-y*eta}[lX;ly;];
 
-f_scalar1:{[x] x0:x 0; (x0*x0*x0)-2f*x0};
+f_scalar1:{[x] x0:x 0; (x0 xexp 3f)-2f*x0};
 
 f_vec:{[x]
   x0:x 0; x1:x 1; x2:x 2;
   ((x0*x0)+x1*x2; ((sin x0)*exp x1)-x2; (x0*x1*x1)+cos x2; x0+(-2f*x1)+3f*x2)
  };
 
-f_vec1:{[x] x0:x 0; (x0*x0; sin x0; exp x0)};
-
-/ Run full scalar-objective numdiff bundle for one reference entry
-chk_nd_bundle:{[nm;fn;c]
-  xv:`float$c`x;
-  .tst.assert_approx[nm," approx_fprime fwd";.opt.approx_fprime[fn;xv;()!()];`float$c`fprime_fwd;1e-9];
-  .tst.assert_approx[nm," approx_fprime ctr";.opt.approx_fprime[fn;xv;enlist[`centered]!enlist 1b];`float$c`fprime_ctr;1e-9];
-  .tst.assert_approx[nm," grad";.opt.grad[fn;xv];`float$c`fprime_ctr;1e-9];
-  .tst._assert_mat_approx[nm," approx_hess1";.opt.approx_hess1[fn;xv;()!()];"f"$c`hess1;1e-9];
-  r1:.opt.approx_hess1[fn;xv;enlist[`return_grad]!enlist 1b];
-  .tst._assert_mat_approx[nm," approx_hess1 return_grad hess";r1`hess;"f"$c`hess1;1e-9];
-  .tst.assert_approx[nm," approx_hess1 return_grad grad";r1`grad;`float$c`hess1_grad;1e-9];
-  .tst._assert_mat_approx[nm," approx_hess2";.opt.approx_hess2[fn;xv;()!()];"f"$c`hess2;1e-9];
-  r2:.opt.approx_hess2[fn;xv;enlist[`return_grad]!enlist 1b];
-  .tst._assert_mat_approx[nm," approx_hess2 return_grad hess";r2`hess;"f"$c`hess2;1e-9];
-  .tst.assert_approx[nm," approx_hess2 return_grad grad";r2`grad;`float$c`hess2_grad;1e-9];
-  .tst._assert_mat_approx[nm," approx_hess3";.opt.approx_hess3[fn;xv;()!()];"f"$c`hess3;1e-9];
-  .tst._assert_mat_approx[nm," hess";.opt.hess[fn;xv];"f"$c`hess3;1e-9];
-  if[`eps_custom in key c;
-    ec:`float$c`eps_custom;
-    .tst.assert_approx[nm," fprime fwd eps";.opt.approx_fprime[fn;xv;enlist[`epsilon]!enlist ec];`float$c`fprime_fwd_eps;1e-9];
-    .tst.assert_approx[nm," fprime ctr eps";.opt.approx_fprime[fn;xv;`epsilon`centered!(ec;1b)];`float$c`fprime_ctr_eps;1e-9];
-    .tst._assert_mat_approx[nm," hess1 eps";.opt.approx_hess1[fn;xv;enlist[`epsilon]!enlist ec];"f"$c`hess1_eps;1e-9];
-    .tst._assert_mat_approx[nm," hess2 eps";.opt.approx_hess2[fn;xv;enlist[`epsilon]!enlist ec];"f"$c`hess2_eps;1e-9];
-    .tst._assert_mat_approx[nm," hess3 eps";.opt.approx_hess3[fn;xv;enlist[`epsilon]!enlist ec];"f"$c`hess3_eps;1e-9]];
+f_vec_poly:{[x]
+  x0:x 0; x1:x 1; x2:x 2;
+  ((x0*x0)+x1*x2; (x0*x1)-2f*x2*x2; (x0*x1*x1)+x2 xexp 3f; x0+(-2f*x1)+3f*x2)
  };
 
-chk_nd_bundle["quad_pt";f_quad;nd`quad_pt];
-chk_nd_bundle["quad_zero";f_quad;nd`quad_zero];
-chk_nd_bundle["rosen_off";f_rosen;nd`rosen_off];
-chk_nd_bundle["rosen_min";f_rosen;nd`rosen_min];
-chk_nd_bundle["logit_pt";f_logit;nd`logit_pt];
-chk_nd_bundle["logit_zero";f_logit;nd`logit_zero];
-chk_nd_bundle["scalar_1d";f_scalar1;nd`scalar_1d];
+f_vec1:{[x] x0:x 0; (x0*x0; sin x0; exp x0)};
 
-/ Vector-valued Jacobians
+/ Run full scalar-objective numdiff bundle for one reference entry.
+/ tols: (fprime_fwd; fprime_ctr; hess12; hess12_grad; hess3; custom_eps)
+chk_nd_bundle:{[nm;fn;c;tols]
+  xv:`float$c`x;
+  t_ff:tols 0; t_fc:tols 1; t_h12:tols 2; t_hg:tols 3; t_h3:tols 4; t_ce:tols 5;
+  .tst.assert_approx[nm," approx_fprime fwd";.opt.approx_fprime[fn;xv;()!()];`float$c`fprime_fwd;t_ff];
+  .tst.assert_approx[nm," approx_fprime ctr";.opt.approx_fprime[fn;xv;enlist[`centered]!enlist 1b];`float$c`fprime_ctr;t_fc];
+  .tst.assert_approx[nm," grad";.opt.grad[fn;xv];`float$c`fprime_ctr;t_fc];
+  .tst._assert_mat_approx[nm," approx_hess1";.opt.approx_hess1[fn;xv;()!()];"f"$c`hess1;t_h12];
+  r1:.opt.approx_hess1[fn;xv;enlist[`return_grad]!enlist 1b];
+  .tst._assert_mat_approx[nm," approx_hess1 return_grad hess";r1`hess;"f"$c`hess1;t_h12];
+  .tst.assert_approx[nm," approx_hess1 return_grad grad";r1`grad;`float$c`hess1_grad;t_hg];
+  .tst._assert_mat_approx[nm," approx_hess2";.opt.approx_hess2[fn;xv;()!()];"f"$c`hess2;t_h12];
+  r2:.opt.approx_hess2[fn;xv;enlist[`return_grad]!enlist 1b];
+  .tst._assert_mat_approx[nm," approx_hess2 return_grad hess";r2`hess;"f"$c`hess2;t_h12];
+  .tst.assert_approx[nm," approx_hess2 return_grad grad";r2`grad;`float$c`hess2_grad;t_hg];
+  .tst._assert_mat_approx[nm," approx_hess3";.opt.approx_hess3[fn;xv;()!()];"f"$c`hess3;t_h3];
+  .tst._assert_mat_approx[nm," hess";.opt.hess[fn;xv];"f"$c`hess3;t_h3];
+  if[`eps_custom in key c;
+    ec:`float$c`eps_custom;
+    .tst.assert_approx[nm," fprime fwd eps";.opt.approx_fprime[fn;xv;enlist[`epsilon]!enlist ec];`float$c`fprime_fwd_eps;t_ce];
+    .tst.assert_approx[nm," fprime ctr eps";.opt.approx_fprime[fn;xv;`epsilon`centered!(ec;1b)];`float$c`fprime_ctr_eps;t_ce];
+    .tst._assert_mat_approx[nm," hess1 eps";.opt.approx_hess1[fn;xv;enlist[`epsilon]!enlist ec];"f"$c`hess1_eps;t_ce];
+    .tst._assert_mat_approx[nm," hess2 eps";.opt.approx_hess2[fn;xv;enlist[`epsilon]!enlist ec];"f"$c`hess2_eps;t_ce];
+    .tst._assert_mat_approx[nm," hess3 eps";.opt.approx_hess3[fn;xv;enlist[`epsilon]!enlist ec];"f"$c`hess3_eps;t_ce]];
+  if[`grad_exact in key c;
+    .tst.assert_approx[nm," grad vs exact";.opt.grad[fn;xv];`float$c`grad_exact;1e-8];
+    .tst._assert_mat_approx[nm," hess vs exact";.opt.hess[fn;xv];"f"$c`hess_exact;1e-5]];
+ };
+
+/ Algebraic objectives match statsmodels to 1e-9 across every stencil and epsilon.
+tol_exact:6#1e-9;
+/ Transcendental logit NLL: 1-ULP libm diff between macOS and Linux amplifies by 1/h and 1/h^2.
+tol_logit:(2e-6;1e-8;1e-2;1e-9;5e-6;1e-8);
+
+chk_nd_bundle["quad_pt";f_quad;nd`quad_pt;tol_exact];
+chk_nd_bundle["quad_zero";f_quad;nd`quad_zero;tol_exact];
+chk_nd_bundle["rosen_off";f_rosen;nd`rosen_off;tol_exact];
+chk_nd_bundle["rosen_min";f_rosen;nd`rosen_min;tol_exact];
+chk_nd_bundle["logit_pt";f_logit;nd`logit_pt;tol_logit];
+chk_nd_bundle["logit_zero";f_logit;nd`logit_zero;tol_logit];
+chk_nd_bundle["scalar_1d";f_scalar1;nd`scalar_1d;tol_exact];
+
+/ Vector-valued Jacobians (polynomial exact to 1e-9; transcendental fwd reflects 1-ULP libm / h)
+jp:nd`jacobian_poly;
+jpx:`float$jp`x;
+.tst._assert_mat_approx["jacobian_poly fwd";.opt.approx_fprime[f_vec_poly;jpx;()!()];"f"$jp`fwd;1e-9];
+.tst._assert_mat_approx["jacobian_poly ctr";.opt.approx_fprime[f_vec_poly;jpx;enlist[`centered]!enlist 1b];"f"$jp`ctr;1e-9];
+.tst._assert_mat_approx["jacobian_poly grad";.opt.grad[f_vec_poly;jpx];"f"$jp`ctr;1e-9];
+
 j43:nd`jacobian_4x3;
 jx:`float$j43`x;
-.tst._assert_mat_approx["jacobian_4x3 fwd";.opt.approx_fprime[f_vec;jx;()!()];"f"$j43`fwd;1e-9];
+.tst._assert_mat_approx["jacobian_4x3 fwd";.opt.approx_fprime[f_vec;jx;()!()];"f"$j43`fwd;5e-8];
 .tst._assert_mat_approx["jacobian_4x3 ctr";.opt.approx_fprime[f_vec;jx;enlist[`centered]!enlist 1b];"f"$j43`ctr;1e-9];
 .tst._assert_mat_approx["jacobian_4x3 grad";.opt.grad[f_vec;jx];"f"$j43`ctr;1e-9];
 .tst._assert_mat_approx["jacobian_4x3 fwd eps";.opt.approx_fprime[f_vec;jx;enlist[`epsilon]!enlist `float$j43`eps];"f"$j43`fwd_eps;1e-9];
@@ -83,7 +104,7 @@ jx:`float$j43`x;
 
 j31:nd`jacobian_3x1;
 jx1:`float$j31`x;
-.tst._assert_mat_approx["jacobian_3x1 fwd";.opt.approx_fprime[f_vec1;jx1;()!()];"f"$j31`fwd;1e-9];
+.tst._assert_mat_approx["jacobian_3x1 fwd";.opt.approx_fprime[f_vec1;jx1;()!()];"f"$j31`fwd;5e-8];
 .tst._assert_mat_approx["jacobian_3x1 ctr";.opt.approx_fprime[f_vec1;jx1;enlist[`centered]!enlist 1b];"f"$j31`ctr;1e-9];
 .tst._assert_mat_approx["jacobian_3x1 grad";.opt.grad[f_vec1;jx1];"f"$j31`ctr;1e-9];
 
