@@ -63,6 +63,10 @@
   sf:"f"$sigma;
   z:$[(tx in -5 -6 -7h) and (tm in -5 -6 -7h) and ((x>=0)=(mu>=0));
     ("f"$((`long$x)-`long$mu))%sf;
+    (tx in -5 -6 -7h) and (tm in -8 -9h) and (9e18>abs mu) and ((`long$x)>=0)=(mu>=0f);
+    [mi:`long$mu; (("f"$((`long$x)-mi))+("f"$mi)-"f"$mu)%sf];
+    (tx in -8 -9h) and (tm in -5 -6 -7h) and (9e18>abs x) and (x>=0f)=(`long$mu)>=0;
+    [xi:`long$x; (("f"$(xi-`long$mu))+("f"$x)-"f"$xi)%sf];
     [xf:"f"$x; mf:"f"$mu; d:xf-mf; $[0w=abs d; (xf%sf)-mf%sf; d%sf]]];
   if[z=0w; :1f];
   if[z=-0w; :0f];
@@ -99,7 +103,9 @@
   pf:"f"$p;
   .dist.validate[(not null pf) and (pf>0f) and (1f-pf)>0f;"p must be in (0,1)"];
   if[0f=pf-0.5; :mf];
-  mf-sf*.special._SQRT2*.special._erfcinv_scalar 2f*pf
+  z:neg .special._SQRT2*.special._erfcinv_scalar 2f*pf;
+  v:sf*z;
+  $[0w=abs v; 2f*((0.5*mf)+(0.5*sf)*z); mf+v]
  };
 
 / @desc Normal quantile function via refined .special.erfcinv (scalar)
