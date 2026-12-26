@@ -94,6 +94,8 @@
   if[not check; '"invalid_arg: ",msg];
  };
 
+.la._EPS:2.220446049250313e-16;
+
 / True iff v is a 1-D numeric vector (typed 5h..9h or general list of numeric atoms, incl. empty).
 .la._is_num_vec:{[v]
   t:type v;
@@ -113,59 +115,54 @@
     0b]
  };
 
-/ Validate non-empty rectangular 2-D finite numeric matrix and cast rows to float.
-.la._check_rect_finite:{[A;msg]
-  .la.validate[(0h=type A) and 0<count A;msg];
-  n:count first A;
-  .la.validate[(n>0) and all (.la._is_num_vec each A) and n=count each A;msg];
-  .la.validate[not .la._has_int_inf A;"non-finite input"];
+/ Validate 2-D finite numeric matrix (square or rectangular) and cast rows to float.
+.la._check_mat_finite:{[A;prefix;shape_msg;require_sq;allow_empty]
+  if[0h<>type A; 'prefix,": ",shape_msg];
+  m:count A;
+  if[m=0;
+    if[not allow_empty; 'prefix,": ",$[prefix~"invalid_arg"; shape_msg; "empty matrix"]];
+    :()];
+  n:$[require_sq; m; count first A];
+  if[(n=0) or not all (.la._is_num_vec each A) and n=count each A;
+    'prefix,": ",shape_msg];
+  if[.la._has_int_inf A; 'prefix,": non-finite input"];
   M:"f"$A;
   r:raze M;
-  .la.validate[not any (null r) or 0w=abs r;"non-finite input"];
+  if[any (null r) or 0w=abs r; 'prefix,": non-finite input"];
   M
+ };
+
+/ Validate non-empty rectangular 2-D finite numeric matrix and cast rows to float.
+.la._check_rect_finite:{[A;msg]
+  .la._check_mat_finite[A;"invalid_arg";msg;0b;0b]
  };
 
 / Validate non-empty square 2-D finite numeric matrix and cast rows to float (signals invalid_arg).
 .la._check_sq_invalid:{[A;msg]
-  M:.la._check_rect_finite[A;msg];
-  .la.validate[(count M)=count first M;msg];
-  M
+  .la._check_mat_finite[A;"invalid_arg";msg;1b;0b]
  };
 
 / Validate 1-D vector or 2-D matrix RHS matching row count m; returns (is2d; float_rhs).
-.la._check_rhs:{[b;m]
+.la._check_rhs:{[b;m;nm]
   if[.la._is_num_vec b;
-    .la.validate[m=count b;"b length must match rows of A"];
+    .la.validate[m=count b;"b length must match rows of ",nm];
     .la.validate[not .la._has_int_inf b;"non-finite input"];
     bf:"f"$b;
     .la.validate[not any (null bf) or 0w=abs bf;"non-finite input"];
     :(0b;bf)];
-  Bf:.la._check_rect_finite[b;"b must be a 1-D vector or 2-D matrix matching rows of A"];
-  .la.validate[m=count Bf;"b rows must match rows of A"];
+  Bf:.la._check_rect_finite[b;"b must be a 1-D vector or 2-D matrix matching rows of ",nm];
+  .la.validate[m=count Bf;"b rows must match rows of ",nm];
   (1b;Bf)
  };
 
 / @desc Validate that mat is a square finite numeric matrix and cast rows to float.
-/ Rejects atoms, 1-D vectors, non-numeric rows (chars, symbols, booleans),
-/ ragged/rectangular shapes, and null or infinite entries before floating-point cast.
 / @param mat:any — candidate matrix
 / @param prefix:string — caller signal prefix (e.g. "cond", "power_iter")
 / @param shape_msg:string — error detail for shape/type failures
 / @param allow_empty:boolean — 1b to return () on empty input, 0b to signal
 / @return float[][] — validated float matrix (or () when empty and allowed)
 .la._check_sq_finite:{[mat;prefix;shape_msg;allow_empty]
-  if[0h<>type mat; 'prefix,": ",shape_msg];
-  nn:count mat;
-  if[nn=0;
-    if[not allow_empty; 'prefix,": empty matrix"];
-    :()];
-  if[not all (.la._is_num_vec each mat) and nn=count each mat;
-    'prefix,": ",shape_msg];
-  if[.la._has_int_inf mat; 'prefix,": non-finite input"];
-  M:"f"$mat;
-  r:raze M;
-  if[any (null r) or 0w=abs r; 'prefix,": non-finite input"];
-  M
+  .la._check_mat_finite[mat;prefix;shape_msg;1b;allow_empty]
  };
 
 / Scaled Euclidean norm (avoids intermediate overflow/underflow in sum x*x).
@@ -230,41 +227,18 @@
   s*best
  };
 
-/ @desc 2-norm condition number: sigma_max / sigma_min.
-/ Handles exact diagonal matrices directly; otherwise scale-normalizes A by
-/ max|A|, inverts A directly (avoiding squaring kappa(A) via A^T A),
-/ scale-normalizes B = A^-1 / max|A^-1|, and extracts the top eigenvalue of
-/ A^T A and B^T B via .la.eigen_jacobi (or multi-start power iteration with
-/ Jacobi fallback for n > 64). Returns 0w when A is singular or zero.
+/ @desc 2-norm condition number: sigma_max / sigma_min via .la.svd.
+/ Handles exact diagonal and zero matrices directly; returns 0w when A is
+/ singular or numerically singular (sigma_min <= n * eps * sigma_max).
 / @param mat:float[][] — non-empty square finite input matrix
 / @return float — 2-norm condition number (0w if singular)
 .la.cond:{[mat]
   A:.la._check_sq_finite[mat;"cond";"mat must be a square matrix";0b];
   d:abs .la.diag A;
   if[A~.la.diag_matrix .la.diag A; :$[0f=min d; 0w; (max d)%min d]];
-  s:max abs raze A;
-  if[s=0f; :0w];
-  A%:s;
-  Ainv:"f"$inv A;
-  r:raze Ainv;
-  if[any (null r) or 0w=abs r; :0w];
-  sinv:max abs r;
-  if[sinv=0f; :0w];
-  B:Ainv%sinv;
-  top_eig:{[G]
-    if[64>=count G; :max .la.eigen_jacobi G];
-    sg:max abs raze G;
-    if[sg=0f; :0f];
-    Gs:G%sg;
-    n:count Gs;
-    p0:.la._power_run[Gs;sin 1f+1.6180339887498949*til n;2000;1e-14];
-    p1:.la._power_run[Gs;cos 2f+2.718281828459045*til n;2000;1e-14];
-    $[p0[0] and p1 0; sg*(p0 1)|p1 1; max .la.eigen_jacobi G]
-   };
-  lam1:top_eig (flip A) mmu A;
-  lam2:top_eig (flip B) mmu B;
-  if[(null lam1) or (lam1<=0f) or (null lam2) or lam2<=0f; :0w];
-  sinv*sqrt lam1*lam2
+  if[0f=max abs raze A; :0w];
+  s:(.la.svd A)`s;
+  $[(0f=last s) or (last s)<=((count A)*.la._EPS)*first s; 0w; (first s)%last s]
  };
 
 / @desc Cross-product X'X (efficiently)
@@ -298,9 +272,18 @@
   all raze (abs diff)<=tol
  };
 
+/ Rutishauser tangent and Givens (t; c; s) from cot(2*theta) = tau.
+.la._jacobi_cs:{[tau]
+  tt:$[1e150<abs tau; 0.5%tau;
+       tau>=0f; 1f%tau+sqrt 1f+tau*tau;
+       -1f%(neg tau)+sqrt 1f+tau*tau];
+  cc:1f%sqrt 1f+tt*tt;
+  (tt; cc; tt*cc)
+ };
+
 / Shared cyclic Jacobi engine for symmetric square finite float matrix M (n >= 1).
 / Returns (unsorted_values; Vt) where rows of Vt are eigenvectors (empty when want_vecs=0b).
-.la._jacobi_sym:{[M;want_vecs;err_prefix]
+.la._jacobi_sym:{[M;want_vecs;sym_prefix;conv_prefix]
   nn:count M;
   if[nn=1; :(enlist M[0;0]; $[want_vecs; enlist enlist 1f; ()])];
   d0:.la.diag M;
@@ -308,7 +291,7 @@
   s:max abs raze M;
   if[s=0f; :(nn#0f; $[want_vecs; .la.eye nn; ()])];
   M%:s;
-  if[not .la.is_symmetric[M;1e-10]; 'err_prefix,": matrix must be symmetric"];
+  if[not .la.is_symmetric[M;1e-10]; 'sym_prefix,": matrix must be symmetric"];
   M:0.5*M+flip M;
   rm:raze M;
   normA:sqrt sum rm*rm;
@@ -329,12 +312,8 @@
         apq:M[pp;qq];
         if[0f<>abs apq;
           app:M[pp;pp]; aqq:M[qq;qq];
-          tau:(aqq-app)%2f*apq;
-          tt:$[1e150<abs tau; 0.5%tau;
-               tau>=0f; 1f%tau+sqrt 1f+tau*tau;
-               -1f%(neg tau)+sqrt 1f+tau*tau];
-          cc:1f%sqrt 1f+tt*tt;
-          sn:tt*cc;
+          cs:.la._jacobi_cs (aqq-app)%2f*apq;
+          tt:cs 0; cc:cs 1; sn:cs 2;
           rp:M pp; rq:M qq;
           np:(cc*rp)-sn*rq;
           nq:(sn*rp)+cc*rq;
@@ -351,7 +330,7 @@
     off:off_norm[M;nn];
     sweep+:1];
   d:.la.diag M;
-  if[(null off) or (off>=tol) or any null d; 'err_prefix,": did not converge"];
+  if[(null off) or (off>=tol) or any null d; 'conv_prefix,": did not converge"];
   (s*d; Vt)
  };
 
@@ -361,7 +340,7 @@
 .la.eigen_jacobi:{[A]
   M:.la._check_sq_finite[A;"eigen_jacobi";"A must be a symmetric square matrix";1b];
   if[0=count M; :`float$()];
-  first .la._jacobi_sym[M;0b;"eigen_jacobi"]
+  first .la._jacobi_sym[M;0b;"eigen_jacobi";"eigen_jacobi"]
  };
 
 / @desc Eigendecomposition of a symmetric square finite matrix via cyclic Jacobi
@@ -369,7 +348,7 @@
 / @return dict — `values (ascending float[]) and `vectors (n x n orthonormal columns)
 .la.eigh:{[A]
   M:.la._check_sq_invalid[A;"A must be a non-empty symmetric square finite numeric matrix"];
-  res:.la._jacobi_sym[M;1b;"invalid_arg"];
+  res:.la._jacobi_sym[M;1b;"invalid_arg";"eigh"];
   vals:res 0;
   Vt:res 1;
   ord:iasc vals;
@@ -423,7 +402,13 @@
 .la._qr_householder:{[M;full]
   m:count M; n:count first M;
   kmax:m&n;
-  R:M;
+  ncols:$[full; m; kmax];
+  nrows:$[full; m; kmax];
+  sc:max abs raze M;
+  if[0f=sc;
+    Q0:{[ncols;i] r:ncols#0f; if[i<ncols; r[i]:1f]; r}[ncols;] each til m;
+    :`q`r!(Q0; nrows#enlist n#0f)];
+  R:M%sc;
   vecs:();
   taus:`float$();
   k:0;
@@ -444,9 +429,8 @@
         bot:$[k=0; enlist each colk; ((k#) each k _ R),'enlist each colk];
         R:(k#R),bot]];
     k+:1];
-  ncols:$[full; m; kmax];
   Q:.la._hh_accum_q[m;ncols;vecs;taus];
-  `q`r!(Q; $[full; R; kmax#R])
+  `q`r!(Q; sc*$[full; R; kmax#R])
  };
 
 / Column-normalized Householder QR with column pivoting (shared by .lm.fit and .diag.*).
@@ -520,32 +504,42 @@
   .la._qr_householder[.la._check_rect_finite[A;"A must be a non-empty 2-D finite numeric matrix"];1b]
  };
 
+/ Shared triangular solver for upper (is_lower=0b) or lower (is_lower=1b) square matrix T.
+.la._solve_tri:{[T;b;is_lower;nm]
+  Tf:.la._check_sq_invalid[T;nm," must be a non-empty square finite numeric matrix"];
+  n:count Tf;
+  .la.validate[all 0f<>.la.diag Tf;nm," is singular (zero on diagonal)"];
+  rhs:.la._check_rhs[b;n;nm];
+  is2d:rhs 0; bf:rhs 1;
+  ord:$[is_lower; til n; reverse til n];
+  if[not is2d;
+    x:n#0f;
+    k:0;
+    while[k<n;
+      i:ord k;
+      j:$[is_lower; til i; (i+1)_til n];
+      s:$[0<count j; sum Tf[i;j]*x j; 0f];
+      x[i]:(bf[i]-s)%Tf[i;i];
+      k+:1];
+    :x];
+  m2:count first bf;
+  X:n#enlist m2#0f;
+  k:0;
+  while[k<n;
+    i:ord k;
+    j:$[is_lower; til i; (i+1)_til n];
+    s:$[0<count j; Tf[i;j] mmu X j; m2#0f];
+    X[i]:(bf[i]-s)%Tf[i;i];
+    k+:1];
+  X
+ };
+
 / @desc Solve upper-triangular system R x = b by back-substitution
 / @param R:float[][] — non-empty square finite numeric matrix (reads upper triangle)
 / @param b:float[]|float[][] — 1-D vector or 2-D matrix right-hand side
 / @return float[]|float[][] — solution x
 .la.solve_tri:{[R;b]
-  Rf:.la._check_sq_invalid[R;"R must be a non-empty square finite numeric matrix"];
-  n:count Rf;
-  .la.validate[all 0f<>.la.diag Rf;"R is singular (zero on diagonal)"];
-  rhs:.la._check_rhs[b;n];
-  is2d:rhs 0; bf:rhs 1;
-  if[not is2d;
-    x:n#0f;
-    i:n-1;
-    while[i>=0;
-      s:$[i<n-1; sum Rf[i;j]*x j:(i+1)_til n; 0f];
-      x[i]:(bf[i]-s)%Rf[i;i];
-      i-:1];
-    :x];
-  k:count first bf;
-  X:n#enlist k#0f;
-  i:n-1;
-  while[i>=0;
-    s:$[i<n-1; Rf[i;j] mmu X j:(i+1)_til n; k#0f];
-    X[i]:(bf[i]-s)%Rf[i;i];
-    i-:1];
-  X
+  .la._solve_tri[R;b;0b;"R"]
  };
 
 / @desc Solve lower-triangular system L x = b by forward-substitution
@@ -553,58 +547,69 @@
 / @param b:float[]|float[][] — 1-D vector or 2-D matrix right-hand side
 / @return float[]|float[][] — solution x
 .la.solve_tri_lower:{[L;b]
-  Lf:.la._check_sq_invalid[L;"L must be a non-empty square finite numeric matrix"];
-  n:count Lf;
-  .la.validate[all 0f<>.la.diag Lf;"L is singular (zero on diagonal)"];
-  rhs:.la._check_rhs[b;n];
-  is2d:rhs 0; bf:rhs 1;
-  if[not is2d;
-    x:n#0f;
-    i:0;
-    while[i<n;
-      s:$[i>0; sum Lf[i;j]*x j:til i; 0f];
-      x[i]:(bf[i]-s)%Lf[i;i];
-      i+:1];
-    :x];
-  k:count first bf;
-  X:n#enlist k#0f;
-  i:0;
-  while[i<n;
-    s:$[i>0; Lf[i;j] mmu X j:til i; k#0f];
-    X[i]:(bf[i]-s)%Lf[i;i];
-    i+:1];
-  X
+  .la._solve_tri[L;b;1b;"L"]
  };
 
 / @desc Cholesky factorization A = L L' for symmetric positive-definite A
-/ @param A:float[][] — non-empty square finite positive-definite matrix (reads lower triangle)
+/ @param A:float[][] — non-empty symmetric square finite positive-definite matrix
 / @return float[][] — lower-triangular factor L
 .la.chol:{[A]
   M:.la._check_sq_invalid[A;"A must be a non-empty square finite numeric matrix"];
   n:count M;
+  sc:max abs raze M;
+  .la.validate[sc>0f;"matrix is not positive definite"];
+  Ms:M%sc;
+  .la.validate[.la.is_symmetric[Ms;1e-10];"matrix must be symmetric"];
+  Ms:0.5*Ms+flip Ms;
   Lcols:();
   j:0;
   while[j<n;
-    d:M[j;j];
+    d:Ms[0;0];
     .la.validate[(not null d) and d>0f;"matrix is not positive definite"];
     ljj:sqrt d;
     if[j<n-1;
-      idx:(j+1)_til n;
-      col:M[idx;j]%ljj;
+      col:(1_Ms[;0])%ljj;
       Lcols,:enlist (j#0f),ljj,col;
-      upd:M[idx;idx]-col*\:col;
-      M:((j+1)#M),(((j+1)#) each (j+1)_M),'upd];
+      Ms:(1_'1_Ms)-col*\:col];
     if[j=n-1;
       Lcols,:enlist (j#0f),ljj];
     j+:1];
-  flip Lcols
+  (sqrt sc)*flip Lcols
  };
 
 / @desc Log-determinant of a symmetric positive-definite matrix via Cholesky
-/ @param A:float[][] — non-empty square finite positive-definite matrix
+/ @param A:float[][] — non-empty symmetric square finite positive-definite matrix
 / @return float — 2 * sum log diag(chol(A))
 .la.logdet:{[A]
   2f*sum log .la.diag .la.chol A
+ };
+
+/ Orthogonalize vector w against orthonormal rows of Ur (1 or 2 passes of CGS).
+.la._cgs_orth:{[Ur;w;passes]
+  w-:(Ur mmu w) mmu Ur;
+  if[passes>1; w-:(Ur mmu w) mmu Ur];
+  w
+ };
+
+/ Complete orthonormal left singular rows Ur (n x n) from orthogonalized B rows and svals.
+.la._svd_complete_u:{[B;svals]
+  n:count svals;
+  smax:first svals;
+  Ur:();
+  j:0;
+  while[j<n;
+    sj:svals j;
+    w:$[sj>0f; B[j]%sj; n#0f];
+    if[j>0; w:.la._cgs_orth[Ur;w;$[sj<=1e-12*smax; 2; 1]]];
+    nw:.la._norm2 w;
+    if[nw<=1e-10;
+      ei:$[j=0; 0; first iasc sum Ur*Ur];
+      w:n#0f; w[ei]:1f;
+      if[j>0; w:.la._cgs_orth[Ur;w;2]];
+      nw:.la._norm2 w];
+    Ur,:enlist w%nw;
+    j+:1];
+  Ur
  };
 
 / @desc Thin singular value decomposition A = U diag(s) V' via QR + one-sided Jacobi
@@ -632,33 +637,32 @@
   Vt:.la.eye n;
   ord0:idesc .la._norm2 each B;
   B:B ord0; Vt:Vt ord0;
-  tol:1e-15;
+  tol:(n*.la._EPS)|1e-15;
   sweep:0;
+  maxc:0f;
   converged:0b;
   while[(sweep<100) and not converged;
     maxc:0f;
     rotated:0b;
+    nfloor:tol*max .la._norm2 each B;
     pp:0;
     while[pp<n-1;
       qq:pp+1;
       while[qq<n;
         bp:B pp; bq:B qq;
         np:.la._norm2 bp; nq:.la._norm2 bq;
-        if[(np>0f) and nq>0f;
+        if[(np>0f) and (nq>0f) and nfloor<np|nq;
           cpq:sum (bp%np)*bq%nq;
           ac:abs cpq;
           if[ac>maxc; maxc:ac];
           if[ac>tol;
-            r1:nq%np; r2:np%nq;
-            tau:$[(0w=r1) or 0w=r2; $[nq>=np; 0w; -0w]; (r1-r2)%2f*cpq];
-            tt:$[0w=abs tau; 0f;
-                 1e150<abs tau; 0.5%tau;
-                 tau>=0f; 1f%tau+sqrt 1f+tau*tau;
-                 -1f%(neg tau)+sqrt 1f+tau*tau];
+            mn:np&nq; mx:np|nq; qr0:mn%mx;
+            cs:$[qr0<1e-150;
+              [tt:cpq*qr0*$[nq>=np;1f;-1f]; cc:1f%sqrt 1f+tt*tt; (tt; cc; tt*cc)];
+              [iq:mx%mn; .la._jacobi_cs ($[nq>=np;iq-qr0;qr0-iq])%2f*cpq]];
+            tt:cs 0; cc:cs 1; sn:cs 2;
             if[0f<>tt;
               rotated:1b;
-              cc:1f%sqrt 1f+tt*tt;
-              sn:tt*cc;
               B[pp]:(cc*bp)-sn*bq;
               B[qq]:(sn*bp)+cc*bq;
               vp:Vt pp; vq:Vt qq;
@@ -668,31 +672,18 @@
       pp+:1];
     if[(maxc<=tol) or not rotated; converged:1b];
     sweep+:1];
+  if[(not converged) and maxc>1e-10; '"svd: did not converge"];
   svals:.la._norm2 each B;
   ord:idesc svals;
   svals:svals ord; B:B ord; Vt:Vt ord;
-  smax:first svals;
-  Ur:();
-  j:0;
-  while[j<n;
-    sj:svals j;
-    w:$[sj>0f; B[j]%sj; n#0f];
-    if[(j>0) and sj<=1e-12*smax;
-      p:0; while[p<2; k:0; while[k<j; w-:(sum w*Ur k)*Ur k; k+:1]; p+:1]];
-    nw:.la._norm2 w;
-    if[nw<=1e-10;
-      best_w:n#0f; best_n:-1f;
-      ei:0;
-      while[ei<n;
-        cand:n#0f; cand[ei]:1f;
-        p:0; while[p<2; k:0; while[k<j; cand-:(sum cand*Ur k)*Ur k; k+:1]; p+:1];
-        cn:.la._norm2 cand;
-        if[cn>best_n; best_n:cn; best_w:cand];
-        ei+:1];
-      w:best_w; nw:best_n];
-    Ur,:enlist w%nw;
-    j+:1];
+  Ur:.la._svd_complete_u[B;svals];
   `u`s`v!(Q mmu flip Ur; sc*svals; flip Vt)
+ };
+
+/ Effective rank from descending singular values without rc*s0 subnormal underflow.
+.la._eff_rank:{[svals;rc]
+  s0:first svals;
+  $[0f=s0; 0; 0w=s0; `long$sum 0w=svals; `long$sum (svals%s0)>rc]
  };
 
 / @desc Rank-aware minimum-norm least squares min ||A x - b||_2 with explicit rcond cutoff
@@ -703,16 +694,16 @@
 .la.lstsq_rcond:{[A;b;rcond]
   Af:.la._check_rect_finite[A;"A must be a non-empty 2-D finite numeric matrix"];
   m:count Af; n:count first Af;
-  rhs:.la._check_rhs[b;m];
+  rhs:.la._check_rhs[b;m;"A"];
   is2d:rhs 0; bf:rhs 1;
   .la.validate[(0>type rcond) and (abs type rcond) within 5 9h;"rcond must be a numeric scalar or 0n"];
   rc:$[null rcond;
-    (m|n)*2.220446049250313e-16;
+    (m|n)*.la._EPS;
     [.la.validate[(not .la._has_int_inf rcond) and (rcond>=0f) and rcond<0w;"rcond must be finite and non-negative"];
      "f"$rcond]];
   sd:.la.svd Af;
   U:sd`u; svals:sd`s; V:sd`v;
-  rk:`long$sum svals>rc*first svals;
+  rk:.la._eff_rank[svals;rc];
   x:$[rk=0;
     $[is2d; n#enlist (count first bf)#0f; n#0f];
     [uk:(rk#) each U; vk:(rk#) each V; sk:rk#svals;
@@ -736,7 +727,7 @@
   m:count Af; n:count first Af;
   sd:.la.svd Af;
   U:sd`u; svals:sd`s; V:sd`v;
-  rk:`long$sum svals>(m|n)*2.220446049250313e-16*first svals;
+  rk:.la._eff_rank[svals;(m|n)*.la._EPS];
   if[rk=0; :n#enlist m#0f];
   uk:(rk#) each U; vk:(rk#) each V; sk:rk#svals;
   vk mmu ((flip uk)%sk)
@@ -747,6 +738,5 @@
 / @return long — numerical rank
 .la.rank:{[A]
   Af:.la._check_rect_finite[A;"A must be a non-empty 2-D finite numeric matrix"];
-  svals:(.la.svd Af)`s;
-  `long$sum svals>((count Af)|count first Af)*2.220446049250313e-16*first svals
+  .la._eff_rank[(.la.svd Af)`s;((count Af)|count first Af)*.la._EPS]
  };

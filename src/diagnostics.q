@@ -82,7 +82,7 @@
   / Hat matrix diagonal: H = Q Q^T, so h_i = ||Q_i||^2 without forming (X'X)^-1.
   H_diag:sum each Q*Q;
   / (X'X)^-1 = U U^T where U[perm[i]] = (Rinv[i] / sn[perm[i]]) / cmax[perm[i]].
-  Rinv:flip .lm._triu_solve[R;] each .la.eye p;
+  Rinv:.la.solve_tri[R;.la.eye p];
   U:p#enlist p#0f;
   U[perm]:(Rinv%sn perm)%cmax perm;
   XtX_inv:U mmu flip U;
@@ -184,7 +184,7 @@
   sigma_ext:sqrt (0f|diff)%(n-p)-1f;
   qr:.lm._qr_piv X;
   Q:qr`Q;
-  Rinv:flip .lm._triu_solve[qr`R;] each .la.eye p;
+  Rinv:.la.solve_tri[qr`R;.la.eye p];
   W:p#enlist p#0f;
   W[qr`perm]:Rinv%.la._norm2 each Rinv;
   out:(Q mmu flip W)*es%(1f-h)*sigma_ext;

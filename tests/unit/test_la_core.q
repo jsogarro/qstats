@@ -131,6 +131,11 @@ qrz:.la.qr (0 0f;0 0f;0 0f);
 .tst.assert_approx["qr zero 3x2 QR=0";max abs raze (qrz`q) mmu qrz`r;0f;1e-14];
 qri:.la.qr ((1;2);(3;4);(5;6));
 .tst.assert_approx["qr integer 3x2 QR=A";max abs raze ((qri`q) mmu qri`r)-(1 2f;3 4f;5 6f);0f;1e-13];
+A_dmax:(1e308 1e308;1e308 0.5e308);
+qr_dmax:.la.qr A_dmax;
+.tst.assert["qr near-DBL_MAX finite";(not any (null raze qr_dmax`r) or 0w=abs raze qr_dmax`r) and not any (null raze qr_dmax`q) or 0w=abs raze qr_dmax`q];
+.tst.assert_approx["qr near-DBL_MAX Q'Q=I";(flip qr_dmax`q) mmu qr_dmax`q;.la.eye 2;1e-14];
+.tst.assert_approx["qr near-DBL_MAX QR=A scaled";((qr_dmax`q) mmu (qr_dmax`r)%1e308);A_dmax%1e308;1e-14];
 
 .tst.assert_throws["qr empty throws invalid_arg";{.la.qr ()}];
 .tst.assert_throws["qr 1D vector throws invalid_arg";{.la.qr 1 2 3f}];
@@ -163,6 +168,14 @@ qri:.la.qr ((1;2);(3;4);(5;6));
 .tst.assert_approx["logdet 1x1";.la.logdet enlist enlist 9f;log 9f;1e-14];
 .tst.assert_approx["logdet huge SPD (no det overflow)";.la.logdet .la.diag_matrix 1e200 1e200 1e200f;600f*log 10f;1e-10];
 .tst.assert_approx["logdet tiny SPD (no det underflow)";.la.logdet .la.diag_matrix 1e-200 1e-200 1e-200f;-600f*log 10f;1e-10];
+A_spd_big:(2e200 1e200;1e200 2e200);
+L_spd_big:.la.chol A_spd_big;
+.tst.assert_approx["chol 1e200 non-diag SPD L L'=A scaled";(L_spd_big%1e100) mmu flip L_spd_big%1e100;A_spd_big%1e200;1e-14];
+A_spd_tiny:(2e-200 1e-200;1e-200 2e-200);
+L_spd_tiny:.la.chol A_spd_tiny;
+.tst.assert_approx["chol 1e-200 non-diag SPD L L'=A scaled";(L_spd_tiny%1e-100) mmu flip L_spd_tiny%1e-100;A_spd_tiny%1e-200;1e-14];
+.tst.assert_throws["chol asymmetric throws";{.la.chol (1 100f;0 1f)}];
+.tst.assert_throws["logdet asymmetric throws";{.la.logdet (1 100f;0 1f)}];
 .tst.assert_throws["chol non-PD zero diag throws";{.la.chol (0 0f;0 1f)}];
 .tst.assert_throws["chol non-PD indefinite throws";{.la.chol (1 2f;2 1f)}];
 .tst.assert_throws["chol non-PD negative throws";{.la.chol (-1 0f;0 -1f)}];
@@ -231,6 +244,53 @@ sbig:.la.svd Abig;
 Atiny:(2e-160 1e-160;1e-160 2e-160);
 stiny:.la.svd Atiny;
 .tst.assert_approx["svd 1e-160 scale s rel_err";max (abs (stiny`s)-3e-160 1e-160)%3e-160 1e-160;0f;1e-12];
+
+/ High-dynamic-range SVD (ratio-safe rotation avoids r2/tau overflow)
+A_hdr1:(1e160 6e-150;0f,8e-150);
+s_hdr1:.la.svd A_hdr1;
+.tst.assert_approx["svd HDR1 s rel_err";(abs (s_hdr1`s)-1e160 8e-150)%1e160 8e-150;0 0f;1e-12];
+.tst.assert_approx["svd HDR1 U'U=I";(flip s_hdr1`u) mmu s_hdr1`u;.la.eye 2;1e-14];
+.tst.assert_approx["svd HDR1 V'V=I";(flip s_hdr1`v) mmu s_hdr1`v;.la.eye 2;1e-14];
+A_hdr2:(20f,3e-308;0f,1e-300);
+s_hdr2:.la.svd A_hdr2;
+.tst.assert_approx["svd HDR2 s rel_err";(abs (s_hdr2`s)-20f,1e-300)%20f,1e-300;0 0f;1e-12];
+.tst.assert_approx["svd HDR2 U'U=I";(flip s_hdr2`u) mmu s_hdr2`u;.la.eye 2;1e-14];
+.tst.assert_approx["svd HDR2 V'V=I";(flip s_hdr2`v) mmu s_hdr2`v;.la.eye 2;1e-14];
+
+/ 40x40 orthogonal and rank-1 SVD (scaled tol + vectorized Ur completion)
+Q40:(.la.qr 40 40#sin 1f+til 1600)`q;
+sQ40:.la.svd Q40;
+.tst.assert_approx["svd 40x40 orthogonal s=1";sQ40`s;40#1f;1e-12];
+.tst.assert_approx["svd 40x40 orthogonal U'U=I";(flip sQ40`u) mmu sQ40`u;.la.eye 40;1e-12];
+.tst.assert_approx["svd 40x40 orthogonal recon";((sQ40`u) mmu .la.diag_matrix sQ40`s) mmu flip sQ40`v;Q40;1e-12];
+A_r1_40:.la.outer[40#1f;1f+til 40];
+sr1_40:.la.svd A_r1_40;
+sv1_40:sqrt 40f*sum (1f+til 40)*1f+til 40;
+.tst.assert_approx["svd 40x40 rank-1 top sv";first sr1_40`s;sv1_40;1e-10];
+.tst.assert_approx["svd 40x40 rank-1 U'U=I";(flip sr1_40`u) mmu sr1_40`u;.la.eye 40;1e-12];
+.tst.assert_approx["svd 40x40 rank-1 V'V=I";(flip sr1_40`v) mmu sr1_40`v;.la.eye 40;1e-12];
+.tst.assert_approx["svd 40x40 rank-1 recon";(((sr1_40`u) mmu .la.diag_matrix sr1_40`s) mmu flip sr1_40`v)%sv1_40;A_r1_40%sv1_40;1e-12];
+
+/ Tiny rank-1 matrices (underflow-safe effective rank)
+A_sub1:(1e-309 3e-309;2e-309 6e-309);
+.tst.assert_equal["rank tiny 1e-309 rank-1 = 1";.la.rank A_sub1;1];
+pinv_sub1:.la.pinv A_sub1;
+.tst.assert["pinv tiny 1e-309 finite";not any (null raze pinv_sub1) or 0w=abs raze pinv_sub1];
+A_sub2:(1e-308 3e-308;2e-308 6e-308);
+.tst.assert_equal["rank tiny 1e-308 rank-1 = 1";.la.rank A_sub2;1];
+pinv_sub2:.la.pinv A_sub2;
+.tst.assert["pinv tiny 1e-308 finite";not any (null raze pinv_sub2) or 0w=abs raze pinv_sub2];
+
+/ .la.cond via .la.svd on ill-conditioned matrices (kappa ~ 1e15)
+.tst.assert_approx["cond upper-tri kappa=2e15 rel_err";(abs (.la.cond (1 1f;0f,1e-15))-2e15)%2e15;0f;1e-12];
+s_rot2:sqrt 0.5;
+Q_rot2:((s_rot2;neg s_rot2);(s_rot2;s_rot2));
+A_k15:(Q_rot2 mmu .la.diag_matrix 1 1e-15f) mmu flip Q_rot2;
+.tst.assert_approx["cond rotated kappa=1e15 finite rel_err";(abs (.la.cond A_k15)-1e15)%1e15;0f;5e-2];
+
+/ .la._check_rhs error messages name R / L
+.tst.assert_equal["solve_tri mismatch names R";.tst._throws_msg {.la.solve_tri[(1 2f;0 3f);1 2 3f]};"invalid_arg: b length must match rows of R"];
+.tst.assert_equal["solve_tri_lower mismatch names L";.tst._throws_msg {.la.solve_tri_lower[(1 0f;2 3f);1 2 3f]};"invalid_arg: b length must match rows of L"];
 
 / Moore-Penrose 4 axioms on rank-deficient rectangular matrix
 Amp:(1 2 3f;2 4 6f;1 0 1f;0 2 2f);
