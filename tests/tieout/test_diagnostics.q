@@ -129,7 +129,7 @@ lg:ref`longley;
 Xl:"f"$lg`X;
 yl:"f"$lg`y;
 ml:.lm.fit[Xl;yl];
-rel_max:{[a;e] max (abs a-e)%1e-12|abs e};
+rel_max:{[a;e] $[(count a)<>count e; 0w; (any null a) or any null e; 0n; max (abs a-e)%1e-12|abs e]};
 .tst.assert_approx["longley beta rel_err";rel_max[`float$ml`beta;`float$lg`beta];0f;1e-8];
 .tst.assert_approx["longley residuals rel_err";rel_max[`float$ml`residuals;`float$lg`residuals];0f;1e-8];
 .tst.assert_approx["longley fitted rel_err";rel_max[`float$ml`fitted;`float$lg`fitted];0f;1e-8];

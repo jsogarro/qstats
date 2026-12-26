@@ -47,21 +47,27 @@
  };
 
 / Column-normalized Householder QR with column pivoting.
-/ For n x m matrix A, satisfies A[;perm] = (Q mmu R) mmu .la.diag_matrix norms perm.
+/ For n x m matrix A, satisfies A[;perm] = (Q mmu R) mmu .la.diag_matrix (cmax*sn) perm.
 / Returns Q (n x r orthonormal), R (r x r upper-triangular),
-/ perm (first r original column indices), norms (column 2-norms), and rank r.
+/ perm (first r original column indices), norms/cmax/sn (column scale factors), and rank r.
 .lm._qr_piv:{[A]
   n:count A;
-  if[0=n; :`Q`R`perm`norms`rank!(();();`long$();`float$();0)];
+  if[0=n; :`Q`R`perm`norms`cmax`sn`rank!(();();`long$();`float$();`float$();`float$();0)];
   m:count first A;
-  if[0=m; :`Q`R`perm`norms`rank!(();();`long$();`float$();0)];
+  if[0=m; :`Q`R`perm`norms`cmax`sn`rank!(();();`long$();`float$();`float$();`float$();0)];
   At:flip "f"$A;
-  norms:.la._norm2 each At;
-  zero_qr:`Q`R`perm`norms`rank!(();();`long$();norms;0);
-  nz:where norms>0f;
+  cmax:max each abs At;
+  sn:m#0f;
+  nz:where cmax>0f;
+  zero_qr:`Q`R`perm`norms`cmax`sn`rank!(();();`long$();cmax;cmax;sn;0);
   if[0=count nz; :zero_qr];
+  As:At[nz]%cmax nz;
+  sn_nz:.la._norm2 each As;
+  sn[nz]:sn_nz;
+  norms:cmax*sn;
+  zero_qr:`Q`R`perm`norms`cmax`sn`rank!(();();`long$();norms;cmax;sn;0);
   apply_h:{[k;v;tau;c] t:k _ c; (k#c),t-(tau*sum v*t)*v};
-  C:At[nz]%norms nz;
+  C:{[a;as;s;nm] $[0w=nm; as%s; a%nm]}'[At nz;As;sn_nz;norms nz];
   perm:nz;
   pnz:count nz;
   kmax:n&pnz;
@@ -104,7 +110,7 @@
     kk-:1];
   Q:flip Qcols;
   R:flip (r#) each r#C;
-  `Q`R`perm`norms`rank!(Q;R;r#perm;norms;r)
+  `Q`R`perm`norms`cmax`sn`rank!(Q;R;r#perm;norms;cmax;sn;r)
  };
 
 / Fit OLS regression y ~ X via column-pivoted Householder QR.
@@ -129,18 +135,19 @@
   Q:qr`Q;
   R:qr`R;
   perm:qr`perm;
-  norms:qr`norms;
+  cmax:qr`cmax;
+  sn:qr`sn;
   bp:.lm._triu_solve[R;(flip Q) mmu yf];
   beta:p#0f;
-  beta[perm]:bp%norms perm;
+  beta[perm]:(bp%sn perm)%cmax perm;
   fitted:Xf mmu beta;
   resid:yf-fitted;
   / Hat matrix diagonal: H = Q Q^T, so h_i = ||Q_i||^2 without forming (X'X)^-1.
   H_diag:sum each Q*Q;
-  / (X'X)^-1 = U U^T where U[perm[i]] = Rinv[i] / norms[perm[i]].
+  / (X'X)^-1 = U U^T where U[perm[i]] = (Rinv[i] / sn[perm[i]]) / cmax[perm[i]].
   Rinv:flip .lm._triu_solve[R;] each .la.eye p;
   U:p#enlist p#0f;
-  U[perm]:Rinv%norms perm;
+  U[perm]:(Rinv%sn perm)%cmax perm;
   XtX_inv:U mmu flip U;
   rss:sum resid*resid;
   tss:$[0f=(max yf)-min yf; 0f; sum (yf-avg yf) xexp 2];
@@ -231,7 +238,7 @@
   es:$[me>0f; resid%me; resid];
   rss_s:sum es*es;
   ei2_over_1mh:(es*es)%1f-h;
-  sigma_ext:sqrt (rss_s-ei2_over_1mh)%(n-p)-1f;
+  sigma_ext:sqrt (0f|rss_s-ei2_over_1mh)%(n-p)-1f;
   qr:.lm._qr_piv X;
   Q:qr`Q;
   Rinv:flip .lm._triu_solve[qr`R;] each .la.eye p;
@@ -291,16 +298,16 @@
 .lm._qr_proj:{[Q;v] Q mmu (flip Q) mmu v};
 
 / Boolean mask of explicit non-zero constant columns in column-list colsX.
-.diag._const_cols:{[colsX] {((min x)=max x) and 0f<>first x} each colsX};
+.diag._const_cols:{[colsX] {(0f=(max x)-min x) and 0f<>first x} each colsX};
 
 / Scale residuals by max|e| before squaring so e^2 cannot overflow/underflow.
 .diag._scaled_sq:{[e] me:max abs e; $[me>0f; {x*x} e%me; (count e)#0f]};
 
 / Centered R^2 of auxiliary regression u ~ Q, clamped to [0, 1] (0 when u is constant).
 .diag._aux_rsq:{[Q;u]
-  if[(min u)=max u; :0f];
-  d:u-.lm._qr_proj[Q;u];
+  if[0f=(max u)-min u; :0f];
   uc:u-avg u;
+  d:uc-.lm._qr_proj[Q;uc];
   tss:sum uc*uc;
   $[tss<=0f; 0f; 0f|1f&1f-(sum d*d)%tss]
  };
@@ -400,9 +407,12 @@
   tss:$[kc>0f; model`tss; sum yf*yf];
   rt:$[(tss>=1e-300) and (tss<0w) and (rss>=1e-300) and rss<0w; rss%tss;
     `residuals in key model;
-    [nt:.la._norm2 $[kc>0f; yf-avg yf; yf];
-     if[nt<=0f; :`rsq`adj_rsq!(0n;0n)];
-     q:(.la._norm2 model`residuals)%nt; q*q];
+    [mu:$[0w=abs sum yf; sum yf%count yf; avg yf];
+     yt:$[kc>0f; yf-mu; yf];
+     s:max abs yt;
+     if[s<=0f; :`rsq`adj_rsq!(0n;0n)];
+     q:(.la._norm2 (model`residuals)%s)%.la._norm2 yt%s;
+     q*q];
     tss<=0f; :`rsq`adj_rsq!(0n;0n);
     rss%tss];
   `rsq`adj_rsq!(1f-rt; 1f-(rt*(n-kc))%n-p)

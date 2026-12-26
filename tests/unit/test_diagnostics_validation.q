@@ -32,6 +32,13 @@ qr_e1:.lm._qr_piv (();());
 .tst.assert_equal[".lm.fit rejects 0W in y";.tst._throws_msg {.lm.fit[(1 1;1 2;1 3;1 4);1 0W 3 4]};"invalid_arg: X and y must be finite"];
 .tst.assert_equal[".lm.fit rejects 0Wi in X";.tst._throws_msg {.lm.fit[((1i;0Wi);(1i;1i);(1i;2i);(1i;3i));1 2 3 4f]};"invalid_arg: X and y must be finite"];
 .tst.assert_equal[".lm.fit rejects 0Wh in y";.tst._throws_msg {.lm.fit[(1 1f;1 2f;1 3f;1 4f);1 0W 3 4h]};"invalid_arg: X and y must be finite"];
+.tst.assert_equal[".lm.fit rejects mixed 0h 0W in X";.tst._throws_msg {.lm.fit[((1f;0W);(1f;1f);(1f;2f);(1f;3f));1 2 3 4f]};"invalid_arg: X and y must be finite"];
+.tst.assert_equal[".lm.fit rejects mixed 0h 0Wi in X";.tst._throws_msg {.lm.fit[((1f;0Wi);(1f;1f);(1f;2f);(1f;3f));1 2 3 4f]};"invalid_arg: X and y must be finite"];
+.tst.assert_equal[".lm.fit rejects mixed 0h 0Wh in X";.tst._throws_msg {.lm.fit[((1f;0Wh);(1f;1f);(1f;2f);(1f;3f));1 2 3 4f]};"invalid_arg: X and y must be finite"];
+.tst.assert_equal[".lm.fit rejects non-numeric 0h y";.tst._throws_msg {.lm.fit[(1 1f;1 2f;1 3f);(1f;`a)]};"invalid_arg: y must be a non-empty 1-D numeric vector"];
+m_x308:.lm.fit[((1f;1e308);(1f;-1e308);(1f;1e308);(1f;-1e308));3e307 1e307 3e307 1e307f];
+.tst.assert_approx[".lm.fit 1e308 X intercept rel_err";(abs (m_x308[`beta] 0)-2e307)%2e307;0f;1e-12];
+.tst.assert_approx[".lm.fit 1e308 X slope";m_x308[`beta] 1;0.1;1e-12];
 .tst.assert_equal[".lm.fit rejects collinear X (n>p)";.tst._throws_msg {.lm.fit[flip (1 1 1 1f;1 2 3 4f;2 4 6 8f);1 2 3 4f]};"invalid_arg: design matrix X is rank-deficient"];
 .tst.assert_equal[".lm.fit rejects zero-column X (n>p)";.tst._throws_msg {.lm.fit[flip (1 1 1 1f;0 0 0 0f);1 2 3 4f]};"invalid_arg: design matrix X is rank-deficient"];
 mdl_int:.lm.fit[(1 1;1 2;1 3;1 4;1 5);3 5 7 9 11];
@@ -84,7 +91,16 @@ r2_ho:.diag.rsquared m_ho;
 .tst.assert_approx["adj_rsq high-offset non-constant y";r2_ho`adj_rsq;0.25;1e-15];
 m_ho2:.lm.fit[flip (5#1f;1 2 3 4 5f);1e15+0 1 3 2 4f];
 .tst.assert_equal["tss high-offset y_ho2 = 10";m_ho2`tss;10f];
-.tst.assert["rsq high-offset y_ho2 is finite";not null (.diag.rsquared m_ho2)`rsq];
+r2_ho2:.diag.rsquared m_ho2;
+.tst.assert_approx["rsq high-offset y_ho2";r2_ho2`rsq;0.803125;1e-12];
+.tst.assert_approx["adj_rsq high-offset y_ho2";r2_ho2`adj_rsq;0.7375;1e-12];
+/ Extreme ~1e308 y (overflows .la._norm2 and avg yf unless scaled)
+r2_y308:.diag.rsquared .lm.fit[(1 -1f;1 -1f;1 1f;1 1f);1e308*1 -1 1 -1f];
+.tst.assert_approx["rsq scaled y=1e308";r2_y308`rsq;0f;1e-12];
+.tst.assert_approx["adj_rsq scaled y=1e308";r2_y308`adj_rsq;-0.5;1e-12];
+r2_y308_ovf:.diag.rsquared .lm.fit[(1 -1f;1 -1f;1 1f;1 1f);1e308*1 1 1 -1f];
+.tst.assert_approx["rsq scaled y=1e308 sum overflow";r2_y308_ovf`rsq;1f%3f;1e-12];
+.tst.assert_approx["adj_rsq scaled y=1e308 sum overflow";r2_y308_ovf`adj_rsq;0f;1e-12];
 / Scaled y (overflow and underflow of rss/tss) with and without constant
 r2_bigy:.diag.rsquared .lm.fit[X_design;1e160*y_col];
 r2_tinyy:.diag.rsquared .lm.fit[X_design;1e-165*y_col];
@@ -138,6 +154,12 @@ dfb_tinyy:.diag.dfbetas .lm.fit[X_wh2;1e-160*y_col];
 .tst.assert_approx["dfbetas scaled x=1e-160";raze dfb_tinyx;raze dfb_base;1e-10];
 .tst.assert_approx["dfbetas scaled y=1e160";raze dfb_bigy;raze dfb_base;1e-10];
 .tst.assert_approx["dfbetas scaled y=1e-160";raze dfb_tinyy;raze dfb_base;1e-10];
+dfb_exact:.diag.dfbetas .lm.fit[X_design;N#0f];
+.tst.assert["dfbetas exact-zero fit shape = (n, p)";((count dfb_exact)=N) and all (mdl`p)=count each dfb_exact];
+.tst.assert["dfbetas exact-zero fit all 0n";all null raze dfb_exact];
+dfb_nl:.diag.dfbetas .lm.fit[(1 1f;1 2f;1 3f;1 4f);3 5 7 9f];
+.tst.assert["dfbetas noiseless 1-ULP fit shape = (4, 2)";(4=count dfb_nl) and all 2=count each dfb_nl];
+.tst.assert_equal["dfbetas noiseless 1-ULP fit clamps negative sigma_ext^2";dfb_nl[2;1];-0w];
 
 / VIF length = p - 1 (excludes intercept)
 vifs:.diag.vif mdl;
@@ -176,6 +198,15 @@ bp_imp_c:.diag.breusch_pagan .lm.fit[flip (d_imp;1f-d_imp;x_col);y_col];
 .tst.assert_equal["breusch_pagan implicit-const df";bp_imp_c`df;bp_exp_c`df];
 .tst.assert_approx["breusch_pagan implicit-const statistic";bp_imp_c`statistic;bp_exp_c`statistic;1e-10];
 .tst.assert_approx["breusch_pagan implicit-const p_value";bp_imp_c`p_value;bp_exp_c`p_value;1e-10];
+m_het4:.lm.fit[(32#enlist 1 -1f),32#enlist 1 1f;(32#1 -1f),(1f+4e-15)*32#1 -1f];
+bp_het4:.diag.breusch_pagan m_het4;
+.tst.assert_approx["breusch_pagan 4e-15 step statistic";bp_het4`statistic;64f;1e-10];
+.tst.assert_equal["breusch_pagan 4e-15 step df";bp_het4`df;1];
+.tst.assert_approx["breusch_pagan 4e-15 step p_value";bp_het4`p_value;1.2441921148543513e-15;1e-12];
+wh_het4:.diag.white_test m_het4;
+.tst.assert_approx["white_test 4e-15 step statistic";wh_het4`statistic;64f;1e-10];
+.tst.assert_equal["white_test 4e-15 step df";wh_het4`df;1];
+.tst.assert_approx["white_test 4e-15 step p_value";wh_het4`p_value;1.2441921148543513e-15;1e-12];
 
 / white_test edge cases & validation
 wh_exact:.diag.white_test mdl_exact;
