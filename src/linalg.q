@@ -87,6 +87,25 @@
   (inv aa) mmu bb
  };
 
+/ True iff v is a 1-D numeric vector (typed 5h..9h or general list of numeric atoms, incl. empty).
+.la._is_num_vec:{[v]
+  t:type v;
+  $[t in 5 6 7 8 9h; 1b; 0h=t; all (type each v) in -5 -6 -7 -8 -9h; 0b]
+ };
+
+/ True iff v (scalar, vector, or nested general list) contains any +-0Wh/+-0Wi/+-0W sentinel.
+.la._has_int_inf:{[v]
+  t:type v;
+  $[-5h=t; 0Wh=abs v;
+    -6h=t; 0Wi=abs v;
+    -7h=t; 0W=abs v;
+    5h=t; any 0Wh=abs v;
+    6h=t; any 0Wi=abs v;
+    7h=t; any 0W=abs v;
+    0h=t; any .la._has_int_inf each v;
+    0b]
+ };
+
 / @desc Validate that mat is a square finite numeric matrix and cast rows to float.
 / Rejects atoms, 1-D vectors, non-numeric rows (chars, symbols, booleans),
 / ragged/rectangular shapes, and null or infinite entries before floating-point cast.
@@ -101,21 +120,9 @@
   if[nn=0;
     if[not allow_empty; 'prefix,": empty matrix"];
     :()];
-  is_num_row:{[r]
-    t:type r;
-    $[t in 5 6 7 8 9h; 1b; 0h=t; all (type each r) in -5 -6 -7 -8 -9h; 0b]
-   };
-  if[not all (is_num_row each mat) and nn=count each mat;
+  if[not all (.la._is_num_vec each mat) and nn=count each mat;
     'prefix,": ",shape_msg];
-  has_int_inf:{[r]
-    t:type r;
-    $[5h=t; any 0Wh=abs r;
-      6h=t; any 0Wi=abs r;
-      7h=t; any 0W=abs r;
-      0h=t; any {[x] tx:type x; $[-5h=tx; 0Wh=abs x; -6h=tx; 0Wi=abs x; -7h=tx; 0W=abs x; 0b]} each r;
-      0b]
-   };
-  if[any has_int_inf each mat; 'prefix,": non-finite input"];
+  if[.la._has_int_inf mat; 'prefix,": non-finite input"];
   M:"f"$mat;
   r:raze M;
   if[any (null r) or 0w=abs r; 'prefix,": non-finite input"];

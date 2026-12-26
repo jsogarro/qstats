@@ -10,25 +10,7 @@
   if[not check;'`$"invalid_arg: ",msg];
  };
 
-.diag._is_num_vec:{[v]
-  t:type v;
-  $[t in 5 6 7 8 9h; 0<count v; 0h=t; $[0<count v; all (type each v) in -5 -6 -7 -8 -9h; 0b]; 0b]
- };
-
-.diag._has_int_inf:{[v]
-  t:type v;
-  $[5h=t; any 0Wh=abs v;
-    6h=t; any 0Wi=abs v;
-    7h=t; any 0W=abs v;
-    0h=t; any {[x]
-      tx:type x;
-      $[-5h=tx; 0Wh=abs x;
-        -6h=tx; 0Wi=abs x;
-        -7h=tx; 0W=abs x;
-        tx in 0 5 6 7h; .diag._has_int_inf x;
-        0b]} each v;
-    0b]
- };
+.diag._is_num_vec:{[v] (0<count v) and .la._is_num_vec v};
 
 /=============================================================================
 / Minimal OLS infrastructure (.lm namespace)
@@ -130,7 +112,7 @@
   .diag.validate[n=count X;"X and y must have the same number of rows"];
   .diag.validate[(p>=1) and (all .diag._is_num_vec each X) and all p=count each X;"X must be a rectangular 2-D numeric matrix"];
   .diag.validate[n>p;"more observations than parameters required"];
-  .diag.validate[(not .diag._has_int_inf X) and not .diag._has_int_inf y;"X and y must be finite"];
+  .diag.validate[(not .la._has_int_inf X) and not .la._has_int_inf y;"X and y must be finite"];
   Xf:"f"$X;
   yf:"f"$y;
   rx:raze Xf;
@@ -361,7 +343,7 @@
 
 / Validate finite numeric residuals and scale by max|e| before squaring.
 .diag._scaled_sq:{[e]
-  .diag.validate[(.diag._is_num_vec e) and not .diag._has_int_inf e;"residuals must be a finite numeric vector"];
+  .diag.validate[(.diag._is_num_vec e) and not .la._has_int_inf e;"residuals must be a finite numeric vector"];
   ef:"f"$e;
   .diag.validate[not any (null ef) or 0w=abs ef;"residuals must be finite"];
   me:max abs ef;
@@ -391,10 +373,12 @@
   n:model`n;
   p:model`p;
   .diag.validate[p>=2;"breusch_pagan requires at least two columns including a constant"];
-  .diag.validate[.diag._has_const X;"breusch_pagan requires a constant in X"];
+  Xf:"f"$X;
+  qr:.lm._qr_piv Xf;
+  has_c:$[any .diag._const_cols flip Xf; 1b; (0<qr`rank) and (qr`rank)=(.lm._qr_piv (n#1f),'Xf)`rank];
+  .diag.validate[has_c;"breusch_pagan requires a constant in X"];
   u:.diag._scaled_sq e;
-  Q:(.lm._qr_piv X)`Q;
-  rsq:.diag._aux_rsq[Q;u];
+  rsq:.diag._aux_rsq[qr`Q;u];
   lm:n*rsq;
   df:p-1;
   pval:last .special._gammainc_pq[df%2f;lm%2f];

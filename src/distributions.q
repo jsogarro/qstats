@@ -31,10 +31,7 @@
 / @desc Check that v is a numeric scalar or 1-D numeric vector (including empty lists).
 .dist._is_num_arg:{[v]
   t:type v;
-  $[(0>t) and (abs t) within 5 9h; 1b;
-    t in 5 6 7 8 9h; 1b;
-    0h=t; $[0=count v; 1b; all (type each v) in -5 -6 -7 -8 -9h];
-    0b]
+  $[(0>t) and (abs t) within 5 9h; 1b; .la._is_num_vec v]
  };
 
 / @desc Validate sample count n is a finite non-negative integer.

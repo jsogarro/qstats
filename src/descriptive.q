@@ -60,8 +60,7 @@
   n:count v;
   .desc.validate[n>0;"x must be non-empty"];
   vt:type v;
-  is_num:$[vt in 5 6 7 8 9h; 1b; 0h=vt; all (type each v) in -5 -6 -7 -8 -9h; 0b];
-  .desc.validate[is_num;"x must be numeric"];
+  .desc.validate[.la._is_num_vec v;"x must be numeric"];
   if[any null v; :0n];
   s:$[5h=vt; ?[0Wh=abs v; ?[v>0h;0w;-0w]; "f"$v];
       6h=vt; ?[0Wi=abs v; ?[v>0i;0w;-0w]; "f"$v];
@@ -168,8 +167,7 @@
 / Spearman rank correlation (Pearson on tie-averaged ranks).
 .desc.spearman:{[x;y]
   x:(),x; y:(),y;
-  is_num_vec:{[v] t:type v; $[t in 5 6 7 8 9h; 1b; 0h=t; all (type each v) in -5 -6 -7 -8 -9h; 0b]};
-  .desc.validate[is_num_vec[x] and is_num_vec y;"x and y must be 1-D numeric vectors"];
+  .desc.validate[.la._is_num_vec[x] and .la._is_num_vec y;"x and y must be 1-D numeric vectors"];
   .desc.validate[(count x)=count y;"x and y must have the same length"];
   if[(1>=count x) or (any null x) or any null y; :0n];
   .desc.cor[.desc._ranks x;.desc._ranks y]

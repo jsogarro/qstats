@@ -128,23 +128,13 @@
 / 3. Chi-Squared Tests
 /=============================================================================
 
-.htest._is_num_vec:{[v] t:type v; $[t in 5 6 7 8 9h; 1b; 0h=t; all (type each v) in -5 -6 -7 -8 -9h; 0b]};
-.htest._has_iinf:{[v]
-  t:type v;
-  $[5h=t; any 0Wh=abs v;
-    6h=t; any 0Wi=abs v;
-    7h=t; any 0W=abs v;
-    0h=t; any {[x] tx:type x; $[-5h=tx; 0Wh=abs x; -6h=tx; 0Wi=abs x; -7h=tx; 0W=abs x; 0b]} each v;
-    0b]
- };
-
 / Chi-squared goodness-of-fit: sum (O - E)^2 / E, df = k - 1.
 .htest.chisq_gof:{[observed;expected]
-  .htest.validate[.htest._is_num_vec[observed] and .htest._is_num_vec expected;"observed and expected must be 1-D numeric vectors"];
+  .htest.validate[.la._is_num_vec[observed] and .la._is_num_vec expected;"observed and expected must be 1-D numeric vectors"];
   .htest.validate[(count observed)=count expected;"observed and expected must have the same length"];
   k:count observed;
   .htest.validate[k>1;"chisq_gof requires at least 2 categories"];
-  .htest.validate[(not .htest._has_iinf observed) and not .htest._has_iinf expected;"counts must be finite"];
+  .htest.validate[(not .la._has_int_inf observed) and not .la._has_int_inf expected;"counts must be finite"];
   obs:"f"$observed;
   expc:"f"$expected;
   .htest.validate[all (obs>=0f) and obs<0w;"observed counts must be finite and non-negative"];
@@ -169,8 +159,8 @@
   .htest.validate[(0h=type tbl) and 1<count tbl;"chisq_ind requires at least a 2x2 table"];
   r:count tbl;
   c:count first tbl;
-  .htest.validate[(c>1) and all (.htest._is_num_vec each tbl) and c=count each tbl;"chisq_ind requires a rectangular 2-D numeric matrix of at least 2x2"];
-  .htest.validate[not any .htest._has_iinf each tbl;"contingency table entries must be finite"];
+  .htest.validate[(c>1) and all (.la._is_num_vec each tbl) and c=count each tbl;"chisq_ind requires a rectangular 2-D numeric matrix of at least 2x2"];
+  .htest.validate[not .la._has_int_inf tbl;"contingency table entries must be finite"];
   M:"f"$tbl;
   flat:raze M;
   .htest.validate[all (flat>=0f) and flat<0w;"contingency table entries must be finite and non-negative"];
