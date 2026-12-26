@@ -57,7 +57,7 @@ no_tmp_dirs(){
 list_dir(){
   for _e in "$1"/* "$1"/.[!.]* "$1"/..?*; do [ -e "$_e" ] && printf '%s ' "${_e##*/}"; done
 }
-mkrepo(){ mkdir -p "$1" && cp -R "$W/src" "$W/scripts" "$W/CHANGELOG.md" "$W/LICENSE" "$1/"; }
+mkrepo(){ mkdir -p "$1" && cp -R "$W/src" "$W/scripts" "$W/CHANGELOG.md" "$W/LICENSE" "$1/" && { [ ! -f "$W/init.q" ] || cp "$W/init.q" "$1/"; }; }
 q_clean(){ env QHOME="$T/qh_clean" QLIC="${QLIC:-$QHOME}" "$@"; }
 q_qhome(){ env QHOME="$T/qh" QLIC="${QLIC:-$QHOME}" "$@"; }
 run_with_stdin(){ inp=$1; shift; "$@" < "$inp"; }
@@ -84,10 +84,19 @@ check_val "in-repo: load src/load.q from the repo root" "^rc=0 .*SMOKE OK$" "rc=
 in_banner="FAIL rc=$in_rc"
 [ "$in_rc" -eq 0 ] && printf '%s\n' "$in_out" | grep -Fq "qstats loaded. Namespaces:" && in_banner=OK
 check_val "in-repo: src/load.q prints namespace banner" "^OK$" "$in_banner"
+check_exact "in-repo: QSTATS_QUIET=1 suppresses namespace banner" "$T/repo" "SMOKE OK" env QSTATS_QUIET=1 QHOME="$T/qh_clean" QLIC="${QLIC:-$QHOME}" q "$T/in.q" -q
+q0_out=$(cd "$T/repo" && env QSTATS_QUIET=0 QHOME="$T/qh_clean" QLIC="${QLIC:-$QHOME}" q "$T/in.q" -q </dev/null 2>&1); q0_rc=$?
+q0_ok="FAIL rc=$q0_rc"
+[ "$q0_rc" -eq 0 ] && printf '%s\n' "$q0_out" | grep -Fq "qstats loaded. Namespaces:" && printf '%s\n' "$q0_out" | tail -1 | grep -Eq '^SMOKE OK$' && q0_ok=OK
+check_val "in-repo: QSTATS_QUIET=0 keeps namespace banner" "^OK$" "$q0_ok"
+init_exists="FAIL missing init.q"
+[ -f "$W/init.q" ] && init_exists=OK
+check_val "repo root includes module entry init.q" "^OK$" "$init_exists"
 printf '.t.cwd:"%s";\n\\l %s\n' "$T/repo" "$T/smoke.q" > "$T/stdin.q"
 check "in-repo: q src/load.q on the command line" "$T/repo" "SMOKE OK" run_with_stdin "$T/stdin.q" q_clean q src/load.q -q
 main "$T/proj/main.q" lib/qstats/src/load.q
 check "vendored: relative path from the consumer root" "$T/proj" "SMOKE OK" q_clean q main.q -q
+check_exact "vendored: QSTATS_QUIET=1 suppresses namespace banner" "$T/proj" "SMOKE OK" env QSTATS_QUIET=1 QHOME="$T/qh_clean" QLIC="${QLIC:-$QHOME}" q "$T/proj/main.q" -q
 main "$T/abs.q" "$T/proj/lib/qstats/src/load.q"
 check "vendored: absolute path from /" / "SMOKE OK" q_clean q "$T/abs.q" -q
 main "$T/qh.q" qstats/src/load.q
@@ -638,6 +647,11 @@ if [ -n "$src_line" ] && [ "$src_line" = "$bun_line" ] && [ -s "$T/src.passes" ]
   same=SAME
 fi
 check_val "bundle and src/ run the same tests" "^SAME$" "$same"
+
+if [ -n "${PEACHQ_Q:-}" ]; then
+  echo "== PeachQ module entry"
+  check "run_peachq.sh passes" "$W" "^PEACHQ PACKAGING: [1-9][0-9]* passed, 0 failed$" env PEACHQ_Q="$PEACHQ_Q" sh "$W/tests/packaging/run_peachq.sh"
+fi
 
 echo "PACKAGING: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
