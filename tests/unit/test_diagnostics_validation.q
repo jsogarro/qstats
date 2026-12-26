@@ -92,15 +92,37 @@ r2_ho:.diag.rsquared m_ho;
 m_ho2:.lm.fit[flip (5#1f;1 2 3 4 5f);1e15+0 1 3 2 4f];
 .tst.assert_equal["tss high-offset y_ho2 = 10";m_ho2`tss;10f];
 r2_ho2:.diag.rsquared m_ho2;
-.tst.assert_approx["rsq high-offset y_ho2";r2_ho2`rsq;0.803125;1e-12];
-.tst.assert_approx["adj_rsq high-offset y_ho2";r2_ho2`adj_rsq;0.7375;1e-12];
-/ Extreme ~1e308 y (overflows .la._norm2 and avg yf unless scaled)
+.tst.assert_approx["rsq high-offset y_ho2";r2_ho2`rsq;0.81;1e-12];
+.tst.assert_approx["adj_rsq high-offset y_ho2";r2_ho2`adj_rsq;0.7466666666666667;1e-12];
+/ Extreme ~1e308 y (overflows .la._norm2, avg yf, and yt=yf-mu unless scaled)
 r2_y308:.diag.rsquared .lm.fit[(1 -1f;1 -1f;1 1f;1 1f);1e308*1 -1 1 -1f];
 .tst.assert_approx["rsq scaled y=1e308";r2_y308`rsq;0f;1e-12];
 .tst.assert_approx["adj_rsq scaled y=1e308";r2_y308`adj_rsq;-0.5;1e-12];
 r2_y308_ovf:.diag.rsquared .lm.fit[(1 -1f;1 -1f;1 1f;1 1f);1e308*1 1 1 -1f];
 .tst.assert_approx["rsq scaled y=1e308 sum overflow";r2_y308_ovf`rsq;1f%3f;1e-12];
 .tst.assert_approx["adj_rsq scaled y=1e308 sum overflow";r2_y308_ovf`adj_rsq;0f;1e-12];
+r2_y308_asym:.diag.rsquared .lm.fit[(1 -1f;1 -1f;1 1f;1 1f);(-1.15e308;-1.15e308;-1.15e308;1.35e308)];
+.tst.assert_approx["rsq asymmetric ~1e308 y";r2_y308_asym`rsq;1f%3f;1e-12];
+.tst.assert_approx["adj_rsq asymmetric ~1e308 y";r2_y308_asym`adj_rsq;0f;1e-12];
+/ .lm.fit Q^T y overflow guard & tiny-X + large-y fitted fallback
+m_c308:.lm.fit[enlist each 4#1f;4#1e308];
+.tst.assert_approx["lm.fit 4#1e308 beta";(first m_c308`beta)%1e308;1f;1e-14];
+.tst.assert_equal["lm.fit 4#1e308 zero residuals";m_c308`residuals;4#0f];
+m_q10:.lm.fit[flip (10#1f;`float$til 10);1e308*0.5+0.04*til 10];
+.tst.assert_approx["lm.fit n=10 8.6e307 beta[0]";(m_q10[`beta] 0)%5e307;1f;1e-13];
+.tst.assert_approx["lm.fit n=10 8.6e307 beta[1]";(m_q10[`beta] 1)%4e306;1f;1e-13];
+m_txly:.lm.fit[((1f;-1e-200);(1f;0f);(1f;1e-200);(1f;2e-200));(-1e200;0f;1e200;2e200)];
+.tst.assert["lm.fit tiny-X large-y fitted finite";all {not (null x) or 0w=abs x} m_txly`fitted];
+/ .lm._qr_piv rank type (-7h) and tiny trailing column norm guard
+qr_t1:.lm._qr_piv flip ((1f;0f;0f;0f);(1f;1e-200;0f;0f);(1f;0f;0f;0f));
+.tst.assert_equal["_qr_piv rank is long (-7h)";type qr_t1`rank;-7h];
+.tst.assert_equal["_qr_piv tiny trailing norm rank=1";qr_t1`rank;1];
+/ ._has_const rank consistency (no false positive on near-constant, no false negative on ill-conditioned implicit constant)
+A_hc_fp:flip (1f+1e-11*1 -1 1 -1 1 -1f;1 1 2 2 3 3f);
+.tst.assert_equal["_has_const rejects near-constant non-spanning X";.diag._has_const A_hc_fp;0b];
+x_hc_ic:-2 -1 0 1 2 3f;
+X_hc_ic:flip (x_hc_ic;1f+1e7*x_hc_ic);
+.tst.assert_equal["_has_const accepts ill-conditioned implicit constant";.diag._has_const X_hc_ic;1b];
 / Scaled y (overflow and underflow of rss/tss) with and without constant
 r2_bigy:.diag.rsquared .lm.fit[X_design;1e160*y_col];
 r2_tinyy:.diag.rsquared .lm.fit[X_design;1e-165*y_col];
@@ -158,8 +180,29 @@ dfb_exact:.diag.dfbetas .lm.fit[X_design;N#0f];
 .tst.assert["dfbetas exact-zero fit shape = (n, p)";((count dfb_exact)=N) and all (mdl`p)=count each dfb_exact];
 .tst.assert["dfbetas exact-zero fit all 0n";all null raze dfb_exact];
 dfb_nl:.diag.dfbetas .lm.fit[(1 1f;1 2f;1 3f;1 4f);3 5 7 9f];
-.tst.assert["dfbetas noiseless 1-ULP fit shape = (4, 2)";(4=count dfb_nl) and all 2=count each dfb_nl];
-.tst.assert_equal["dfbetas noiseless 1-ULP fit clamps negative sigma_ext^2";dfb_nl[2;1];-0w];
+.tst.assert["dfbetas noiseless exact fit all 0n";all null raze dfb_nl];
+/ Deterministic clamp check via synthetic model dict (architecture-independent)
+m_clamp:`X`residuals`leverage`n`p!((1 1f;1 2f;1 3f;1 4f);1 0 0 0f;0.5 0.5 0.5 0.5f;4;2);
+dfb_clamp:.diag.dfbetas m_clamp;
+.tst.assert["dfbetas clamps negative sigma_ext^2 to +-0w on row 0";all 0w=abs dfb_clamp 0];
+/ n = p + 1 leaves 0 deleted residual df -> all 0n for dfbetas and dffits
+m_np1:.lm.fit[(1 1f;1 2f;1 4f);2 5 6f];
+.tst.assert["dfbetas n=p+1 all 0n";all null raze .diag.dfbetas m_np1];
+.tst.assert["dffits n=p+1 all 0n";all null .diag.dffits m_np1];
+/ Deleted-variance cancellation (outlier 1e9 -> exact DFBETAS[3;0] = 499999999)
+dfb_out:.diag.dfbetas .lm.fit[enlist each 4#1f;1 2 3 1e9f];
+.tst.assert_approx["dfbetas outlier deleted-variance cancellation";(dfb_out[3;0])%499999999f;1f;1e-10];
+/ Deleted rank loss at leverage ~ 1 -> undefined (0n) row
+dfb_rl:.diag.dfbetas .lm.fit[flip (4#1f;0 0 0 1f);1 2 5 9f];
+.tst.assert["dfbetas leverage-1 rank loss row is 0n";all null dfb_rl 3];
+/ Downstream diagnostics scale invariance at 1e160 * y (cooks, dffits, residual_data, aic/bic)
+m_sc_base:.lm.fit[enlist each 4#1f;1 2 3 4f];
+m_sc_big:.lm.fit[enlist each 4#1f;1e160*1 2 3 4f];
+.tst.assert_approx["cooks_distance scaled y=1e160";.diag.cooks_distance m_sc_big;.diag.cooks_distance m_sc_base;1e-12];
+.tst.assert_approx["dffits scaled y=1e160";.diag.dffits m_sc_big;.diag.dffits m_sc_base;1e-12];
+.tst.assert_approx["residual_data std_residuals scaled y=1e160";(.diag.residual_data m_sc_big)`std_residuals;(.diag.residual_data m_sc_base)`std_residuals;1e-12];
+.tst.assert["aic scaled y=1e160 finite";(not null .diag.aic m_sc_big) and 0w>abs .diag.aic m_sc_big];
+.tst.assert["bic scaled y=1e160 finite";(not null .diag.bic m_sc_big) and 0w>abs .diag.bic m_sc_big];
 
 / VIF length = p - 1 (excludes intercept)
 vifs:.diag.vif mdl;
@@ -202,11 +245,35 @@ m_het4:.lm.fit[(32#enlist 1 -1f),32#enlist 1 1f;(32#1 -1f),(1f+4e-15)*32#1 -1f];
 bp_het4:.diag.breusch_pagan m_het4;
 .tst.assert_approx["breusch_pagan 4e-15 step statistic";bp_het4`statistic;64f;1e-10];
 .tst.assert_equal["breusch_pagan 4e-15 step df";bp_het4`df;1];
-.tst.assert_approx["breusch_pagan 4e-15 step p_value";bp_het4`p_value;1.2441921148543513e-15;1e-12];
+.tst.assert_approx["breusch_pagan 4e-15 step p_value rel_err";(bp_het4`p_value)%1.2441921148543513e-15;1f;1e-10];
 wh_het4:.diag.white_test m_het4;
 .tst.assert_approx["white_test 4e-15 step statistic";wh_het4`statistic;64f;1e-10];
 .tst.assert_equal["white_test 4e-15 step df";wh_het4`df;1];
-.tst.assert_approx["white_test 4e-15 step p_value";wh_het4`p_value;1.2441921148543513e-15;1e-12];
+.tst.assert_approx["white_test 4e-15 step p_value rel_err";(wh_het4`p_value)%1.2441921148543513e-15;1f;1e-10];
+/ Exact constant and linear fits must not trigger false heteroskedasticity (P3-10)
+x20_ex:"f"$til 20;
+m_ex_c:.lm.fit[flip (20#1f;x20_ex);20#3.7f];
+.tst.assert_equal["breusch_pagan exact const y stat=0";(.diag.breusch_pagan m_ex_c)`statistic;0f];
+.tst.assert_equal["white_test exact const y stat=0";(.diag.white_test m_ex_c)`statistic;0f];
+m_ex_l:.lm.fit[flip (20#1f;x20_ex);1f+2f*x20_ex];
+.tst.assert_equal["breusch_pagan exact linear y stat=0";(.diag.breusch_pagan m_ex_l)`statistic;0f];
+.tst.assert_equal["white_test exact linear y stat=0";(.diag.white_test m_ex_l)`statistic;0f];
+/ Homoskedastic u centering must not fabricate signal via avg u rounding (P3-11)
+s_hom:1f+2.220446049250313e-16;
+m_hom:.lm.fit[flip (120#1f;(60#-1f),60#1f);120#(1 -1 1 -1f,s_hom,neg s_hom)];
+.tst.assert_approx["breusch_pagan homoskedastic shifted-u stat=0";(.diag.breusch_pagan m_hom)`statistic;0f;1e-12];
+.tst.assert_approx["white_test homoskedastic shifted-u stat=0";(.diag.white_test m_hom)`statistic;0f;1e-12];
+/ Non-finite residuals in synthetic model dict must raise invalid_arg (P3-02)
+m_rnan:.lm.fit[flip (6#1f;1 2 3 4 5 6f);2 3 5 4 6 8f];
+m_rnan[`residuals]:(1f;-1f;0n;2f;-2f;0f);
+.tst.assert_equal["breusch_pagan rejects 0n residuals";.tst._throws_msg {.diag.breusch_pagan m_rnan};"invalid_arg: residuals must be finite"];
+.tst.assert_equal["white_test rejects 0n residuals";.tst._throws_msg {.diag.white_test m_rnan};"invalid_arg: residuals must be finite"];
+/ White test translation invariance: x -> 1e8 + x preserves df and statistic (P3-13)
+x7_tr:-3 -2 -1 0 1 2 3f;
+wh_tr0:.diag.white_test .lm.fit[flip (7#1f;x7_tr);x7_tr*x7_tr];
+wh_tr1:.diag.white_test .lm.fit[flip (7#1f;1e8+x7_tr);x7_tr*x7_tr];
+.tst.assert_equal["white_test translation preserves df=2";wh_tr1`df;wh_tr0`df];
+.tst.assert_approx["white_test translation preserves statistic";wh_tr1`statistic;wh_tr0`statistic;1e-8];
 
 / white_test edge cases & validation
 wh_exact:.diag.white_test mdl_exact;

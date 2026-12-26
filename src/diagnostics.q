@@ -73,13 +73,16 @@
   kmax:n&pnz;
   vecs:();
   taus:`float$();
+  tol:0f;
   k:0;
   done:0b;
   while[(k<kmax) and not done;
     rem_cols:k _' k _ C;
     cnorms:.la._norm2 each rem_cols;
     best:first idesc cnorms;
-    if[0f=cnorms best; done:1b];
+    bnorm:cnorms best;
+    if[0=k; tol:((n|m)*1e-14)*bnorm];
+    if[(0f=bnorm) or (k>0) and bnorm<=tol; done:1b];
     if[not done;
       if[best>0;
         j:k+best;
@@ -90,18 +93,20 @@
       s:$[x[0]>=0f; nx; neg nx];
       v:x;
       v[0]:x[0]+s;
-      tau:2f%sum v*v;
-      vecs,:enlist v;
-      taus,:tau;
-      C[k]:(k#C k),(neg s),((n-1)-k)#0f;
-      if[k<pnz-1;
-        C:((k+1)#C),apply_h[k;v;tau;] each (k+1)_C];
-      k+:1]];
+      v2:sum v*v;
+      if[0f=v2; done:1b];
+      if[not done;
+        tau:2f%v2;
+        vecs,:enlist v;
+        taus,:tau;
+        C[k]:(k#C k),(neg s),((n-1)-k)#0f;
+        if[k<pnz-1;
+          C:((k+1)#C),apply_h[k;v;tau;] each (k+1)_C];
+        k+:1]]];
   steps:count taus;
   if[0=steps; :zero_qr];
   rdiag:abs {[C;i] C[i;i]}[C;] each til steps;
-  tol:((n|m)*1e-14)*first rdiag;
-  r:sum rdiag>tol;
+  r:`long$sum rdiag>tol;
   if[0=r; :zero_qr];
   Qcols:{[n;i] z:n#0f; z[i]:1f; z}[n;] each til r;
   kk:r-1;
@@ -137,11 +142,39 @@
   perm:qr`perm;
   cmax:qr`cmax;
   sn:qr`sn;
-  bp:.lm._triu_solve[R;(flip Q) mmu yf];
-  beta:p#0f;
-  beta[perm]:(bp%sn perm)%cmax perm;
-  fitted:Xf mmu beta;
-  resid:yf-fitted;
+  colsX:flip Xf;
+  const_idx:where .diag._const_cols colsX;
+  has_const:$[0<count const_idx; 1b; p=(.lm._qr_piv (n#1f),'Xf)`rank];
+  spread:(max yf)-min yf;
+  is_const_y:0f=spread;
+  use_shift:(not is_const_y) and (0<count const_idx) and (0w>abs spread) and (max abs yf)>100f*spread;
+  y0:$[use_shift; first yf; 0f];
+  ys:$[use_shift; yf-y0; yf];
+  $[is_const_y and 0<count const_idx;
+    [ic:first const_idx;
+     beta:p#0f;
+     beta[ic]:(first yf)%first colsX ic;
+     fitted:yf;
+     resid:n#0f];
+    [ym:max abs ys;
+     qty:$[ym>0f; (flip Q) mmu ys%ym; p#0f];
+     bp:.lm._triu_solve[R;qty];
+     b0:bp%sn perm;
+     cm:cmax perm;
+     by0:b0*ym;
+     beta:p#0f;
+     beta[perm]:{[b;by;y;c] $[(abs by) within 2.225074e-308 1e308; by%c; 0w>abs y%c; b*y%c; (b%c)*y]}'[b0;by0;p#ym;cm];
+     fb:Xf mmu beta;
+     fitted_s:$[any (null fb) or 0w=abs fb; $[ym>0f; ym*Q mmu qty; n#0f]; fb];
+     resid:ys-fitted_s;
+     if[use_shift;
+       ic:first const_idx;
+       beta[ic]+:y0%first colsX ic;
+       fitted:y0+fitted_s];
+     if[not use_shift; fitted:fitted_s];
+     if[(is_const_y and has_const) or (ym>0f) and (max abs resid)<=((p+1)*1e-15)*ym;
+       resid:n#0f;
+       fitted:yf]]];
   / Hat matrix diagonal: H = Q Q^T, so h_i = ||Q_i||^2 without forming (X'X)^-1.
   H_diag:sum each Q*Q;
   / (X'X)^-1 = U U^T where U[perm[i]] = (Rinv[i] / sn[perm[i]]) / cmax[perm[i]].
@@ -150,7 +183,7 @@
   U[perm]:(Rinv%sn perm)%cmax perm;
   XtX_inv:U mmu flip U;
   rss:sum resid*resid;
-  tss:$[0f=(max yf)-min yf; 0f; sum (yf-avg yf) xexp 2];
+  tss:$[is_const_y; 0f; use_shift; sum (ys-avg ys) xexp 2; sum (yf-avg yf) xexp 2];
   `X`y`beta`residuals`fitted`leverage`n`p`rss`tss`XtX_inv!(Xf;yf;beta;resid;fitted;H_diag;n;p;rss;tss;XtX_inv)
  };
 
@@ -188,6 +221,9 @@
 / 2. Influential Observations
 /=============================================================================
 
+/ Scale residuals by max|e|; returns (scale; e_scaled) to avoid rss overflow/underflow.
+.diag._scaled_resid:{[resid] s:max abs resid; (s; $[s>0f; resid%s; resid])};
+
 / Cook's distance per observation. Uses internal (in-sample) MSE:
 /   D_i = (r_i^2 / p) * h_i / (1 - h_i)
 / where r_i is the internally studentized residual:
@@ -197,8 +233,9 @@
   h:model`leverage;
   p:model`p;
   n:model`n;
-  mse:(model`rss)%n-p;
-  std_resid:resid%sqrt mse*1f-h;
+  es:last .diag._scaled_resid resid;
+  mse:(sum es*es)%n-p;
+  std_resid:es%sqrt mse*1f-h;
   ((std_resid*std_resid)%p)*h%1f-h
  };
 
@@ -214,13 +251,12 @@
   h:model`leverage;
   p:model`p;
   n:model`n;
-  rss:model`rss;
-  mse:rss%n-p;
-  / External studentized variance per observation
-  ei2_over_1mh:(resid*resid)%1f-h;
-  sigma_ext_sq:((n-p)*mse)-ei2_over_1mh;
-  sigma_ext_sq%:(n-p)-1f;
-  r_ext:resid%sqrt sigma_ext_sq*1f-h;
+  if[1>=n-p; :n#0n];
+  es:last .diag._scaled_resid resid;
+  rss_s:sum es*es;
+  ei2_over_1mh:(es*es)%1f-h;
+  sigma_ext_sq:(0f|rss_s-ei2_over_1mh)%(n-p)-1f;
+  r_ext:es%sqrt sigma_ext_sq*1f-h;
   r_ext*sqrt h%1f-h
  };
 
@@ -234,17 +270,40 @@
   h:model`leverage;
   p:model`p;
   n:model`n;
-  me:max abs resid;
-  es:$[me>0f; resid%me; resid];
+  if[1>=n-p; :n#enlist p#0n];
+  sr:.diag._scaled_resid resid;
+  s0:sr 0;
+  es:sr 1;
   rss_s:sum es*es;
   ei2_over_1mh:(es*es)%1f-h;
-  sigma_ext:sqrt (0f|rss_s-ei2_over_1mh)%(n-p)-1f;
+  diff:rss_s-ei2_over_1mh;
+  sigma_ext:sqrt (0f|diff)%(n-p)-1f;
   qr:.lm._qr_piv X;
   Q:qr`Q;
   Rinv:flip .lm._triu_solve[qr`R;] each .la.eye p;
   W:p#enlist p#0f;
   W[qr`perm]:Rinv%.la._norm2 each Rinv;
-  (Q mmu flip W)*es%(1f-h)*sigma_ext
+  out:(Q mmu flip W)*es%(1f-h)*sigma_ext;
+  if[(rss_s>0f) and `y in key model;
+    bad:where ((1f-h)<=1e-12) or diff<=1e-12*rss_s;
+    if[0<count bad;
+      yf:model`y;
+      k:0;
+      while[k<count bad;
+        i:bad k;
+        idx:(til n) except i;
+        qri:.lm._qr_piv X idx;
+        if[p>qri`rank; out[i]:p#0n];
+        if[p=qri`rank;
+          yi:yf idx;
+          sy:max abs yi;
+          yis:$[sy>0f; yi%sy; yi];
+          ri:yis-.lm._qr_proj[qri`Q;yis];
+          sig_del:sqrt (sum ri*ri)%(n-p)-1f;
+          sig_u:$[0f=sig_del; 0f; sig_del*sy%s0];
+          out[i]:((W mmu Q i)*es i)%(1f-h i)*sig_u];
+        k+:1]]];
+  out
  };
 
 /=============================================================================
@@ -300,16 +359,26 @@
 / Boolean mask of explicit non-zero constant columns in column-list colsX.
 .diag._const_cols:{[colsX] {(0f=(max x)-min x) and 0f<>first x} each colsX};
 
-/ Scale residuals by max|e| before squaring so e^2 cannot overflow/underflow.
-.diag._scaled_sq:{[e] me:max abs e; $[me>0f; {x*x} e%me; (count e)#0f]};
+/ Validate finite numeric residuals and scale by max|e| before squaring.
+.diag._scaled_sq:{[e]
+  .diag.validate[(.diag._is_num_vec e) and not .diag._has_int_inf e;"residuals must be a finite numeric vector"];
+  ef:"f"$e;
+  .diag.validate[not any (null ef) or 0w=abs ef;"residuals must be finite"];
+  me:max abs ef;
+  $[me>0f; {x*x} ef%me; (count ef)#0f]
+ };
 
 / Centered R^2 of auxiliary regression u ~ Q, clamped to [0, 1] (0 when u is constant).
+/ Shifts u by first u before centering to avoid avg-rounding phantom signals.
 .diag._aux_rsq:{[Q;u]
   if[0f=(max u)-min u; :0f];
-  uc:u-avg u;
-  d:uc-.lm._qr_proj[Q;uc];
+  du:u-first u;
+  uc:du-avg du;
   tss:sum uc*uc;
-  $[tss<=0f; 0f; 0f|1f&1f-(sum d*d)%tss]
+  if[tss<=0f; :0f];
+  qtu:(flip Q) mmu uc;
+  rsq:(sum qtu*qtu)%tss;
+  $[rsq<=1e-28; 0f; 1f&rsq]
  };
 
 / Breusch-Pagan LM test, Koenker's studentized form.
@@ -348,7 +417,16 @@
   .diag.validate[.diag._has_const X;"white_test requires a constant in X"];
   nonconst:where not is_const;
   .diag.validate[0<count nonconst;"white_test requires at least one non-constant predictor"];
-  nc_scaled:{s:max abs x; $[s>0f; x%s; x]} each colsX nonconst;
+  / Center (overflow-safe) before scaling so polynomial span is translation-invariant
+  center_scale:{[x]
+    sc:$[4e307<max abs x; 0.25f; 1f];
+    xs:sc*x;
+    d:xs-first xs;
+    d-:avg d;
+    s:max abs d;
+    $[s>0f; d%s; d]
+   };
+  nc_scaled:center_scale each colsX nonconst;
   sq_cols:{x*x} each nc_scaled;
   pairs:();
   cn:count nc_scaled;
@@ -382,16 +460,14 @@
 / 6. Model Selection Criteria
 /=============================================================================
 
-/ True iff X has an explicit non-zero constant column or spans the vector of 1s.
+/ True iff X has an explicit non-zero constant column or spans the vector of 1s
+/ (rank([1, X]) == rank(X), matching statsmodels ModelData._handle_constant).
 .diag._has_const:{[X]
-  colsX:flip "f"$X;
-  if[any .diag._const_cols colsX; :1b];
-  n:count X;
-  qr:.lm._qr_piv X;
-  if[0=qr`rank; :0b];
-  ones:n#1f;
-  res:ones-.lm._qr_proj[qr`Q;ones];
-  (.la._norm2 res)<=1e-10*sqrt n
+  Xf:"f"$X;
+  if[any .diag._const_cols flip Xf; :1b];
+  n:count Xf;
+  r:(.lm._qr_piv Xf)`rank;
+  $[0=r; 0b; r=(.lm._qr_piv (n#1f),'Xf)`rank]
  };
 
 / R^2 and adjusted R^2. Uses centered TSS and (n - 1) when X contains a
@@ -407,11 +483,14 @@
   tss:$[kc>0f; model`tss; sum yf*yf];
   rt:$[(tss>=1e-300) and (tss<0w) and (rss>=1e-300) and rss<0w; rss%tss;
     `residuals in key model;
-    [mu:$[0w=abs sum yf; sum yf%count yf; avg yf];
-     yt:$[kc>0f; yf-mu; yf];
+    [sc:$[4e307<max abs yf; 0.25f; 1f];
+     ys:sc*yf;
+     es:sc*model`residuals;
+     mu:$[0w=abs sum ys; sum ys%count ys; avg ys];
+     yt:$[kc>0f; ys-mu; ys];
      s:max abs yt;
      if[s<=0f; :`rsq`adj_rsq!(0n;0n)];
-     q:(.la._norm2 (model`residuals)%s)%.la._norm2 yt%s;
+     q:(.la._norm2 es%s)%.la._norm2 yt%s;
      q*q];
     tss<=0f; :`rsq`adj_rsq!(0n;0n);
     rss%tss];
@@ -422,10 +501,12 @@
 /   ll = -n/2 * (log(2*pi) + 1 + log(RSS / n))
 .diag._loglike:{[model]
   n:model`n;
-  rss:model`rss;
-  / log(2*pi) ~= 1.8378770664093453
   c2pi:log 2f*acos -1f;
-  (neg n%2f)*(c2pi+1f)+log rss%n
+  log_rss_n:$[`residuals in key model;
+    [sr:.diag._scaled_resid model`residuals; s:sr 0; es:sr 1;
+     $[0f=s; -0w; (2f*log s)+log (sum es*es)%n]];
+    log (model`rss)%n];
+  (neg n%2f)*(c2pi+1f)+log_rss_n
  };
 
 / AIC matching statsmodels: AIC = -2 * ll + 2 * p, where p is the parameter
@@ -453,8 +534,9 @@
   h:model`leverage;
   n:model`n;
   p:model`p;
-  mse:(model`rss)%n-p;
-  std_resid:resid%sqrt mse*1f-h;
+  es:last .diag._scaled_resid resid;
+  mse:(sum es*es)%n-p;
+  std_resid:es%sqrt mse*1f-h;
   cooks:.diag.cooks_distance model;
   ([] fitted:fitted; residuals:resid; std_residuals:std_resid; leverage:h; cooks_d:cooks)
  };
