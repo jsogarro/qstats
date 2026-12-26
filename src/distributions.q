@@ -649,14 +649,12 @@
 /=============================================================================
 
 / Binomial PMF in log space: C(n, k) * p^k * (1-p)^(n-k).
+/ Point mass at k = 0 when p = 0 and at k = n when p = 1.
 .dist.dbinom:{[kk;nn;pp]
   .dist.validate[nn>=0;"n must be non-negative"];
   .dist.validate[(pp>=0f) and pp<=1f;"p must be in [0, 1]"];
-  lnbinom:(.special.lgamma 1f+nn)-(.special.lgamma 1f+kk)+.special.lgamma 1f+nn-kk;
-  / The above is wrong with right-assoc: rewrite as (.special.lgamma 1f+nn)
-  / minus the sum of the two other lgammas.
-  lnbinom:(.special.lgamma 1f+nn)-(.special.lgamma 1f+kk)+(.special.lgamma 1f+nn-kk);
-  / Still right-assoc; explicit parens:
+  if[pp=0f; :?[null kk; 0n; ?[kk=0f; 1f; 0f]]];
+  if[pp=1f; :?[null kk; 0n; ?[kk=nn; 1f; 0f]]];
   lnbinom:((.special.lgamma 1f+nn)-(.special.lgamma 1f+kk))-(.special.lgamma 1f+nn-kk);
   lnp:(kk*log pp)+(nn-kk)*log 1f-pp;
   exp lnbinom+lnp
