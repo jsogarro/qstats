@@ -1381,6 +1381,209 @@ def gen_dist_extra():
     print(f"  dist_extra.json: {n_groups} groups across {n_dists} distributions")
 
 
+def gen_numdiff_root():
+    """Generate reference values for numerical differentiation and 1D root/min."""
+    import scipy.optimize as opt
+    import statsmodels.tools.numdiff as nd
+    import statsmodels.tools.rootfinding as rf
+
+    data = {}
+
+    # ---------- Numerical differentiation ----------
+    quad_A = np.array([[4.0, 1.0, -2.0], [1.0, 3.0, 0.5], [-2.0, 0.5, 5.0]])
+    quad_b = np.array([1.0, -2.0, 3.0])
+    quad_c = 7.0
+
+    def f_quad(x):
+        x = np.asarray(x, dtype=float)
+        return float(0.5 * x @ quad_A @ x - quad_b @ x + quad_c)
+
+    def f_rosen(x):
+        x = np.asarray(x, dtype=float)
+        return float((1.0 - x[0]) ** 2 + 100.0 * (x[1] - x[0] ** 2) ** 2)
+
+    # Deterministic logistic regression NLL (20 obs, 3 predictors incl. intercept)
+    idx = np.arange(1, 21, dtype=float)
+    logit_X = np.column_stack([
+        np.ones(20),
+        np.sin(idx * 0.45),
+        np.cos(idx * 0.30) - 0.25,
+    ])
+    logit_y = np.array([
+        1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0,
+        0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0,
+    ])
+
+    def f_logit(beta):
+        beta = np.asarray(beta, dtype=float)
+        eta = logit_X @ beta
+        return float(np.sum(np.log1p(np.exp(eta)) - logit_y * eta))
+
+    def f_vec(x):
+        x = np.asarray(x, dtype=float)
+        return np.array([
+            x[0] ** 2 + x[1] * x[2],
+            math.sin(x[0]) * math.exp(x[1]) - x[2],
+            x[0] * (x[1] ** 2) + math.cos(x[2]),
+            x[0] - 2.0 * x[1] + 3.0 * x[2],
+        ])
+
+    def f_vec1(x):
+        x0 = float(np.asarray(x, dtype=float)[0])
+        return np.array([x0 ** 2, math.sin(x0), math.exp(x0)])
+
+    def f_scalar1(x):
+        x0 = float(np.asarray(x, dtype=float)[0])
+        return float(x0 ** 3 - 2.0 * x0)
+
+    def _numdiff_scalar_bundle(fn, x_list, eps_custom=None):
+        xv = np.array(x_list, dtype=float)
+        h1, g1 = nd.approx_hess1(xv, fn, return_grad=True)
+        h2, g2 = nd.approx_hess2(xv, fn, return_grad=True)
+        h3 = nd.approx_hess3(xv, fn)
+        entry = {
+            "x": x_list,
+            "fprime_fwd": np.atleast_1d(nd.approx_fprime(xv, fn, centered=False)).ravel().tolist(),
+            "fprime_ctr": np.atleast_1d(nd.approx_fprime(xv, fn, centered=True)).ravel().tolist(),
+            "hess1": h1.tolist(),
+            "hess1_grad": g1.tolist(),
+            "hess2": h2.tolist(),
+            "hess2_grad": g2.tolist(),
+            "hess3": h3.tolist(),
+        }
+        if eps_custom is not None:
+            entry["eps_custom"] = eps_custom
+            entry["fprime_fwd_eps"] = np.atleast_1d(
+                nd.approx_fprime(xv, fn, epsilon=eps_custom, centered=False)
+            ).ravel().tolist()
+            entry["fprime_ctr_eps"] = np.atleast_1d(
+                nd.approx_fprime(xv, fn, epsilon=eps_custom, centered=True)
+            ).ravel().tolist()
+            entry["hess1_eps"] = nd.approx_hess1(xv, fn, epsilon=eps_custom).tolist()
+            entry["hess2_eps"] = nd.approx_hess2(xv, fn, epsilon=eps_custom).tolist()
+            entry["hess3_eps"] = nd.approx_hess3(xv, fn, epsilon=eps_custom).tolist()
+        return entry
+
+    data["numdiff"] = {
+        "quad_params": {"A": quad_A.tolist(), "b": quad_b.tolist(), "c": quad_c},
+        "logit_data": {"X": logit_X.tolist(), "y": logit_y.tolist()},
+        "quad_pt": _numdiff_scalar_bundle(f_quad, [1.5, -0.5, 2.0], eps_custom=1e-4),
+        "quad_zero": _numdiff_scalar_bundle(
+            f_quad, [0.0, 0.0, 0.0], eps_custom=[1e-4, 2e-4, 5e-5]
+        ),
+        "rosen_off": _numdiff_scalar_bundle(f_rosen, [-1.2, 1.0]),
+        "rosen_min": _numdiff_scalar_bundle(f_rosen, [1.0, 1.0]),
+        "logit_pt": _numdiff_scalar_bundle(f_logit, [0.1, -0.3, 0.5]),
+        "logit_zero": _numdiff_scalar_bundle(f_logit, [0.0, 0.0, 0.0]),
+        "scalar_1d": _numdiff_scalar_bundle(f_scalar1, [1.5], eps_custom=1e-3),
+        "jacobian_4x3": {
+            "x": [0.7, -0.4, 1.2],
+            "fwd": nd.approx_fprime(np.array([0.7, -0.4, 1.2]), f_vec, centered=False).tolist(),
+            "ctr": nd.approx_fprime(np.array([0.7, -0.4, 1.2]), f_vec, centered=True).tolist(),
+            "eps": 1e-5,
+            "fwd_eps": nd.approx_fprime(
+                np.array([0.7, -0.4, 1.2]), f_vec, epsilon=1e-5, centered=False
+            ).tolist(),
+            "ctr_eps": nd.approx_fprime(
+                np.array([0.7, -0.4, 1.2]), f_vec, epsilon=1e-5, centered=True
+            ).tolist(),
+        },
+        "jacobian_3x1": {
+            "x": [0.8],
+            "fwd": nd.approx_fprime(np.array([0.8]), f_vec1, centered=False).tolist(),
+            "ctr": nd.approx_fprime(np.array([0.8]), f_vec1, centered=True).tolist(),
+        },
+    }
+
+    # ---------- Brent 1D root finding ----------
+    brent_specs = [
+        ("cubic", lambda x: x ** 3 - x - 2.0, 1.0, 2.0),
+        ("trig", lambda x: math.cos(x) - x, 0.0, 1.0),
+        ("exp_shift", lambda x: math.exp(x) - 5.0, 0.0, 3.0),
+        ("reversed_bracket", lambda x: 3.0 - x ** 2, 3.0, 1.0),
+        ("endpoint_lo", lambda x: x - 2.0, 2.0, 5.0),
+        ("endpoint_hi", lambda x: x - 2.0, 0.0, 2.0),
+        ("near_zero", lambda x: math.sin(x) + 0.5 * x - 1e-7, -1.0, 1.0),
+        ("large_root", lambda x: x - 12345.6789, 0.0, 20000.0),
+        ("steep_exp", lambda x: math.exp(10.0 * x) - 100.0, 0.0, 1.0),
+    ]
+    brent_cases = []
+    for name, fn, lo, hi in brent_specs:
+        root, res = opt.brentq(fn, lo, hi, xtol=1e-12, maxiter=100, full_output=True)
+        brent_cases.append({
+            "name": name,
+            "lo": lo,
+            "hi": hi,
+            "x": float(root),
+            "fval": float(fn(root)),
+            "converged": bool(res.converged),
+            "iterations": int(res.iterations),
+        })
+    data["brent"] = brent_cases
+
+    # ---------- brentq_expanding ----------
+    bqe_specs = [
+        ("inc_pos", lambda x: x - 25.5, {}),
+        ("inc_neg", lambda x: x + 42.75, {}),
+        ("dec_pos", lambda x: 18.25 - x, {}),
+        ("dec_neg", lambda x: -33.5 - x, {}),
+        ("fixed_low_log", lambda x: math.log(x) - 3.5, {"low": 0.1, "start_upp": 2.0}),
+        ("fixed_upp_exp", lambda x: math.exp(x) - 0.001, {"upp": 0.0, "start_low": -1.0}),
+        ("explicit_dec", lambda x: 100.0 - x ** 3, {"increasing": False, "xtol": 1e-8}),
+        ("symmetric_zero", lambda x: x ** 2 - 9.0, {}),
+        ("custom_factor", lambda x: x - 500.25, {"factor": 2.0, "xtol": 1e-10}),
+        ("both_bounds", lambda x: x ** 3 - 8.0, {"low": 0.0, "upp": 5.0, "xtol": 1e-10}),
+    ]
+    bqe_cases = []
+    for name, fn, kwargs in bqe_specs:
+        val, info = rf.brentq_expanding(fn, full_output=True, **kwargs)
+        bqe_cases.append({
+            "name": name,
+            "opts": kwargs,
+            "x": float(val),
+            "fval": float(fn(val)),
+            "converged": bool(info.converged),
+            "iterations_expand": int(info.iterations_expand),
+            "start_bounds": [float(info.start_bounds[0]), float(info.start_bounds[1])],
+            "brentq_bounds": [float(info.brentq_bounds[0]), float(info.brentq_bounds[1])],
+            "increasing": None if info.increasing is None else bool(info.increasing),
+        })
+    data["brentq_expanding"] = bqe_cases
+
+    # ---------- 1D bounded minimisation (.opt.min1) ----------
+    min1_specs = [
+        ("quad_interior", lambda x: (x - 2.3) ** 2 + 1.0, 0.0, 5.0),
+        ("trig_unimodal", lambda x: -math.sin(x), 0.0, math.pi),
+        ("skewed_exp", lambda x: math.exp(x) - 3.0 * x, -2.0, 4.0),
+        ("skewed_log", lambda x: x * math.log(x) - x, 0.05, 5.0),
+        ("boundary_left", lambda x: (x + 2.0) ** 2, 0.0, 5.0),
+        ("boundary_right", lambda x: (x - 10.0) ** 2, 0.0, 5.0),
+        ("steep_asym", lambda x: (x - 1.7) ** 2 + 0.1 * math.exp(2.0 * x), -1.0, 3.0),
+        ("narrow_sym", lambda x: math.cos(x) + 0.5 * x ** 2, -0.5, 0.5),
+    ]
+    min1_cases = []
+    for name, fn, lo, hi in min1_specs:
+        res = opt.minimize_scalar(
+            fn, bounds=(lo, hi), method="bounded", options={"xatol": 1e-8, "maxiter": 500}
+        )
+        min1_cases.append({
+            "name": name,
+            "lo": lo,
+            "hi": hi,
+            "x": float(res.x),
+            "fval": float(res.fun),
+            "converged": bool(res.success),
+            "iterations": int(res.nit),
+        })
+    data["min1"] = min1_cases
+
+    _write_json("numdiff_root.json", data)
+    print(
+        f"  numdiff_root.json: {len(brent_cases)} brent, "
+        f"{len(bqe_cases)} brentq_expanding, {len(min1_cases)} min1, 9 numdiff cases"
+    )
+
+
 if __name__ == "__main__":
     print("Generating qstats reference values...")
     with tempfile.TemporaryDirectory(dir=OUT_DIR) as tmp:
@@ -1395,6 +1598,7 @@ if __name__ == "__main__":
             gen_nonparam()
             gen_diagnostics()
             gen_dist_extra()
+            gen_numdiff_root()
         finally:
             _ACTIVE_DIR = OUT_DIR
         for staged in sorted(stage.glob("*.json")):
