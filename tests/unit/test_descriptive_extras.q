@@ -68,6 +68,8 @@ ct2:.desc.crosstab[xx2;yy2];
 .tst.assert_throws["quantile empty";{.desc.quantile_scalar[`float$();0.5]}];
 .tst.assert_throws["trimmed_mean trim>=0.5";{.desc.trimmed_mean[1 2 3 4f;0.5]}];
 .tst.assert_throws["trimmed_mean trim<0";{.desc.trimmed_mean[1 2 3 4f;-0.1]}];
+.tst.assert_throws["trimmed_mean empty float[]";{.desc.trimmed_mean[`float$();0.1]}];
+.tst.assert_throws["trimmed_mean empty general list";{.desc.trimmed_mean[();0f]}];
 .tst.assert_throws["cv with mean=0";{.desc.cv -1 0 1f}];
 .tst.assert_throws["cov length mismatch";{.desc.cov[1 2 3f;1 2f]}];
 .tst.assert_throws["cor length mismatch";{.desc.cor[1 2 3f;1 2f]}];
