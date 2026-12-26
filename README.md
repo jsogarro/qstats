@@ -62,9 +62,10 @@ See [one-sided alternatives](docs/api-reference.md#one-sided-alternatives) for t
 
 qstats is plain q source: install it by putting the files where your project can `\l` them. Requires kdb+ 3.5+ (64-bit recommended).
 
-There are two entry points. They define the same namespaces.
+There are three entry points. They define the same namespaces.
 
-- `src/load.q` loads the modules from its own directory, whatever the working directory is. This is tested on kdb+ 4.1 on Linux. It also prints a function summary.
+- `src/load.q` loads the modules from its own directory, whatever the working directory is. This is tested on kdb+ 4.1 on Linux and PeachQ 0.94. It prints a function summary unless `QSTATS_QUIET` is set to a non-empty value other than `0`.
+- `init.q` is the KDB-X / PeachQ module entry (``use`qstats``). It loads `src/load.q` quietly and exports all seven namespaces (`la`, `special`, `dist`, `desc`, `htest`, `lm`, `diag`).
 - `qstats.q` is the whole library in one file, attached to each release. It loads no other file and prints nothing.
 
 ### Git submodule, pinned to a tag
@@ -142,6 +143,21 @@ git clone --branch v1.1.0 https://github.com/jsogarro/qstats.git "${QHOME:?set Q
 
 `QHOME` has to be set in your shell for these commands. q itself uses the `q` directory under your home directory when it is not set.
 
+### Module path (PeachQ / KDB-X)
+
+Place the repository under a directory on `QPATH` so `use` resolves `init.q`:
+
+```bash
+git clone --branch v1.1.0 https://github.com/jsogarro/qstats.git "${QPATH:?set QPATH to your module directory}/qstats"
+```
+
+```q
+qs:use`qstats
+qs.dist.pnorm[1.96; 0f; 1f]
+```
+
+``use`qstats`` loads quietly (no banner), defines the global namespaces, and returns a dictionary mapping each namespace name (`la`, `special`, `dist`, `desc`, `htest`, `lm`, `diag`) to its namespace.
+
 ### Pinning and upgrading
 
 | Method | The pin is | Upgrade |
@@ -150,6 +166,7 @@ git clone --branch v1.1.0 https://github.com/jsogarro/qstats.git "${QHOME:?set Q
 | Release download | the file you committed; its first line names the version | download the new `qstats.q`, check the checksum, replace the file, commit |
 | Source archive | the tree in `lib/qstats`; its `CHANGELOG.md` names the version | `rm -rf lib/qstats`, then the commands above with the new tag, commit |
 | QHOME | whatever is installed on that machine | replace `$QHOME/qstats.q`, or `git -C "$QHOME/qstats" fetch --tags && git -C "$QHOME/qstats" checkout v1.2.0` |
+| QPATH module | the checkout under `$QPATH/qstats` | `git -C "$QPATH/qstats" fetch --tags && git -C "$QPATH/qstats" checkout v1.2.0` |
 
 Versions follow semantic versioning; `CHANGELOG.md` lists what each one changes. v1.1.0 is the first version that loads from outside its own directory.
 
