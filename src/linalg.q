@@ -38,44 +38,36 @@
   sum .la.diag mat
  };
 
-/ @desc Determinant of a matrix
-/ @param mat:float[][] — input matrix
+/ @desc Determinant of a square finite matrix via LU decomposition with partial pivoting
+/ @param mat:float[][] — non-empty square finite numeric matrix
 / @return float — determinant
 .la.det:{[mat]
-  / Use prd over diagonal of upper triangular matrix from QR or LU decomposition
-  / For simplicity, use inv and recover det from product formula
-  / det(A) = 1/det(inv(A))
-  / But this is numerically unstable. Better approach: use eigenvalues
-  / For small matrices, use cofactor expansion
-  n:count mat;
-  /
-  / Base cases
-  if[n=1;:first first mat];
-  if[n=2;:(mat[0;0]*mat[1;1]) - mat[0;1]*mat[1;0]];
-  /
-  / For larger matrices, use LU-like approach via inv
-  / Since q doesn't have built-in LU, use formula: det(A) * det(inv(A)) = 1
-  / So det(A) = 1 / det(inv(A))
-  / But this is circular. Instead, use eigenvalue product or numerical method.
-  /
-  / Simple approach: use inv to get inverse, then compute det via trace of log
-  / Actually, we can use the identity: det(A) = prd(eigenvalues)
-  / But q doesn't have eig. Let's use a numerical trick:
-  / det(A) can be approximated by prd diag of upper triangular from QR
-  /
-  / For now, use recursive cofactor expansion (slow but correct)
-  d:0f;
-  j:0;
-  while[j<n;
-    / Cofactor expansion along first row
-    / det(A) = sum_j (-1)^j * A[0,j] * det(minor(A,0,j))
-    idx:(til n) where not (til n)=j;
-    minor:(1_mat)[;idx];
-    cofactor:mat[0;j] * .la.det minor;
-    d+:$[0=j mod 2;cofactor;neg cofactor];
-    j+:1;
-  ];
-  d
+  A:.la._check_sq_finite[mat;"det";"mat must be a square matrix";0b];
+  n:count A;
+  if[n=1; :A[0;0]];
+  if[n=2; :(A[0;0]*A[1;1])-A[0;1]*A[1;0]];
+  sgn:1f;
+  pivs:n#0f;
+  k:0;
+  while[k<n;
+    col:abs A[;0];
+    p:first idesc col;
+    if[0f=col p; :0f];
+    if[p<>0;
+      tmp:A 0; A[0]:A p; A[p]:tmp;
+      sgn:neg sgn];
+    ak:A[0;0];
+    pivs[k]:ak;
+    m:count A;
+    if[m>1;
+      mult:(1_A[;0])%ak;
+      tail:1_A 0;
+      A:(1_A)[;1_til m]-mult*\:tail];
+    k+:1];
+  res:sgn*prd pivs;
+  if[(0f=res) or 0w=abs res;
+    :(sgn*prd signum pivs)*exp sum log abs pivs];
+  res
  };
 
 / @desc Solve linear system Ax = b
