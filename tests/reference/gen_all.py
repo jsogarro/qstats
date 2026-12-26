@@ -23,22 +23,35 @@ OUT_DIR = Path(__file__).resolve().parent
 _ACTIVE_DIR = OUT_DIR
 
 
-def _reject_nan(obj):
-    if isinstance(obj, float) and math.isnan(obj):
-        raise ValueError("NaN not allowed in reference fixture")
-    if isinstance(obj, dict):
-        for v in obj.values():
-            _reject_nan(v)
-    elif isinstance(obj, list):
-        for v in obj:
-            _reject_nan(v)
+_ALLOWED_POS_INF_PATHS = frozenset({
+    "chisq.df_1.dchisq.y[0]",
+    "f.df_1_1.df.y[0]",
+})
 
 
-def _write_json(name, data, allow_inf=False):
-    if allow_inf:
-        _reject_nan(data)
+def _reject_nan(obj, allowed_pos_inf=frozenset(), path=""):
+    if isinstance(obj, (float, np.floating)):
+        val = float(obj)
+        if math.isnan(val):
+            raise ValueError(f"NaN not allowed in reference fixture at {path or '<root>'}")
+        if math.isinf(val):
+            if val > 0 and path in allowed_pos_inf:
+                return
+            raise ValueError(f"Infinity not allowed in reference fixture at {path or '<root>'}")
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            key_path = f"{path}.{k}" if path else str(k)
+            _reject_nan(k, allowed_pos_inf, f"{key_path}<key>")
+            _reject_nan(v, allowed_pos_inf, key_path)
+    elif isinstance(obj, (list, tuple)):
+        for idx, v in enumerate(obj):
+            _reject_nan(v, allowed_pos_inf, f"{path}[{idx}]")
+
+
+def _write_json(name, data, allowed_pos_inf=frozenset()):
+    _reject_nan(data, allowed_pos_inf=allowed_pos_inf)
     with (_ACTIVE_DIR / name).open("w") as f:
-        json.dump(data, f, indent=2, allow_nan=allow_inf)
+        json.dump(data, f, indent=2, allow_nan=bool(allowed_pos_inf))
 
 
 def alt_cases(inputs, ref):
@@ -234,7 +247,7 @@ def gen_distributions():
         }
     }
 
-    _write_json("distributions.json", data, allow_inf=True)
+    _write_json("distributions.json", data, allowed_pos_inf=_ALLOWED_POS_INF_PATHS)
     sys.stdout.write("  distributions.json: normal, chisq, chisq_small_df, t, F, uniform\n")
 
 
