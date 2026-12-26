@@ -1121,6 +1121,26 @@ def gen_diagnostics():
     data["jarque_bera"] = {"statistic": float(jb_res.statistic),
                            "df": 2, "p_value": float(jb_res.pvalue)}
 
+    # Ill-conditioned Longley dataset (cond(X) ~ 4.9e9): guards QR OLS precision
+    longley = sm.datasets.longley.load()
+    X_long = sm.add_constant(np.asarray(longley.exog, dtype=float))
+    y_long = np.asarray(longley.endog, dtype=float)
+    m_long = sm.OLS(y_long, X_long).fit()
+    infl_long = m_long.get_influence()
+    bp_long = het_breuschpagan(m_long.resid, X_long)
+    data["longley"] = {
+        "X": X_long.tolist(),
+        "y": y_long.tolist(),
+        "beta": m_long.params.tolist(),
+        "residuals": m_long.resid.tolist(),
+        "fitted": m_long.fittedvalues.tolist(),
+        "leverage": infl_long.hat_matrix_diag.tolist(),
+        "rss": float(m_long.ssr),
+        "cooks_distance": infl_long.cooks_distance[0].tolist(),
+        "breusch_pagan": {"statistic": float(bp_long[0]), "df": X_long.shape[1] - 1,
+                          "p_value": float(bp_long[1])},
+    }
+
     _write_json("diagnostics.json", data)
     print(f"  diagnostics.json: 1 dataset + {len(data) - 1} diagnostic groups")
 

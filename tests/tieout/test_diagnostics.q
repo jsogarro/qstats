@@ -97,3 +97,21 @@ jb_ref:ref`jarque_bera;
 rd:.diag.residual_data model;
 .tst.assert_equal["residual_data columns";cols rd;`fitted`residuals`std_residuals`leverage`cooks_d];
 .tst.assert["residual_data row count";(ds`n)=count rd];
+
+/ ----- Ill-conditioned Longley OLS tie-out (cond(X) ~ 4.9e9) -----
+-1 "\n.lm.fit on Longley:";
+lg:ref`longley;
+Xl:"f"$lg`X;
+yl:"f"$lg`y;
+ml:.lm.fit[Xl;yl];
+rel_max:{[a;e] max (abs a-e)%1e-12|abs e};
+.tst.assert_approx["longley beta rel_err";rel_max[`float$ml`beta;`float$lg`beta];0f;1e-8];
+.tst.assert_approx["longley residuals rel_err";rel_max[`float$ml`residuals;`float$lg`residuals];0f;1e-8];
+.tst.assert_approx["longley fitted rel_err";rel_max[`float$ml`fitted;`float$lg`fitted];0f;1e-8];
+.tst.assert_approx["longley leverage";`float$ml`leverage;`float$lg`leverage;1e-8];
+.tst.assert_approx["longley rss rel_err";(abs (`float$ml`rss)-`float$lg`rss)%`float$lg`rss;0f;1e-8];
+.tst.assert_approx["longley cooks_distance rel_err";rel_max[`float$.diag.cooks_distance ml;`float$lg`cooks_distance];0f;1e-8];
+bpl:.diag.breusch_pagan ml;
+bpl_ref:lg`breusch_pagan;
+.tst.assert_approx["longley breusch_pagan stat rel_err";(abs (`float$bpl`statistic)-`float$bpl_ref`statistic)%`float$bpl_ref`statistic;0f;1e-8];
+.tst.assert_approx["longley breusch_pagan p_value";`float$bpl`p_value;`float$bpl_ref`p_value;1e-8];
