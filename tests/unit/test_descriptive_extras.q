@@ -95,6 +95,8 @@ ct2:.desc.crosstab[xx2;yy2];
 .tst.assert_equal["trimmed_mean short 0Wh untrimmed -> 0w";.desc.trimmed_mean[1 2 0Wh;0f];0w];
 .tst.assert_equal["trimmed_mean mixed 0h +-0Wi trims infinities";.desc.trimmed_mean[(1f;-0Wi;0Wi);0.34];1f];
 .tst.assert_equal["trimmed_mean mixed 0h +-0Wh trims infinities";.desc.trimmed_mean[(1f;-0Wh;0Wh);0.34];1f];
+.tst.assert_approx["trimmed_mean avoids sum overflow at 1e308";(.desc.trimmed_mean[0 1e308 1e308 1.1e308;0.25])%1e308;1f;1e-15];
+.tst.assert_equal["trimmed_mean avoids overflow on symmetric +-1e308";.desc.trimmed_mean[-1e308 -1e308 1e308 1e308;0f];0f];
 .tst.assert_throws["cv with mean=0";{.desc.cv -1 0 1f}];
 .tst.assert_throws["cov length mismatch";{.desc.cov[1 2 3f;1 2f]}];
 .tst.assert_throws["cor length mismatch";{.desc.cor[1 2 3f;1 2f]}];

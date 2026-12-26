@@ -74,7 +74,9 @@
           "f"$a]} each v;
       "f"$v];
   k:`long$floor ("f"$tr)*n;
-  avg (asc s)[k+til n-2*k]
+  kept:(asc s)[k+til n-2*k];
+  m:max abs kept;
+  $[(m>0f) and m<0w; m*avg kept%m; avg kept]
  };
 
 /=============================================================================
