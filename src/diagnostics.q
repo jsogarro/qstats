@@ -292,20 +292,21 @@
  };
 
 / White's test: auxiliary regression includes original X plus squares and
-/ cross-products. LM = n * R^2 ~ chi^2(df) where df = (auxiliary cols - 1).
-/ Constructs X_aug = [X, X*X, X cross products of non-constant columns].
+/ pairwise cross-products of non-constant columns. Uses column-pivoted
+/ Householder QR so collinear auxiliary terms (e.g. 0/1 dummies where d^2 = d)
+/ and wide designs match statsmodels het_white with df = rank(X_aug) - 1.
 .diag.white_test:{[model]
   X:model`X;
   e:model`residuals;
   n:model`n;
   p:model`p;
-  / Identify non-intercept columns (those with non-zero variance)
-  colidx:til p;
-  is_const:{(min x)=max x} each flip X;
-  nonconst:colidx where not is_const;
-  / Squared columns (only for non-constant cols)
-  sq_cols:flip {x*x} each flip X[;nonconst];
-  / Pairwise cross products of non-constant columns
+  .diag.validate[p>=2;"white_test requires at least two columns including a constant"];
+  colsX:flip "f"$X;
+  is_const:{((min x)=max x) and 0f<>first x} each colsX;
+  .diag.validate[any is_const;"white_test requires a constant column in X"];
+  nonconst:where not is_const;
+  .diag.validate[0<count nonconst;"white_test requires at least one non-constant predictor"];
+  sq_cols:{x*x} each colsX nonconst;
   pairs:();
   cn:count nonconst;
   if[cn>1;
@@ -313,22 +314,20 @@
     while[i<cn-1;
       j:i+1;
       while[j<cn;
-        pairs,:enlist (X[;nonconst[i]])*X[;nonconst[j]];
+        pairs,:enlist (colsX nonconst i)*colsX nonconst j;
         j+:1];
-      i+:1];
-   ];
-  X_aug:$[count pairs;
-    X,'sq_cols,'flip pairs;
-    X,'sq_cols];
+      i+:1]];
+  X_aug:flip colsX,sq_cols,pairs;
+  qr:.lm._qr_piv X_aug;
+  df:(qr`rank)-1;
+  .diag.validate[df>0;"white_test auxiliary design has zero model degrees of freedom"];
+  Q:qr`Q;
   u2:e*e;
-  XtX_aug_inv:"f"$inv .la.crossprod X_aug;
-  b_aux:XtX_aug_inv mmu (flip X_aug) mmu u2;
-  fit_aux:X_aug mmu b_aux;
+  fit_aux:Q mmu (flip Q) mmu u2;
   rss_aux:sum (u2-fit_aux) xexp 2;
   tss_aux:sum (u2-avg u2) xexp 2;
-  rsq:1f-rss_aux%tss_aux;
+  rsq:$[tss_aux=0f; 0f; 0f|1f&1f-rss_aux%tss_aux];
   lm:n*rsq;
-  df:(count first X_aug)-1;
   pval:last .special._gammainc_pq[df%2f;lm%2f];
   `statistic`df`p_value`method`alternative`ci!(lm;df;pval;"White's test for heteroskedasticity";"two.sided";(0n;0n))
  };
