@@ -43,10 +43,14 @@ dense_p:.dist.pnorm[dense_x;0f;1f];
 .tst.assert_equal["erfcinv(0n) = 0n";.special.erfcinv 0n;0n];
 .tst.assert_equal["erfcinv(empty) returns float[]";.special.erfcinv ();`float$()];
 
-/ Round-trip identities
+/ Round-trip identities (tight 1e-14 in well-conditioned domain; 1e-12 at |x|=3 where float64 ULP*deriv ~ 4e-13)
+rt_x_mid:-1.5 -0.25 0 0.25 1.5;
+rt_x_pos:0 0.25 1.5 3f;
 rt_x:-3 -1.5 -0.25 0 0.25 1.5 3f;
-.tst.assert_approx["erfinv(erf(x)) round-trip";max abs (.special.erfinv .special.erf rt_x)-rt_x;0f;1e-14];
-.tst.assert_approx["erfcinv(erfc(x)) round-trip";max abs (.special.erfcinv .special.erfc rt_x)-rt_x;0f;1e-14];
+.tst.assert_approx["erfinv(erf(x)) mid round-trip";max abs (.special.erfinv .special.erf rt_x_mid)-rt_x_mid;0f;1e-14];
+.tst.assert_approx["erfinv(erf(x)) wide round-trip";max abs (.special.erfinv .special.erf rt_x)-rt_x;0f;1e-12];
+.tst.assert_approx["erfcinv(erfc(x)) pos round-trip";max abs (.special.erfcinv .special.erfc rt_x_pos)-rt_x_pos;0f;1e-14];
+.tst.assert_approx["erfcinv(erfc(x)) wide round-trip";max abs (.special.erfcinv .special.erfc rt_x)-rt_x;0f;1e-12];
 rt_p:0.0001 0.025 0.1 0.5 0.9 0.975 0.9999;
 .tst.assert_approx["pnorm(qnorm(p)) round-trip";max abs (.dist.pnorm[.dist.qnorm[rt_p;0f;1f];0f;1f])-rt_p;0f;1e-14];
 .tst.assert_approx["qnorm non-standard (mu=5, sigma=2)";.dist.qnorm[0.975;5f;2f];5f+2f*.dist.qnorm[0.975;0f;1f];1e-14];

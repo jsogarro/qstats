@@ -202,15 +202,15 @@ r_ns_sm:.la.lstsq_rcond[ns1`A;ns1`b;1e-15];
 .tst.assert_equal["near_singular diag lstsq_rcond[1e-15] effective rank=1";r_ns_sm`rank;1];
 .tst.assert_approx["near_singular diag lstsq_rcond[1e-15] matches sm.OLS";.tst._max_err[r_ns_sm`x;ns1`sm_ols_params];0f;1e-12];
 
-/ Near-singular rotated 4x3 (sv = [1, 0.5, 5e-11]): rcond=1e-10 (rank 2) vs rcond=1e-12 (rank 3)
+/ Near-singular rotated 4x3 (sv = [1, 0.5, 5e-11], cond = 2e10 -> kappa*eps = 4.4e-6): rcond=1e-10 (rank 2) vs rcond=1e-12 (rank 3)
 ns2:(ref_la`near_singular)`rotated_4x3;
 .tst.assert_equal["near_singular rotated rank=3";.la.rank ns2`A;3];
 r_rot_def:.la.lstsq[ns2`A;ns2`b];
 .tst.assert_equal["near_singular rotated default rank=3";r_rot_def`rank;3];
-.tst.assert_approx["near_singular rotated default x";.tst._max_rel[r_rot_def`x;(ns2`rcond_none)`x];0f;1e-8];
+.tst.assert_approx["near_singular rotated default x";.tst._max_rel[r_rot_def`x;(ns2`rcond_none)`x];0f;1e-6];
 r_rot_10:.la.lstsq_rcond[ns2`A;ns2`b;1e-10];
 .tst.assert_equal["near_singular rotated rcond=1e-10 rank=2";r_rot_10`rank;2];
 .tst.assert_approx["near_singular rotated rcond=1e-10 x";.tst._max_err[r_rot_10`x;(ns2`rcond_1e10)`x];0f;1e-12];
 r_rot_12:.la.lstsq_rcond[ns2`A;ns2`b;1e-12];
 .tst.assert_equal["near_singular rotated rcond=1e-12 rank=3";r_rot_12`rank;3];
-.tst.assert_approx["near_singular rotated rcond=1e-12 x";.tst._max_rel[r_rot_12`x;(ns2`rcond_1e12)`x];0f;1e-8];
+.tst.assert_approx["near_singular rotated rcond=1e-12 x";.tst._max_rel[r_rot_12`x;(ns2`rcond_1e12)`x];0f;1e-6];
