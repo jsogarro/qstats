@@ -27,27 +27,44 @@ trace_actual:.la.trace mat4x4;
 det_actual:.la.det mat4x4;
 .tst.assert_approx["det(A)";det_actual;det_expected;1e-10];
 det_cases:ref`det_cases;
-det8_case:first det_cases where "det_8x8"~/:det_cases`name;
-det8_t0:.z.p;
-det8_val:.la.det det8_case`A;
-det8_ms:(`long$.z.p-det8_t0)%1e6;
-.tst.assert["det(8x8) polynomial time (<10ms)";det8_ms<10f];
-{[fast;c]
+{[c]
   nm:c`name;
   M:c`A;
   ex:`float$c`det;
-  if[(not fast) and 8<count M;
-    .tst.assert["det(",nm,") skipped (O(n!) too slow)";0b];
-    :()];
   got:.la.det M;
   scale:1f|abs ex;
   .tst.assert_approx["det(",nm,") rel_err";(abs got-ex)%scale;0f;1e-10]
- }[det8_ms<10f;] each det_cases;
+ } each det_cases;
+det20_case:first det_cases where "det_20x20"~/:det_cases`name;
+det20_t0:.z.p;
+det20_val:.la.det det20_case`A;
+det20_ms:(`long$.z.p-det20_t0)%1e6;
+.tst.assert["det(20x20) polynomial time (<200ms)";(det20_ms<200f) and not null det20_val];
 .tst.assert_approx["det(int 2x2)";.la.det ((1;2);(3;4));-2f;1e-12];
+.tst.assert_approx["det(int 3x3)";.la.det ((1;2;3);(0;4;5);(1;0;6));22f;1e-12];
+.tst.assert_approx["det(3x3 row-swap)";.la.det (0 2 0f;3 4 0f;0 0 5f);-30f;1e-12];
+.tst.assert_equal["det(3x3 zero row)";.la.det (0 0 0f;1 2 3f;4 5 6f);0f];
+.tst.assert_equal["det(3x3 zero column)";.la.det (0 1 2f;0 3 4f;0 5 6f);0f];
+.tst.assert_equal["det(large 2x2 finite overflow)";.la.det (1e200 2e200f;3e200 4e200f);-0w];
+.tst.assert_equal["det(large 2x2 singular)";.la.det (1e200 1e200f;1e200 1e200f);0f];
+.tst.assert_approx["det(near-DBL_MAX 3x3)";.la.det (1e308 -1e308 0f;1e-308 1e-308 0f;0 0 1f);2f;1e-12];
+.tst.assert_approx["det(near-DBL_MAX 4x4 elimination)";.la.det (1e308 -1e308 0 0f;1e308 1e308 0 0f;0 0 1e-308 0f;0 0 0 1e-308);2f;1e-12];
 .tst.assert_approx["det(diag(1e100,1e-100,2))";.la.det (1e100 0 0f;0 1e-100 0f;0 0 2f);2f;1e-12];
+.tst.assert_approx["det(subnormal-prefix 4x4)";.la.det .la.diag_matrix 1.3e-161 1.3e-161 1e200 1e122f;1.69;1e-12];
+.tst.assert_approx["det(4x4 overflow negative)";.la.det (1e200 0 0 0f;0 1e200 0 0f;0 0 1e-200 0f;0 0 0 -2e-200);-2f;1e-12];
+.tst.assert_approx["det(4x4 underflow negative)";.la.det (1e-200 0 0 0f;0 1e-200 0 0f;0 0 1e200 0f;0 0 0 -2e200);-2f;1e-12];
+.tst.assert_equal["det(3x3 true overflow)";.la.det .la.diag_matrix 1e200 1e200 1e200f;0w];
+.tst.assert_equal["det(3x3 true underflow)";.la.det .la.diag_matrix 1e-200 1e-200 1e-200f;0f];
 .tst.assert["det empty signals";@[{.la.det x;0b};();{x~"det: empty matrix"}]];
 .tst.assert["det rectangular signals";@[{.la.det x;0b};(1 2 3f;4 5 6f);{x~"det: mat must be a square matrix"}]];
-.tst.assert["det non-finite signals";@[{.la.det x;0b};(1 0n;0 1f);{x~"det: non-finite input"}]];
+.tst.assert["det 1-D vector signals";@[{.la.det x;0b};1 2 3f;{x~"det: mat must be a square matrix"}]];
+.tst.assert["det atom signals";@[{.la.det x;0b};5f;{x~"det: mat must be a square matrix"}]];
+.tst.assert["det non-finite 0n signals";@[{.la.det x;0b};(1 0n;0 1f);{x~"det: non-finite input"}]];
+.tst.assert["det non-finite 0w signals";@[{.la.det x;0b};(1f,0w;0 1f);{x~"det: non-finite input"}]];
+.tst.assert["det non-finite 0W signals";@[{.la.det x;0b};((0W;0);(0;1));{x~"det: non-finite input"}]];
+.tst.assert["det non-finite -0W signals";@[{.la.det x;0b};((-0W;0);(0;1));{x~"det: non-finite input"}]];
+.tst.assert["det non-finite 0Wi signals";@[{.la.det x;0b};((0Wi;0i);(0i;1i));{x~"det: non-finite input"}]];
+.tst.assert["det non-finite 0Wh signals";@[{.la.det x;0b};((0Wh;0h);(0h;1h));{x~"det: non-finite input"}]];
 
 / Test inverse fixture (exercises matrix_4x4.inv reference)
 inv_expected:mat4x4_data`inv;

@@ -45,7 +45,9 @@
   A:.la._check_sq_finite[mat;"det";"mat must be a square matrix";0b];
   n:count A;
   if[n=1; :A[0;0]];
-  if[n=2; :(A[0;0]*A[1;1])-A[0;1]*A[1;0]];
+  rs:max each abs A;
+  if[any 0f=rs; :0f];
+  A%:rs;
   sgn:1f;
   pivs:n#0f;
   k:0;
@@ -64,10 +66,10 @@
       tail:1_A 0;
       A:(1_A)[;1_til m]-mult*\:tail];
     k+:1];
-  res:sgn*prd pivs;
-  if[(0f=res) or 0w=abs res;
-    :(sgn*prd signum pivs)*exp sum log abs pivs];
-  res
+  ps:prds rs,pivs;
+  if[not all (abs ps) within 2.225074e-308 1e308;
+    :(sgn*prd signum pivs)*exp (sum log rs)+sum log abs pivs];
+  sgn*last ps
  };
 
 / @desc Solve linear system Ax = b
