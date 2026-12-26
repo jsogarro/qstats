@@ -143,7 +143,7 @@
   U[perm]:Rinv%norms perm;
   XtX_inv:U mmu flip U;
   rss:sum resid*resid;
-  tss:$[(min yf)=max yf; 0f; sum (yf-avg yf) xexp 2];
+  tss:$[0f=(max yf)-min yf; 0f; sum (yf-avg yf) xexp 2];
   `X`y`beta`residuals`fitted`leverage`n`p`rss`tss`XtX_inv!(Xf;yf;beta;resid;fitted;H_diag;n;p;rss;tss;XtX_inv)
  };
 
@@ -219,31 +219,25 @@
 
 / DFBETAS: n x p matrix. For observation i and coefficient j:
 /   DFBETAS_{i,j} = ((X^T X)^-1 x_i)_j * e_i / ((1 - h_i) * sigma_(i) * sqrt((X^T X)^-1_{jj}))
-/ Computed via QR factor U (where X U = Q and (X^T X)^-1 X^T = U Q^T) to avoid
-/ cond(X)^2 cancellation in XtX_inv mmu x_i; matches statsmodels OLSInfluence.dfbetas.
+/ Row-normalizes R^-1 (canceling column norms analytically) and scales residuals
+/ by max|e| so extreme predictor or response scales cannot overflow/underflow.
 .diag.dfbetas:{[model]
   X:model`X;
   resid:model`residuals;
   h:model`leverage;
   p:model`p;
   n:model`n;
-  mse:(model`rss)%n-p;
-  ei2_over_1mh:(resid*resid)%1f-h;
-  sigma_ext_sq:(((n-p)*mse)-ei2_over_1mh)%(n-p)-1f;
-  sigma_ext:sqrt sigma_ext_sq;
+  me:max abs resid;
+  es:$[me>0f; resid%me; resid];
+  rss_s:sum es*es;
+  ei2_over_1mh:(es*es)%1f-h;
+  sigma_ext:sqrt (rss_s-ei2_over_1mh)%(n-p)-1f;
   qr:.lm._qr_piv X;
   Q:qr`Q;
   Rinv:flip .lm._triu_solve[qr`R;] each .la.eye p;
-  U:p#enlist p#0f;
-  U[qr`perm]:Rinv%(qr`norms) qr`perm;
-  XtX_inv_diag_sqrt:sqrt sum each U*U;
-  / Per-observation: delta_beta_i = (U mmu Q_i) * (e_i / (1 - h_i))
-  / Then DFBETAS_{i,j} = delta_beta_i[j] / (sigma_ext[i] * sqrt(XtX_inv[j,j]))
-  one_row:{[U;XtX_inv_diag_sqrt;Q;resid;h;sigma_ext;i]
-    delta_b:(U mmu Q i)*resid[i]%1f-h i;
-    delta_b%sigma_ext[i]*XtX_inv_diag_sqrt
-   };
-  one_row[U;XtX_inv_diag_sqrt;Q;resid;h;sigma_ext;] each til n
+  W:p#enlist p#0f;
+  W[qr`perm]:Rinv%.la._norm2 each Rinv;
+  (Q mmu flip W)*es%(1f-h)*sigma_ext
  };
 
 /=============================================================================
@@ -402,12 +396,16 @@
   p:model`p;
   kc:$[.diag._has_const model`X; 1f; 0f];
   yf:model`y;
+  if[$[kc>0f; 0f=(max yf)-min yf; all 0f=yf]; :`rsq`adj_rsq!(0n;0n)];
   tss:$[kc>0f; model`tss; sum yf*yf];
-  if[tss<=0f; :`rsq`adj_rsq!(0n;0n)];
-  rt:rss%tss;
-  r2:1f-rt;
-  adj:1f-(rt*(n-kc))%n-p;
-  `rsq`adj_rsq!(r2;adj)
+  rt:$[(tss>=1e-300) and (tss<0w) and (rss>=1e-300) and rss<0w; rss%tss;
+    `residuals in key model;
+    [nt:.la._norm2 $[kc>0f; yf-avg yf; yf];
+     if[nt<=0f; :`rsq`adj_rsq!(0n;0n)];
+     q:(.la._norm2 model`residuals)%nt; q*q];
+    tss<=0f; :`rsq`adj_rsq!(0n;0n);
+    rss%tss];
+  `rsq`adj_rsq!(1f-rt; 1f-(rt*(n-kc))%n-p)
  };
 
 / Log-likelihood for OLS under normal errors. Used by AIC/BIC.

@@ -70,6 +70,31 @@ r2_znc:.diag.rsquared m_znc;
 m_n1:`X`y`n`p`rss`tss!((1 1f;1 2f;1 3f);1 2 3f;10001;10000;5e-17;1f);
 r2_n1:.diag.rsquared m_n1;
 .tst.assert_approx["adj_rsq near-1 avoids 1-r2 cancellation";r2_n1`adj_rsq;1f-5e-13;1e-15];
+/ High-offset non-constant y inside kdb+ 1e-14 relative band (not treated as constant)
+y_ho:1e15+0 2 2 4f;
+m_ho:.lm.fit[flip (4#1f;-1 -1 1 1f);y_ho];
+r2_ho:.diag.rsquared m_ho;
+.tst.assert_equal["tss high-offset non-constant y";m_ho`tss;8f];
+.tst.assert_approx["rsq high-offset non-constant y";r2_ho`rsq;0.5;1e-15];
+.tst.assert_approx["adj_rsq high-offset non-constant y";r2_ho`adj_rsq;0.25;1e-15];
+m_ho2:.lm.fit[flip (5#1f;1 2 3 4 5f);1e15+0 1 3 2 4f];
+.tst.assert_equal["tss high-offset y_ho2 = 10";m_ho2`tss;10f];
+.tst.assert["rsq high-offset y_ho2 is finite";not null (.diag.rsquared m_ho2)`rsq];
+/ Scaled y (overflow and underflow of rss/tss) with and without constant
+r2_bigy:.diag.rsquared .lm.fit[X_design;1e160*y_col];
+r2_tinyy:.diag.rsquared .lm.fit[X_design;1e-165*y_col];
+.tst.assert_approx["rsq scaled y=1e160 (const)";r2_bigy`rsq;r2`rsq;1e-10];
+.tst.assert_approx["adj_rsq scaled y=1e160 (const)";r2_bigy`adj_rsq;r2`adj_rsq;1e-10];
+.tst.assert_approx["rsq scaled y=1e-165 (const)";r2_tinyy`rsq;r2`rsq;1e-10];
+.tst.assert_approx["adj_rsq scaled y=1e-165 (const)";r2_tinyy`adj_rsq;r2`adj_rsq;1e-10];
+X_nc:flip (x_col;sin x_col);
+r2_nc:.diag.rsquared .lm.fit[X_nc;y_col];
+r2_nc_big:.diag.rsquared .lm.fit[X_nc;1e160*y_col];
+r2_nc_tiny:.diag.rsquared .lm.fit[X_nc;1e-165*y_col];
+.tst.assert_approx["rsq scaled y=1e160 (no-const)";r2_nc_big`rsq;r2_nc`rsq;1e-10];
+.tst.assert_approx["adj_rsq scaled y=1e160 (no-const)";r2_nc_big`adj_rsq;r2_nc`adj_rsq;1e-10];
+.tst.assert_approx["rsq scaled y=1e-165 (no-const)";r2_nc_tiny`rsq;r2_nc`rsq;1e-10];
+.tst.assert_approx["adj_rsq scaled y=1e-165 (no-const)";r2_nc_tiny`adj_rsq;r2_nc`adj_rsq;1e-10];
 
 / AIC/BIC return floats
 .tst.assert["aic is finite";not null .diag.aic mdl];
@@ -93,6 +118,21 @@ dw_pval:dw_res`p_value;
 .tst.assert["dffits length = n";N=count .diag.dffits mdl];
 dfb:.diag.dfbetas mdl;
 .tst.assert["dfbetas shape = (n, p)";((count dfb)=N) and (count first dfb)=mdl`p];
+/ dfbetas p=1 shape and scale invariance across extreme predictor/response scales
+mdl_p1:.lm.fit[enlist each x_col;y_col];
+dfb_p1:.diag.dfbetas mdl_p1;
+.tst.assert["dfbetas p=1 shape = (n, 1)";((count dfb_p1)=N) and all 1=count each dfb_p1];
+.tst.assert["dfbetas p=1 finite";all {not (null x) or 0w=abs x} raze dfb_p1];
+X_wh2:flip (N#1f;x_col;sin x_col);
+dfb_base:.diag.dfbetas .lm.fit[X_wh2;y_col];
+dfb_bigx:.diag.dfbetas .lm.fit[flip (N#1f;1e160*x_col;sin x_col);y_col];
+dfb_tinyx:.diag.dfbetas .lm.fit[flip (N#1f;1e-160*x_col;sin x_col);y_col];
+dfb_bigy:.diag.dfbetas .lm.fit[X_wh2;1e160*y_col];
+dfb_tinyy:.diag.dfbetas .lm.fit[X_wh2;1e-160*y_col];
+.tst.assert_approx["dfbetas scaled x=1e160";raze dfb_bigx;raze dfb_base;1e-10];
+.tst.assert_approx["dfbetas scaled x=1e-160";raze dfb_tinyx;raze dfb_base;1e-10];
+.tst.assert_approx["dfbetas scaled y=1e160";raze dfb_bigy;raze dfb_base;1e-10];
+.tst.assert_approx["dfbetas scaled y=1e-160";raze dfb_tinyy;raze dfb_base;1e-10];
 
 / VIF length = p - 1 (excludes intercept)
 vifs:.diag.vif mdl;
@@ -119,6 +159,18 @@ bp_base:.diag.breusch_pagan mdl;
 bp_scaled:.diag.breusch_pagan .lm.fit[X_design;1e160*y_col];
 .tst.assert_approx["breusch_pagan scaled-e statistic";bp_scaled`statistic;bp_base`statistic;1e-10];
 .tst.assert_approx["breusch_pagan scaled-e p_value";bp_scaled`p_value;bp_base`p_value;1e-10];
+bp_tinyx:.diag.breusch_pagan .lm.fit[flip (N#1f;1e-200*x_col);y_col];
+.tst.assert_approx["breusch_pagan tiny-x statistic";bp_tinyx`statistic;bp_base`statistic;1e-10];
+.tst.assert_approx["breusch_pagan tiny-x p_value";bp_tinyx`p_value;bp_base`p_value;1e-10];
+bp_tinye:.diag.breusch_pagan .lm.fit[X_design;1e-200*y_col];
+.tst.assert_approx["breusch_pagan tiny-e statistic";bp_tinye`statistic;bp_base`statistic;1e-10];
+.tst.assert_approx["breusch_pagan tiny-e p_value";bp_tinye`p_value;bp_base`p_value;1e-10];
+d_imp:`float$(til N) mod 2;
+bp_exp_c:.diag.breusch_pagan .lm.fit[flip (N#1f;d_imp;x_col);y_col];
+bp_imp_c:.diag.breusch_pagan .lm.fit[flip (d_imp;1f-d_imp;x_col);y_col];
+.tst.assert_equal["breusch_pagan implicit-const df";bp_imp_c`df;bp_exp_c`df];
+.tst.assert_approx["breusch_pagan implicit-const statistic";bp_imp_c`statistic;bp_exp_c`statistic;1e-10];
+.tst.assert_approx["breusch_pagan implicit-const p_value";bp_imp_c`p_value;bp_exp_c`p_value;1e-10];
 
 / white_test edge cases & validation
 wh_exact:.diag.white_test mdl_exact;
@@ -127,7 +179,6 @@ wh_exact:.diag.white_test mdl_exact;
 wh_ce:.diag.white_test mdl_ce;
 .tst.assert_equal["white_test constant-e^2 statistic = 0";wh_ce`statistic;0f];
 .tst.assert_equal["white_test constant-e^2 p_value = 1";wh_ce`p_value;1f];
-X_wh2:flip (N#1f;x_col;sin x_col);
 wh_base:.diag.white_test .lm.fit[X_wh2;y_col];
 wh_bigx:.diag.white_test .lm.fit[flip (N#1f;1e160*x_col;sin x_col);y_col];
 .tst.assert_equal["white_test scaled predictor df=5";wh_bigx`df;5];
@@ -136,5 +187,16 @@ wh_bigx:.diag.white_test .lm.fit[flip (N#1f;1e160*x_col;sin x_col);y_col];
 wh_bige:.diag.white_test .lm.fit[X_wh2;1e160*y_col];
 .tst.assert_approx["white_test scaled-e statistic";wh_bige`statistic;wh_base`statistic;1e-8];
 .tst.assert_approx["white_test scaled-e p_value";wh_bige`p_value;wh_base`p_value;1e-8];
+wh_tinyx:.diag.white_test .lm.fit[flip (N#1f;1e-200*x_col;sin x_col);y_col];
+.tst.assert_equal["white_test tiny-x df=5";wh_tinyx`df;5];
+.tst.assert_approx["white_test tiny-x statistic";wh_tinyx`statistic;wh_base`statistic;1e-8];
+.tst.assert_approx["white_test tiny-x p_value";wh_tinyx`p_value;wh_base`p_value;1e-8];
+wh_tinye:.diag.white_test .lm.fit[X_wh2;1e-200*y_col];
+.tst.assert_approx["white_test tiny-e statistic";wh_tinye`statistic;wh_base`statistic;1e-8];
+.tst.assert_approx["white_test tiny-e p_value";wh_tinye`p_value;wh_base`p_value;1e-8];
 .tst.assert_equal["white_test rejects model without constant";.tst._throws_msg {.diag.white_test .lm.fit[flip (x_col;sin x_col);y_col]};"invalid_arg: white_test requires a constant in X"];
 .tst.assert_equal["white_test rejects intercept-only model";.tst._throws_msg {.diag.white_test .lm.fit[enlist each N#1f;y_col]};"invalid_arg: white_test requires at least two columns including a constant"];
+m_wh_nc:`X`residuals`n`p!(flip (4#1f;4#2f);1 -1 1 -1f;4;2);
+.tst.assert_equal["white_test rejects all-constant predictors";.tst._throws_msg {.diag.white_test m_wh_nc};"invalid_arg: white_test requires at least one non-constant predictor"];
+m_wh_df0:`X`residuals`n`p!(flip (4#1f;4#0f);1 -1 1 -1f;4;2);
+.tst.assert_equal["white_test rejects zero-df auxiliary design";.tst._throws_msg {.diag.white_test m_wh_df0};"invalid_arg: white_test auxiliary design has zero model degrees of freedom"];
