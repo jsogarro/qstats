@@ -33,6 +33,11 @@
 .tst.assert_equal["chisq_gof -0W expected";.tst._throws_msg {.htest.chisq_gof[10 10;10 -0W]};"invalid_arg: counts must be finite"];
 .tst.assert_equal["chisq_gof 0Wi expected";.tst._throws_msg {.htest.chisq_gof[10 10i;10 0Wi]};"invalid_arg: counts must be finite"];
 .tst.assert_equal["chisq_gof 0Wh observed";.tst._throws_msg {.htest.chisq_gof[10 0Wh;10 10h]};"invalid_arg: counts must be finite"];
+.tst.assert_equal["chisq_gof mixed 0h 0W observed";.tst._throws_msg {.htest.chisq_gof[(10f;0W);10 10f]};"invalid_arg: counts must be finite"];
+.tst.assert_equal["chisq_gof mixed 0h 0Wi observed";.tst._throws_msg {.htest.chisq_gof[(10f;0Wi);10 10f]};"invalid_arg: counts must be finite"];
+.tst.assert_equal["chisq_gof mixed 0h 0Wh observed";.tst._throws_msg {.htest.chisq_gof[(10f;0Wh);10 10f]};"invalid_arg: counts must be finite"];
+.tst.assert_equal["chisq_gof mixed 0h finite";(.htest.chisq_gof[(10f;20);10 20f])`statistic;0f];
+.tst.assert_equal["chisq_gof rejects non-numeric expected";.tst._throws_msg {.htest.chisq_gof[10 20f;"ab"]};"invalid_arg: observed and expected must be 1-D numeric vectors"];
 .tst.assert_equal["chisq_gof 2-D input";.tst._throws_msg {.htest.chisq_gof[(10 10f;10 10f);(10 10f;10 10f)]};"invalid_arg: observed and expected must be 1-D numeric vectors"];
 .tst.assert_equal["chisq_gof empty ()";.tst._throws_msg {.htest.chisq_gof[();()]};"invalid_arg: chisq_gof requires at least 2 categories"];
 .tst.assert_equal["chisq_gof empty float[]";.tst._throws_msg {.htest.chisq_gof[`float$();`float$()]};"invalid_arg: chisq_gof requires at least 2 categories"];
@@ -64,6 +69,9 @@ ci_huge:.htest.chisq_ind ((2e160;1e160);(1e160;2e160));
 ci_big:.htest.chisq_ind (3000000000 1000000000;1000000000 3000000000);
 .tst.assert_approx["chisq_ind large int avoids 64-bit overflow";(abs ci_big[`statistic]-1999999998.0000002)%1999999998.0000002;0f;1e-12];
 .tst.assert_equal["chisq_ind large int p_value = 0";ci_big`p_value;0f];
+ci_yates0:.htest.chisq_ind (10 10f;10 10f);
+.tst.assert_equal["chisq_ind 2x2 Yates clamp stat=0";ci_yates0`statistic;0f];
+.tst.assert_equal["chisq_ind 2x2 Yates clamp p=1";ci_yates0`p_value;1f];
 
 -1 "\n.htest.anova1:";
 .tst.assert_throws["anova1 length mismatch";{.htest.anova1[1 2 3 4f;1 2 3]}];

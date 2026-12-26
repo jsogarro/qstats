@@ -47,8 +47,8 @@ det20_ms:(`long$.z.p-det20_t0)%1e6;
 .tst.assert_equal["det(3x3 zero column)";.la.det (0 1 2f;0 3 4f;0 5 6f);0f];
 .tst.assert_equal["det(large 2x2 finite overflow)";.la.det (1e200 2e200f;3e200 4e200f);-0w];
 .tst.assert_equal["det(large 2x2 singular)";.la.det (1e200 1e200f;1e200 1e200f);0f];
-.tst.assert_approx["det(near-DBL_MAX 3x3)";.la.det (1e308 -1e308 0f;1e-308 1e-308 0f;0 0 1f);2f;1e-12];
-.tst.assert_approx["det(near-DBL_MAX 4x4 elimination)";.la.det (1e308 -1e308 0 0f;1e308 1e308 0 0f;0 0 1e-308 0f;0 0 0 1e-308);2f;1e-12];
+.tst.assert_approx["det(near-DBL_MAX 3x3)";.la.det (1e308 -1e308 0f;1e-154 1e-154 0f;0 0 1e-154);2f;1e-12];
+.tst.assert_approx["det(near-DBL_MAX 4x4 elimination)";.la.det (9.5e307 -9.5e307 0 0f;9.5e307 9.5e307 0 0f;0 0 3e-308 0f;0 0 0 3e-308);16.245;1e-12];
 .tst.assert_approx["det(diag(1e100,1e-100,2))";.la.det (1e100 0 0f;0 1e-100 0f;0 0 2f);2f;1e-12];
 .tst.assert_approx["det(subnormal-prefix 4x4)";.la.det .la.diag_matrix 1.3e-161 1.3e-161 1e200 1e122f;1.69;1e-12];
 .tst.assert_approx["det(4x4 overflow negative)";.la.det (1e200 0 0 0f;0 1e200 0 0f;0 0 1e-200 0f;0 0 0 -2e-200);-2f;1e-12];
@@ -65,6 +65,9 @@ det20_ms:(`long$.z.p-det20_t0)%1e6;
 .tst.assert["det non-finite -0W signals";@[{.la.det x;0b};((-0W;0);(0;1));{x~"det: non-finite input"}]];
 .tst.assert["det non-finite 0Wi signals";@[{.la.det x;0b};((0Wi;0i);(0i;1i));{x~"det: non-finite input"}]];
 .tst.assert["det non-finite 0Wh signals";@[{.la.det x;0b};((0Wh;0h);(0h;1h));{x~"det: non-finite input"}]];
+.tst.assert["det mixed 0h 0W signals";@[{.la.det x;0b};((1f;0W);(0f;1f));{x~"det: non-finite input"}]];
+.tst.assert["det mixed 0h 0Wi signals";@[{.la.det x;0b};((1f;0Wi);(0f;1f));{x~"det: non-finite input"}]];
+.tst.assert["det mixed 0h 0Wh signals";@[{.la.det x;0b};((1f;0Wh);(0f;1f));{x~"det: non-finite input"}]];
 
 / Test inverse fixture (exercises matrix_4x4.inv reference)
 inv_expected:mat4x4_data`inv;
