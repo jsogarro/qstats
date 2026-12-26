@@ -47,7 +47,13 @@
   if[n=1; :A[0;0]];
   rs:max each abs A;
   if[any 0f=rs; :0f];
-  A%:rs;
+  cs:max abs A;
+  if[any 0f=cs; :0f];
+  A1:A%rs; c1:max abs A1;
+  A2:A%\:cs; r2:max each abs A2;
+  $[(min c1)>=min r2;
+    [if[any 0f=c1; :0f]; A:A1%\:c1; sc:rs,c1];
+    [if[any 0f=r2; :0f]; A:A2%r2; sc:cs,r2]];
   sgn:1f;
   pivs:n#0f;
   k:0;
@@ -66,9 +72,9 @@
       tail:1_A 0;
       A:(1_A)[;1_til m]-mult*\:tail];
     k+:1];
-  ps:prds rs,pivs;
+  ps:prds sc,pivs;
   if[not all (abs ps) within 2.225074e-308 1e308;
-    :(sgn*prd signum pivs)*exp (sum log rs)+sum log abs pivs];
+    :(sgn*prd signum pivs)*exp (sum log sc)+sum log abs pivs];
   sgn*last ps
  };
 

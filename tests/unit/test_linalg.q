@@ -53,6 +53,8 @@ det20_ms:(`long$.z.p-det20_t0)%1e6;
 .tst.assert_approx["det(subnormal-prefix 4x4)";.la.det .la.diag_matrix 1.3e-161 1.3e-161 1e200 1e122f;1.69;1e-12];
 .tst.assert_approx["det(4x4 overflow negative)";.la.det (1e200 0 0 0f;0 1e200 0 0f;0 0 1e-200 0f;0 0 0 -2e-200);-2f;1e-12];
 .tst.assert_approx["det(4x4 underflow negative)";.la.det (1e-200 0 0 0f;0 1e-200 0 0f;0 0 1e200 0f;0 0 0 -2e200);-2f;1e-12];
+.tst.assert_approx["det(2x2 column equilibration)";.la.det (1e-200 1e200;1e-200 -1e200);-2f;1e-12];
+.tst.assert_approx["det(3x3 column+row equilibration)";.la.det (1e-200 1e200 0f;1e-200 -1e200 0f;0 0 3f);-6f;1e-12];
 .tst.assert_equal["det(3x3 true overflow)";.la.det .la.diag_matrix 1e200 1e200 1e200f;0w];
 .tst.assert_equal["det(3x3 true underflow)";.la.det .la.diag_matrix 1e-200 1e-200 1e-200f;0f];
 .tst.assert["det empty signals";@[{.la.det x;0b};();{x~"det: empty matrix"}]];
