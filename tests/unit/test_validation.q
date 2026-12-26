@@ -5,7 +5,26 @@
 
 -1 "\nTesting normal distribution validation:";
 .tst.assert_throws["dnorm with sigma=0"; {.dist.dnorm[0f;0f;0f]}];
-.tst.assert_throws["pnorm with sigma=-1"; {.dist.pnorm[0f;0f;-1f]}];
+.tst.assert_equal["pnorm with sigma=0";.tst._throws_msg {.dist.pnorm[0f;0f;0f]};"invalid_arg: sigma must be finite and positive"];
+.tst.assert_equal["pnorm with sigma=-1";.tst._throws_msg {.dist.pnorm[0f;0f;-1f]};"invalid_arg: sigma must be finite and positive"];
+.tst.assert_equal["pnorm with sigma=0n";.tst._throws_msg {.dist.pnorm[0f;0f;0n]};"invalid_arg: sigma must be finite and positive"];
+.tst.assert_equal["pnorm with sigma=0w";.tst._throws_msg {.dist.pnorm[5f;0f;0w]};"invalid_arg: sigma must be finite and positive"];
+.tst.assert_equal["pnorm with sigma=0W";.tst._throws_msg {.dist.pnorm[5f;0f;0W]};"invalid_arg: sigma must be finite and positive"];
+.tst.assert_equal["pnorm with vector sigma";.tst._throws_msg {.dist.pnorm[0f;0f;1 2f]};"invalid_arg: sigma must be finite and positive"];
+.tst.assert_equal["pnorm with mu=0n";.tst._throws_msg {.dist.pnorm[0w;0n;1f]};"invalid_arg: mu must be finite"];
+.tst.assert_equal["pnorm with mu=0w";.tst._throws_msg {.dist.pnorm[0w;0w;1f]};"invalid_arg: mu must be finite"];
+.tst.assert_equal["pnorm with mu=-0w";.tst._throws_msg {.dist.pnorm[0f;-0w;1f]};"invalid_arg: mu must be finite"];
+.tst.assert_equal["pnorm with mu=0W";.tst._throws_msg {.dist.pnorm[0f;0W;1f]};"invalid_arg: mu must be finite"];
+.tst.assert_equal["pnorm with mu=-0W";.tst._throws_msg {.dist.pnorm[0f;-0W;1f]};"invalid_arg: mu must be finite"];
+.tst.assert_equal["pnorm with mu=0Wi";.tst._throws_msg {.dist.pnorm[0f;0Wi;1f]};"invalid_arg: mu must be finite"];
+.tst.assert_equal["pnorm with mu=-0Wh";.tst._throws_msg {.dist.pnorm[0f;-0Wh;1f]};"invalid_arg: mu must be finite"];
+.tst.assert_equal["pnorm with mu=0b";.tst._throws_msg {.dist.pnorm[0f;0b;1f]};"invalid_arg: mu must be finite"];
+.tst.assert_equal["pnorm with vector mu";.tst._throws_msg {.dist.pnorm[0f;0 1f;1f]};"invalid_arg: mu must be finite"];
+.tst.assert_equal["pnorm with string x";.tst._throws_msg {.dist.pnorm["abc";0f;1f]};"invalid_arg: x must be a numeric scalar or 1-D numeric vector"];
+.tst.assert_equal["pnorm with boolean x";.tst._throws_msg {.dist.pnorm[0b;0f;1f]};"invalid_arg: x must be a numeric scalar or 1-D numeric vector"];
+.tst.assert_equal["pnorm with (::) x";.tst._throws_msg {.dist.pnorm[(::);0f;1f]};"invalid_arg: x must be a numeric scalar or 1-D numeric vector"];
+.tst.assert_equal["pnorm with symbol x";.tst._throws_msg {.dist.pnorm[`a;0f;1f]};"invalid_arg: x must be a numeric scalar or 1-D numeric vector"];
+.tst.assert_equal["pnorm with 2-D matrix x";.tst._throws_msg {.dist.pnorm[(1 2f;3 4f);0f;1f]};"invalid_arg: x must be a numeric scalar or 1-D numeric vector"];
 .tst.assert_throws["qnorm with p=0"; {.dist.qnorm[0f;0f;1f]}];
 .tst.assert_throws["qnorm with p=1"; {.dist.qnorm[1f;0f;1f]}];
 .tst.assert_throws["qnorm with p=-0.1"; {.dist.qnorm[-0.1;0f;1f]}];

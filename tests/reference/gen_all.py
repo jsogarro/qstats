@@ -9,6 +9,7 @@ must match. Run from any directory:
 This regenerates ALL reference JSON files under tests/reference/.
 """
 import json
+import math
 import subprocess
 import sys
 import tempfile
@@ -22,9 +23,47 @@ OUT_DIR = Path(__file__).resolve().parent
 _ACTIVE_DIR = OUT_DIR
 
 
-def _write_json(name, data):
+_ALLOWED_POS_INF_PATHS = frozenset({
+    ("chisq", "df_1", "dchisq", "y", 0),
+    ("f", "df_1_1", "df", "y", 0),
+})
+
+
+def _format_path(path):
+    if not path:
+        return "<root>"
+    parts = []
+    for seg in path:
+        if isinstance(seg, int):
+            parts.append(f"[{seg}]")
+        else:
+            parts.append(f".{seg}" if parts else str(seg))
+    return "".join(parts)
+
+
+def _reject_nan(obj, allowed_pos_inf=frozenset(), path=()):
+    if isinstance(obj, (float, np.floating)):
+        val = float(obj)
+        if math.isnan(val):
+            raise ValueError(f"NaN not allowed in reference fixture at {_format_path(path)}")
+        if math.isinf(val):
+            if val > 0 and path in allowed_pos_inf:
+                return
+            raise ValueError(f"Infinity not allowed in reference fixture at {_format_path(path)}")
+    elif isinstance(obj, dict):
+        for k, v in obj.items():
+            key_path = (*path, k)
+            _reject_nan(k, allowed_pos_inf, (*path, f"{k}<key>"))
+            _reject_nan(v, allowed_pos_inf, key_path)
+    elif isinstance(obj, (list, tuple)):
+        for idx, v in enumerate(obj):
+            _reject_nan(v, allowed_pos_inf, (*path, idx))
+
+
+def _write_json(name, data, allowed_pos_inf=frozenset()):
+    _reject_nan(data, allowed_pos_inf=allowed_pos_inf)
     with (_ACTIVE_DIR / name).open("w") as f:
-        json.dump(data, f, indent=2, allow_nan=False)
+        json.dump(data, f, indent=2, allow_nan=bool(allowed_pos_inf))
 
 
 def alt_cases(inputs, ref):
@@ -134,6 +173,13 @@ def gen_distributions():
             "x": [0.0, 5.0, 7.0, 10.0],
             "mu": 5.0, "sigma": 2.0,
             "y": [float(st.norm.cdf(x, 5, 2)) for x in [0.0, 5.0, 7.0, 10.0]]
+        },
+        # Body, Cody piecewise seams, and extreme tails for erfc-based pnorm accuracy
+        "pnorm_tails": {
+            "x": (x_tails := [-37.0, -30.0, -20.0, -10.0, -8.0, -6.0, -5.6569, -5.6568, -5.0, -1.4757,
+                              -0.6630, -0.6629, 0.6629, 0.6630, 1.4757, 5.0, 5.6568, 5.6569, 6.0, 8.0, 10.0, 15.0, 37.0]),
+            "mu": 0.0, "sigma": 1.0,
+            "y": [float(st.norm.cdf(x, 0, 1)) for x in x_tails]
         }
     }
 
@@ -213,7 +259,7 @@ def gen_distributions():
         }
     }
 
-    _write_json("distributions.json", data)
+    _write_json("distributions.json", data, allowed_pos_inf=_ALLOWED_POS_INF_PATHS)
     sys.stdout.write("  distributions.json: normal, chisq, chisq_small_df, t, F, uniform\n")
 
 
@@ -269,8 +315,22 @@ def gen_linalg():
         sym_case("sym_16x16_repeated", S16_rep),
     ]
 
+    det_rng = np.random.default_rng(2027)
+    det_mats = [
+        ("det_1x1", np.array([[7.5]])),
+        ("det_2x2_pivot", np.array([[0.0, 2.0], [3.0, 4.0]])),
+        ("det_3x3_singular", np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 9.0]])),
+        ("det_8x8", det_rng.standard_normal((8, 8))),
+        ("det_16x16", det_rng.standard_normal((16, 16))),
+        ("det_20x20", det_rng.standard_normal((20, 20))),
+    ]
+    data["det_cases"] = [
+        {"name": nm, "A": M.tolist(), "det": float(np.linalg.det(M))}
+        for nm, M in det_mats
+    ]
+
     _write_json("linalg.json", data)
-    sys.stdout.write(f"  linalg.json: 4x4 matrix ops + 3x3 solve + {len(data['eigen_jacobi'])} eigen_jacobi cases\n")
+    sys.stdout.write(f"  linalg.json: 4x4 matrix ops + 3x3 solve + {len(data['eigen_jacobi'])} eigen_jacobi + {len(data['det_cases'])} det cases\n")
 
 
 def gen_descriptive():
@@ -528,9 +588,13 @@ def gen_htest():
 
     table_2x2 = [[10, 15], [20, 25]]
     table_3x3 = [[10, 20, 15], [12, 18, 20], [15, 22, 18]]
+    table_2x2_zero = [[10, 0], [5, 20]]
+    table_3x2_zero = [[2, 1], [1, 1], [0, 1]]
     data["chisq_ind"] = [
         {"table": table_2x2, **ind_ref(table_2x2)},
         {"table": table_3x3, **ind_ref(table_3x3)},
+        {"table": table_2x2_zero, **ind_ref(table_2x2_zero)},
+        {"table": table_3x2_zero, **ind_ref(table_3x2_zero)},
     ]
 
     # ----- ANOVA -----
@@ -1073,7 +1137,9 @@ def gen_diagnostics():
                              "p_value": float(bp[1])}
 
     wh = het_white(model.resid, X)
-    data["white_test"] = {"statistic": float(wh[0]),
+    i0_w, i1_w = np.triu_indices(X.shape[1])
+    wh_df = int(np.linalg.matrix_rank(X[:, i0_w] * X[:, i1_w]) - 1)
+    data["white_test"] = {"statistic": float(wh[0]), "df": wh_df,
                           "p_value": float(wh[1])}
 
     data["rsquared"] = {"rsq": float(model.rsquared),
@@ -1086,6 +1152,137 @@ def gen_diagnostics():
     jb_res = st.jarque_bera(model.resid)
     data["jarque_bera"] = {"statistic": float(jb_res.statistic),
                            "df": 2, "p_value": float(jb_res.pvalue)}
+
+    # Ill-conditioned Longley dataset (cond(X) ~ 4.9e9): guards QR OLS precision
+    longley = sm.datasets.longley.load()
+    X_long = sm.add_constant(np.asarray(longley.exog, dtype=float))
+    y_long = np.asarray(longley.endog, dtype=float)
+    m_long = sm.OLS(y_long, X_long).fit()
+    infl_long = m_long.get_influence()
+    bp_long = het_breuschpagan(m_long.resid, X_long)
+    wh_long = het_white(m_long.resid, X_long)
+    i0_l, i1_l = np.triu_indices(X_long.shape[1])
+    wh_long_df = int(np.linalg.matrix_rank(X_long[:, i0_l] * X_long[:, i1_l]) - 1)
+    data["longley"] = {
+        "X": X_long.tolist(),
+        "y": y_long.tolist(),
+        "beta": m_long.params.tolist(),
+        "residuals": m_long.resid.tolist(),
+        "fitted": m_long.fittedvalues.tolist(),
+        "leverage": infl_long.hat_matrix_diag.tolist(),
+        "XtX_inv": m_long.normalized_cov_params.tolist(),
+        "dfbetas": infl_long.dfbetas.tolist(),
+        "rss": float(m_long.ssr),
+        "cooks_distance": infl_long.cooks_distance[0].tolist(),
+        "breusch_pagan": {"statistic": float(bp_long[0]), "df": X_long.shape[1] - 1,
+                          "p_value": float(bp_long[1])},
+        "white_test": {"statistic": float(wh_long[0]), "df": wh_long_df,
+                       "p_value": float(wh_long[1])},
+    }
+
+    # Genuinely near-collinear design (cond(X) ~ 2e8, cond(X'X) ~ 1e16):
+    # normal equations fail catastrophically on XtX_inv, leverage, dfbetas, and BP.
+    rng_nc = np.random.default_rng(202612)
+    n_nc = 40
+    x1_nc = rng_nc.standard_normal(n_nc)
+    x2_nc = rng_nc.standard_normal(n_nc)
+    X_nc = np.column_stack([np.ones(n_nc), x1_nc, x1_nc + 1e-8 * x2_nc])
+    y_nc = 1.0 + 2.0 * x1_nc - 3.0 * (x1_nc + 1e-8 * x2_nc) + rng_nc.standard_normal(n_nc) * (0.5 + np.abs(x1_nc))
+    m_nc = sm.OLS(y_nc, X_nc).fit()
+    infl_nc = m_nc.get_influence()
+    bp_nc = het_breuschpagan(m_nc.resid, X_nc)
+    data["near_collinear"] = {
+        "X": X_nc.tolist(),
+        "y": y_nc.tolist(),
+        "beta": m_nc.params.tolist(),
+        "leverage": infl_nc.hat_matrix_diag.tolist(),
+        "XtX_inv": m_nc.normalized_cov_params.tolist(),
+        "dfbetas": infl_nc.dfbetas.tolist(),
+        "breusch_pagan": {"statistic": float(bp_nc[0]), "df": X_nc.shape[1] - 1,
+                          "p_value": float(bp_nc[1])},
+    }
+
+    # White's test with a 0/1 binary regressor (d^2 = d -> rank-deficient auxiliary X)
+    rng_wb = np.random.default_rng(77)
+    n_wb = 60
+    x_wb = rng_wb.standard_normal(n_wb)
+    d_wb = rng_wb.integers(0, 2, n_wb).astype(float)
+    X_wb = np.column_stack([np.ones(n_wb), x_wb, d_wb])
+    y_wb = 1.0 + 2.0 * x_wb - 0.5 * d_wb + rng_wb.standard_normal(n_wb) * (0.5 + 0.4 * d_wb)
+    m_wb = sm.OLS(y_wb, X_wb).fit()
+    wh_wb = het_white(m_wb.resid, X_wb)
+    i0_b, i1_b = np.triu_indices(X_wb.shape[1])
+    wh_wb_df = int(np.linalg.matrix_rank(X_wb[:, i0_b] * X_wb[:, i1_b]) - 1)
+    data["white_binary"] = {
+        "X": X_wb.tolist(),
+        "y": y_wb.tolist(),
+        "statistic": float(wh_wb[0]),
+        "df": wh_wb_df,
+        "p_value": float(wh_wb[1]),
+    }
+
+    # Unsaturated wide+collinear White's test: rank(X_aug) = 12 < n = 14 < m_aug = 15
+    rng_wc = np.random.default_rng(202613)
+    n_wc = 14
+    x_wc = rng_wc.standard_normal(n_wc)
+    d1_wc = np.array([1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0], dtype=float)
+    d2_wc = np.array([1, 1, 0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1], dtype=float)
+    d3_wc = np.array([1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 0, 0], dtype=float)
+    X_wc = np.column_stack([np.ones(n_wc), x_wc, d1_wc, d2_wc, d3_wc])
+    y_wc = 1.0 + 1.5 * x_wc + 0.5 * d1_wc - 0.8 * d2_wc + 0.3 * d3_wc + rng_wc.standard_normal(n_wc) * (0.4 + 0.6 * d1_wc)
+    m_wc = sm.OLS(y_wc, X_wc).fit()
+    wh_wc = het_white(m_wc.resid, X_wc)
+    i0_c, i1_c = np.triu_indices(X_wc.shape[1])
+    wh_wc_df = int(np.linalg.matrix_rank(X_wc[:, i0_c] * X_wc[:, i1_c]) - 1)
+    data["white_wide_collinear"] = {
+        "X": X_wc.tolist(),
+        "y": y_wc.tolist(),
+        "statistic": float(wh_wc[0]),
+        "df": wh_wc_df,
+        "p_value": float(wh_wc[1]),
+    }
+
+    # Implicit-constant White's test: X = [d, 1-d, x] spans the same space as [1, d, x]
+    rng_wi = np.random.default_rng(202614)
+    n_wi = 60
+    x_wi = rng_wi.standard_normal(n_wi)
+    d_wi = rng_wi.integers(0, 2, n_wi).astype(float)
+    X_wi_imp = np.column_stack([d_wi, 1.0 - d_wi, x_wi])
+    X_wi_exp = np.column_stack([np.ones(n_wi), d_wi, x_wi])
+    y_wi = 2.0 + 0.5 * x_wi - 1.0 * d_wi + rng_wi.standard_normal(n_wi) * (0.5 + 0.7 * d_wi)
+    m_wi_exp = sm.OLS(y_wi, X_wi_exp).fit()
+    wh_wi = het_white(m_wi_exp.resid, X_wi_exp)
+    i0_i, i1_i = np.triu_indices(X_wi_exp.shape[1])
+    wh_wi_df = int(np.linalg.matrix_rank(X_wi_exp[:, i0_i] * X_wi_exp[:, i1_i]) - 1)
+    data["white_implicit_const"] = {
+        "X": X_wi_imp.tolist(),
+        "y": y_wi.tolist(),
+        "statistic": float(wh_wi[0]),
+        "df": wh_wi_df,
+        "p_value": float(wh_wi[1]),
+    }
+
+    # R^2 variants: no constant (uncentered), non-unit constant not in col 0,
+    # and implicit constant (two complementary dummies spanning 1)
+    rng_r2 = np.random.default_rng(123)
+    n_r2 = 60
+    x_r2 = rng_r2.standard_normal(n_r2)
+    d_r2 = rng_r2.integers(0, 2, n_r2).astype(float)
+    y_r2 = 2.0 + 0.5 * x_r2 + rng_r2.standard_normal(n_r2) * 0.8
+    r2_variants = {}
+    for name, Xv in [
+        ("no_const", np.column_stack([x_r2, d_r2])),
+        ("const_col1", np.column_stack([x_r2, np.full(n_r2, 5.0)])),
+        ("implicit_const", np.column_stack([d_r2, 1.0 - d_r2, x_r2])),
+    ]:
+        mv = sm.OLS(y_r2, Xv).fit()
+        r2_variants[name] = {
+            "X": Xv.tolist(),
+            "y": y_r2.tolist(),
+            "rsq": float(mv.rsquared),
+            "adj_rsq": float(mv.rsquared_adj),
+        }
+    data["rsquared_variants"] = r2_variants
 
     _write_json("diagnostics.json", data)
     print(f"  diagnostics.json: 1 dataset + {len(data) - 1} diagnostic groups")
@@ -1139,6 +1336,15 @@ def gen_dist_extra():
             "qbinom": {"prob": ps, "y": [int(st.binom.ppf(p2, n, p)) for p2 in ps]},
         }
     data["binom"] = binom_groups
+    data["dbinom_boundary"] = [
+        {"n": n, "p": p, "k": ks, "y": [float(st.binom.pmf(k, n, p)) for k in ks]}
+        for n, p, ks in [
+            (10, 0.0, [0, 1, 5, 10]),
+            (10, 1.0, [0, 1, 5, 10]),
+            (0, 0.0, [0, 1]),
+            (0, 1.0, [0, 1]),
+        ]
+    ]
 
     # ---------- Poisson ----------
     pois_lams = [0.5, 1.0, 3.0, 10.0, 50.0]

@@ -17,6 +17,23 @@
 / @desc Check that v is a finite positive numeric scalar (delegates to .special).
 .dist._is_pos_finite:{[v] .special._is_pos_finite v};
 
+/ @desc Check that v is a finite numeric scalar (rejects nulls, +-0w, +-0W/0Wi/0Wh, vectors).
+.dist._is_finite_scalar:{[v]
+  t:type v;
+  if[not (0>t) and (abs t) within 5 9h; :0b];
+  if[null v; :0b];
+  if[(-7h=t) and 0W=abs v; :0b];
+  if[(-6h=t) and 0Wi=abs v; :0b];
+  if[(-5h=t) and 0Wh=abs v; :0b];
+  0w>abs "f"$v
+ };
+
+/ @desc Check that v is a numeric scalar or 1-D numeric vector (including empty lists).
+.dist._is_num_arg:{[v]
+  t:type v;
+  $[(0>t) and (abs t) within 5 9h; 1b; .la._is_num_vec v]
+ };
+
 / @desc Validate sample count n is a finite non-negative integer.
 .dist._validate_n:{[nn]
   .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
@@ -35,22 +52,62 @@
   coef*exp neg 0.5*z*z
  };
 
-/ @desc Normal cumulative distribution function via Abramowitz & Stegun
-/ @param xx:float — input value(s)
+/ @desc Scalar normal CDF via W. J. Cody (1969) rational Chebyshev erfc
+/ @param x:float — scalar input value
 / @param mu:float — mean
 / @param sigma:float — standard deviation (> 0)
+/ @return float — CDF value
+.dist._pnorm_scalar:{[x;mu;sigma]
+  if[null x; :0n];
+  tx:type x;
+  if[(-7h=tx) and 0W=abs x; :$[x>0;1f;0f]];
+  if[(-6h=tx) and 0Wi=abs x; :$[x>0i;1f;0f]];
+  if[(-5h=tx) and 0Wh=abs x; :$[x>0h;1f;0f]];
+  if[x=0w; :1f];
+  if[x=-0w; :0f];
+  tm:type mu;
+  sf:"f"$sigma;
+  z:$[(tx in -5 -6 -7h) and (tm in -5 -6 -7h) and ((x>=0)=(mu>=0));
+    ("f"$((`long$x)-`long$mu))%sf;
+    [xf:"f"$x; mf:"f"$mu; d:xf-mf; $[0w=abs d; (xf%sf)-mf%sf; d%sf]]];
+  if[z=0w; :1f];
+  if[z=-0w; :0f];
+  az:abs z;
+  y:az%1.4142135623730951;
+  if[y<=0.46875;
+    ysq:y*y;
+    num:3.20937758913846947e3+ysq*3.77485237685302021e2+ysq*1.13864154151050156e2+ysq*3.16112374387056560e0+ysq*1.85777706184603153e-1;
+    den:2.84423683343917062e3+ysq*1.28261652607737228e3+ysq*2.44024637934444173e2+ysq*2.36012909523441209e1+ysq;
+    e:y*num%den;
+    :$[z<0f; 0.5-0.5*e; 0.5+0.5*e]];
+  / At |z| >= 38.5, 0.5*erfc(|z|/sqrt 2) underflows below binary64 min subnormal (2^-1075).
+  / Splitting az at 1/16 ensures z16^2 is exact in binary64, avoiding tail-exponent cancellation.
+  if[az>=38.5; :$[z<0f; 0f; 1f]];
+  z16:(floor 16f*az)%16f;
+  ex:(exp neg 0.5*z16*z16)*exp neg 0.5*(az-z16)*az+z16;
+  erfc_y:$[y<=4f;
+    [num:1.23033935479799725e3+y*2.05107837782607147e3+y*1.71204761263407058e3+y*8.81952221241769090e2+y*2.98635138197400131e2+y*6.61191906371416295e1+y*8.88314979438837594e0+y*5.64188496988670089e-1+y*2.15311535474403846e-8;
+     den:1.23033935480374942e3+y*3.43936767414372164e3+y*4.36261909014324716e3+y*3.29079923573345963e3+y*1.62138957456669019e3+y*5.37181101862009858e2+y*1.17693950891312499e2+y*1.57449261107098347e1+y;
+     ex*num%den];
+    [u:1f%y*y;
+     num:6.58749161529837803e-4+u*1.60837851487422766e-2+u*1.25781726111229246e-1+u*3.60344899949804439e-1+u*3.05326634961232344e-1+u*1.63153871373020978e-2;
+     den:2.33520497626869185e-3+u*6.05183413124413191e-2+u*5.27905102951428412e-1+u*1.87295284992346047e0+u*2.56852019228982242e0+u;
+     (ex%y)*(0.564189583547756287-u*num%den)]];
+  $[z<0f; 0.5*erfc_y; 1f-0.5*erfc_y]
+ };
+
+/ @desc Normal cumulative distribution function via Cody rational erfc
+/ @param xx:float — input value(s)
+/ @param mu:float — mean (finite scalar)
+/ @param sigma:float — standard deviation (finite positive scalar)
 / @return float — CDF value(s)
 .dist.pnorm:{[xx;mu;sigma]
-  .dist.validate[sigma>0f;"sigma must be positive"];
-  / @desc Normal CDF via Abramowitz & Stegun rational approximation
-  / @param x - value (scalar or vector), mu - mean, sigma - std dev
-  / @return cumulative probability
-  zz:(xx-mu)%sigma;
-  az:abs zz;
-  tt:1%1+0.2316419*az;
-  dd:0.3989422804*exp neg 0.5*az*az;
-  pp:dd*tt*(0.3193815+tt*(-0.3565638+tt*(1.781478+tt*(-1.821256+tt*1.330274))));
-  ?[zz<0;pp;1-pp]
+  .dist.validate[.dist._is_num_arg xx;"x must be a numeric scalar or 1-D numeric vector"];
+  .dist.validate[.dist._is_finite_scalar mu;"mu must be finite"];
+  .dist.validate[.dist._is_pos_finite sigma;"sigma must be finite and positive"];
+  if[0>type xx; :.dist._pnorm_scalar[xx;mu;sigma]];
+  if[0=count xx; :`float$()];
+  .dist._pnorm_scalar[;mu;sigma] each xx
  };
 
 / @desc Normal quantile function via Acklam's algorithm (scalar)
@@ -620,18 +677,109 @@
 / BINOMIAL DISTRIBUTION
 /=============================================================================
 
+/ Stirling's approximation error log(n!) - (n*log(n) - n + 0.5*log(2*pi*n)) for n > 64.
+/ Uses reciprocal powers r = 1/n so n up to DBL_MAX never overflows n*n.
+.dist._stirlerr:{[n]
+  r:1f%n;
+  r2:r*r;
+  r*((1f%12f)-r2*((1f%360f)-r2*((1f%1260f)-r2*((1f%1680f)-r2%1188f))))
+ };
+
+/ Dekker/Veltkamp compensated two-product returning (hi; lo) with hi + lo = a * b.
+.dist._two_prod:{[a;b]
+  if[(1e295<abs a) or 1e295<abs b;
+    s:$[1e295<abs a; 2f xexp -60; 1f];
+    t:$[1e295<abs b; 2f xexp -60; 1f];
+    r:.dist._two_prod[a*s;b*t];
+    :(r[0]%(s*t); r[1]%(s*t))];
+  p:a*b;
+  c:134217729f;
+  ca:c*a; ah:ca-ca-a; al:a-ah;
+  cb:c*b; bh:cb-cb-b; bl:b-bh;
+  e:((((ah*bh)-p)+(ah*bl))+(al*bh))+al*bl;
+  (p;e)
+ };
+
+/ Loader's (2000) deviance term bd0(x, n*p) using compensated product n*p = np_hi + np_lo.
+.dist._bd0_comp:{[x;n;p]
+  tp:.dist._two_prod[n;p];
+  np:tp 0; nplo:tp 1;
+  if[0w=x+np; :4f*.dist._bd0_comp[0.25*x;0.25*n;p]];
+  d:(x-np)-nplo;
+  if[(abs d)<0.1*x+np;
+    v:d%x+np;
+    s:d*v;
+    if[0f=s; :0f];
+    e:2f*x*v;
+    v2:v*v;
+    j:1;
+    while[j<1000;
+      e*:v2;
+      s1:s+e%(2*j)+1;
+      if[0f=s1-s; :s1];
+      s:s1;
+      j+:1];
+    :s];
+  r:x%np;
+  lr:$[0w=r; (log x)-log np; log r];
+  (x*lr)-d
+ };
+
 / Binomial PMF in log space: C(n, k) * p^k * (1-p)^(n-k).
+/ Point mass at k = 0 when p = 0 and at k = n when p = 1; 0f outside integer support [0, n].
+/ Uses Loader's (2000) Stirling-deviance saddlepoint formula when min(k, n-k) > 64.
 .dist.dbinom:{[kk;nn;pp]
-  .dist.validate[nn>=0;"n must be non-negative"];
-  .dist.validate[(pp>=0f) and pp<=1f;"p must be in [0, 1]"];
-  lnbinom:(.special.lgamma 1f+nn)-(.special.lgamma 1f+kk)+.special.lgamma 1f+nn-kk;
-  / The above is wrong with right-assoc: rewrite as (.special.lgamma 1f+nn)
-  / minus the sum of the two other lgammas.
-  lnbinom:(.special.lgamma 1f+nn)-(.special.lgamma 1f+kk)+(.special.lgamma 1f+nn-kk);
-  / Still right-assoc; explicit parens:
-  lnbinom:((.special.lgamma 1f+nn)-(.special.lgamma 1f+kk))-(.special.lgamma 1f+nn-kk);
-  lnp:(kk*log pp)+(nn-kk)*log 1f-pp;
-  exp lnbinom+lnp
+  .dist.validate[.dist._is_num_arg kk;"k must be a numeric scalar or 1-D numeric vector"];
+  nf:$[.dist._is_finite_scalar nn; "f"$nn; 0n];
+  pf:$[.dist._is_finite_scalar pp; "f"$pp; 0n];
+  / Every IEEE-754 float64 >= 2^52 (4503599627370496f) is an exact integer; floor overflows long above 2^63-1.
+  .dist.validate[(not null nf) and (nf>=0f) and ((0f<=nf-4503599627370496f) or 0f=nf-floor nf);"n must be a finite non-negative integer"];
+  .dist.validate[(not null pf) and (pf>=0f) and 0f<=1f-pf;"p must be in [0, 1]"];
+  if[(0<=type kk) and 0=count kk; :`float$()];
+  has_nl:((type nn) in -5 -6 -7h) or 0f>nf-9223372036854775808f;
+  nl:$[(type nn) in -5 -6 -7h; `long$nn; has_nl; `long$nf; 0N];
+  log1m:$[pf<1e-4; (neg pf)*1f+pf*(0.5+pf*((1f%3f)+0.25*pf)); log 1f-pf];
+  eval_k:{[has_nl;nl;nf;pf;log1m;x]
+    if[null x; :0n];
+    t:type x;
+    if[((-7h=t) and 0W=abs x) or ((-6h=t) and 0Wi=abs x) or ((-5h=t) and 0Wh=abs x); :0f];
+    if[t in -5 -6 -7h;
+      xl:`long$x;
+      if[xl<0; :0f];
+      if[has_nl;
+        if[xl>nl; :0f];
+        if[pf=0f; :$[xl=0;1f;0f]];
+        if[0f=1f-pf; :$[xl=nl;1f;0f]];
+        kf:"f"$xl; rem:"f"$nl-xl];
+      if[not has_nl;
+        if[pf=0f; :$[xl=0;1f;0f]];
+        if[0f=1f-pf; :0f];
+        kf:"f"$xl; rem:nf-kf]];
+    if[not t in -5 -6 -7h;
+      kf:"f"$x;
+      if[(0w=abs kf) or (kf<0f) or not (0f<=kf-4503599627370496f) or 0f=kf-floor kf; :0f];
+      if[has_nl;
+        if[not 0f>kf-9223372036854775808f; :0f];
+        xl:`long$kf;
+        if[xl>nl; :0f];
+        if[pf=0f; :$[xl=0;1f;0f]];
+        if[0f=1f-pf; :$[xl=nl;1f;0f]];
+        rem:"f"$nl-xl];
+      if[not has_nl;
+        if[not 0f<=nf-kf; :0f];
+        if[pf=0f; :$[kf=0f;1f;0f]];
+        if[0f=1f-pf; :$[0f=nf-kf;1f;0f]];
+        rem:nf-kf]];
+    mk:kf&rem;
+    lnp:$[0f=mk; (kf*log pf)+rem*log1m;
+      mk<=64f; [m:`long$mk; (sum log (nf-til m)%1f+til m)+(kf*log pf)+rem*log1m];
+      [se:((.dist._stirlerr nf)-.dist._stirlerr kf)-.dist._stirlerr rem;
+       dv:.dist._bd0_comp[kf;nf;pf]+.dist._bd0_comp[rem;nf;1f-pf];
+       lc:0.5*((log nf%nf-mk)-(log 2f*.special.PI)+log mk);
+       (se-dv)+lc]];
+    exp lnp
+   }[has_nl;nl;nf;pf;log1m;];
+  $[0>type kk; eval_k kk; eval_k each kk]
  };
 
 / Binomial CDF: I_{1-p}(n-k, k+1). betainc is scalar internally so we map

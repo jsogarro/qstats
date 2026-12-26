@@ -98,7 +98,10 @@ ind_cases:ref`chisq_ind;
   res:.htest.chisq_ind c`table;
   .tst.assert_approx["chisq_ind[",string[i],"] statistic";`float$res`statistic;`float$c`statistic;1e-10];
   .tst.assert_approx["chisq_ind[",string[i],"] p_value";`float$res`p_value;`float$c`p_value;1e-10];
-  .tst.assert_approx["chisq_ind[",string[i],"] df";`float$res`df;`float$c`df;1e-10]
+  .tst.assert_approx["chisq_ind[",string[i],"] df";`float$res`df;`float$c`df;1e-10];
+  res_i:.htest.chisq_ind "j"$c`table;
+  .tst.assert_approx["chisq_ind_int[",string[i],"] statistic";`float$res_i`statistic;`float$c`statistic;1e-10];
+  .tst.assert_approx["chisq_ind_int[",string[i],"] p_value";`float$res_i`p_value;`float$c`p_value;1e-10]
  }'[ind_cases;til count ind_cases];
 
 /=============================================================================
@@ -134,13 +137,11 @@ anova_cases:ref`anova1;
 /=============================================================================
 -1 "\nProportion test:";
 
-/ proptest p-values use pnorm, which has a 5e-7 precision floor per the
-/ documented Numerical Accuracy section. Loosen the tolerance accordingly.
 / proptest CI
 {[c;i]
   res:.htest.proptest[c`x;c`n;c`p0];
-  .tst.assert_approx["proptest[",string[i],"] statistic";`float$res`statistic;`float$c`statistic;1e-6];
-  .tst.assert_approx["proptest[",string[i],"] p_value";`float$res`p_value;`float$c`p_value;1e-6];
+  .tst.assert_approx["proptest[",string[i],"] statistic";`float$res`statistic;`float$c`statistic;1e-10];
+  .tst.assert_approx["proptest[",string[i],"] p_value";`float$res`p_value;`float$c`p_value;1e-10];
   .tst.assert_approx["proptest[",string[i],"] ci_lo";res[`ci][0];c`ci_lo;1e-9];
   .tst.assert_approx["proptest[",string[i],"] ci_hi";res[`ci][1];c`ci_hi;1e-9]
  }'[ref`proptest;til count ref`proptest];

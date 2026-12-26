@@ -38,44 +38,44 @@
   sum .la.diag mat
  };
 
-/ @desc Determinant of a matrix
-/ @param mat:float[][] — input matrix
+/ @desc Determinant of a square finite matrix via LU decomposition with partial pivoting
+/ @param mat:float[][] — non-empty square finite numeric matrix
 / @return float — determinant
 .la.det:{[mat]
-  / Use prd over diagonal of upper triangular matrix from QR or LU decomposition
-  / For simplicity, use inv and recover det from product formula
-  / det(A) = 1/det(inv(A))
-  / But this is numerically unstable. Better approach: use eigenvalues
-  / For small matrices, use cofactor expansion
-  n:count mat;
-  /
-  / Base cases
-  if[n=1;:first first mat];
-  if[n=2;:(mat[0;0]*mat[1;1]) - mat[0;1]*mat[1;0]];
-  /
-  / For larger matrices, use LU-like approach via inv
-  / Since q doesn't have built-in LU, use formula: det(A) * det(inv(A)) = 1
-  / So det(A) = 1 / det(inv(A))
-  / But this is circular. Instead, use eigenvalue product or numerical method.
-  /
-  / Simple approach: use inv to get inverse, then compute det via trace of log
-  / Actually, we can use the identity: det(A) = prd(eigenvalues)
-  / But q doesn't have eig. Let's use a numerical trick:
-  / det(A) can be approximated by prd diag of upper triangular from QR
-  /
-  / For now, use recursive cofactor expansion (slow but correct)
-  d:0f;
-  j:0;
-  while[j<n;
-    / Cofactor expansion along first row
-    / det(A) = sum_j (-1)^j * A[0,j] * det(minor(A,0,j))
-    idx:(til n) where not (til n)=j;
-    minor:(1_mat)[;idx];
-    cofactor:mat[0;j] * .la.det minor;
-    d+:$[0=j mod 2;cofactor;neg cofactor];
-    j+:1;
-  ];
-  d
+  A:.la._check_sq_finite[mat;"det";"mat must be a square matrix";0b];
+  n:count A;
+  if[n=1; :A[0;0]];
+  rs:max each abs A;
+  if[any 0f=rs; :0f];
+  cs:max abs A;
+  if[any 0f=cs; :0f];
+  A1:A%rs; c1:max abs A1;
+  A2:A%\:cs; r2:max each abs A2;
+  $[(min c1)>=min r2;
+    [if[any 0f=c1; :0f]; A:A1%\:c1; sc:rs,c1];
+    [if[any 0f=r2; :0f]; A:A2%r2; sc:cs,r2]];
+  sgn:1f;
+  pivs:n#0f;
+  k:0;
+  while[k<n;
+    col:abs A[;0];
+    p:first idesc col;
+    if[0f=col p; :0f];
+    if[p<>0;
+      tmp:A 0; A[0]:A p; A[p]:tmp;
+      sgn:neg sgn];
+    ak:A[0;0];
+    pivs[k]:ak;
+    m:count A;
+    if[m>1;
+      mult:(1_A[;0])%ak;
+      tail:1_A 0;
+      A:(1_A)[;1_til m]-mult*\:tail];
+    k+:1];
+  ps:prds sc,pivs;
+  if[not all (abs ps) within 2.225074e-308 1e308;
+    :(sgn*prd signum pivs)*exp (sum log sc)+sum log abs pivs];
+  sgn*last ps
  };
 
 / @desc Solve linear system Ax = b
@@ -85,6 +85,25 @@
 .la.solve:{[aa;bb]
   / Use built-in inv: x = inv(A) mmu b
   (inv aa) mmu bb
+ };
+
+/ True iff v is a 1-D numeric vector (typed 5h..9h or general list of numeric atoms, incl. empty).
+.la._is_num_vec:{[v]
+  t:type v;
+  $[t in 5 6 7 8 9h; 1b; 0h=t; all (type each v) in -5 -6 -7 -8 -9h; 0b]
+ };
+
+/ True iff v (scalar, vector, or nested general list) contains any +-0Wh/+-0Wi/+-0W sentinel.
+.la._has_int_inf:{[v]
+  t:type v;
+  $[-5h=t; 0Wh=abs v;
+    -6h=t; 0Wi=abs v;
+    -7h=t; 0W=abs v;
+    5h=t; any 0Wh=abs v;
+    6h=t; any 0Wi=abs v;
+    7h=t; any 0W=abs v;
+    0h=t; any .la._has_int_inf each v;
+    0b]
  };
 
 / @desc Validate that mat is a square finite numeric matrix and cast rows to float.
@@ -101,21 +120,9 @@
   if[nn=0;
     if[not allow_empty; 'prefix,": empty matrix"];
     :()];
-  is_num_row:{[r]
-    t:type r;
-    (t in 5 6 7 8 9h) or (0h=t) and all (type each r) in -5 -6 -7 -8 -9h
-   };
-  if[not all (is_num_row each mat) and nn=count each mat;
+  if[not all (.la._is_num_vec each mat) and nn=count each mat;
     'prefix,": ",shape_msg];
-  has_int_inf:{[r]
-    t:type r;
-    $[5h=t; any 0Wh=abs r;
-      6h=t; any 0Wi=abs r;
-      7h=t; any 0W=abs r;
-      0h=t; any {[x] tx:type x; $[-5h=tx; 0Wh=abs x; -6h=tx; 0Wi=abs x; -7h=tx; 0W=abs x; 0b]} each r;
-      0b]
-   };
-  if[any has_int_inf each mat; 'prefix,": non-finite input"];
+  if[.la._has_int_inf mat; 'prefix,": non-finite input"];
   M:"f"$mat;
   r:raze M;
   if[any (null r) or 0w=abs r; 'prefix,": non-finite input"];

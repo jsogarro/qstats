@@ -35,7 +35,7 @@ r2:.htest.mannwhitney[1 2 3 4 5f;1 2 3 4 5f];
 / Mann-Whitney with mixed numeric types (long x, float y) and cross-type ties
 r_mw_mix:.htest.mannwhitney_alt[100 200 300;1 2 3f;`greater];
 .tst.assert_approx["mannwhitney_alt mixed types statistic";r_mw_mix`statistic;9f;1e-12];
-.tst.assert_approx["mannwhitney_alt mixed types p_value";r_mw_mix`p_value;0.04042774883157757;1e-12];
+.tst.assert_approx["mannwhitney_alt mixed types p_value";r_mw_mix`p_value;0.04042779918502612;1e-12];
 r_mw_tie:.htest.mannwhitney[1 2 3;2 4 6f];
 r_mw_tie_f:.htest.mannwhitney[1 2 3f;2 4 6f];
 .tst.assert_approx["mannwhitney mixed types with tie statistic";r_mw_tie`statistic;1.5;1e-12];

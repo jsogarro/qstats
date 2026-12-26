@@ -130,10 +130,21 @@
 
 / Chi-squared goodness-of-fit: sum (O - E)^2 / E, df = k - 1.
 .htest.chisq_gof:{[observed;expected]
+  .htest.validate[.la._is_num_vec[observed] and .la._is_num_vec expected;"observed and expected must be 1-D numeric vectors"];
   .htest.validate[(count observed)=count expected;"observed and expected must have the same length"];
   k:count observed;
   .htest.validate[k>1;"chisq_gof requires at least 2 categories"];
-  chi:sum ((observed-expected) xexp 2)%expected;
+  .htest.validate[(not .la._has_int_inf observed) and not .la._has_int_inf expected;"counts must be finite"];
+  obs:"f"$observed;
+  expc:"f"$expected;
+  .htest.validate[all (obs>=0f) and obs<0w;"observed counts must be finite and non-negative"];
+  .htest.validate[all (expc>0f) and expc<0w;"expected counts must be finite and positive"];
+  s:max obs,expc;
+  so:sum obs%s;
+  se:sum expc%s;
+  .htest.validate[(so>0f) and 0f<=((1e-8*so&se)-abs so-se);"observed and expected totals must agree within 1e-8 relative tolerance"];
+  d:obs-expc;
+  chi:sum d*d%expc;
   df:k-1;
   pval:last .special._gammainc_pq[df%2f;chi%2f];
   `statistic`df`p_value`method`alternative`ci!(chi;df;pval;"Chi-squared goodness-of-fit test";"two.sided";(0n;0n))
@@ -145,16 +156,24 @@
 / chisq.test and scipy's chi2_contingency defaults): replace |O - E| with
 / max(0, |O - E| - 0.5) before squaring.
 .htest.chisq_ind:{[tbl]
+  .htest.validate[(0h=type tbl) and 1<count tbl;"chisq_ind requires at least a 2x2 table"];
   r:count tbl;
   c:count first tbl;
-  .htest.validate[(r>1) and c>1;"chisq_ind requires at least a 2x2 table"];
-  rowtot:sum each tbl;
-  coltot:sum tbl;
+  .htest.validate[(c>1) and all (.la._is_num_vec each tbl) and c=count each tbl;"chisq_ind requires a rectangular 2-D numeric matrix of at least 2x2"];
+  .htest.validate[not .la._has_int_inf tbl;"contingency table entries must be finite"];
+  M:"f"$tbl;
+  flat:raze M;
+  .htest.validate[all (flat>=0f) and flat<0w;"contingency table entries must be finite and non-negative"];
+  rowtot:sum each M;
+  coltot:sum M;
+  .htest.validate[(all rowtot>0f) and all coltot>0f;"row and column totals must be positive"];
   grand:sum rowtot;
-  expected:(rowtot*/:\:coltot)%grand;
-  diff:abs tbl-expected;
+  .htest.validate[grand<0w;"contingency table total must be finite"];
+  expected:{[g;c;ri] ((ri|c)%g)*ri&c}[grand;coltot;] each rowtot;
+  .htest.validate[all raze expected>0f;"expected cell counts underflowed to zero"];
+  diff:abs M-expected;
   if[(r=2) and c=2; diff:0f|diff-0.5];
-  chi:sum raze (diff xexp 2)%expected;
+  chi:sum raze diff*diff%expected;
   df:(r-1)*c-1;
   pval:last .special._gammainc_pq[df%2f;chi%2f];
   `statistic`df`p_value`method`alternative`ci!(chi;df;pval;"Pearson's Chi-squared test of independence";"two.sided";(0n;0n))
@@ -252,9 +271,8 @@
 /=============================================================================
 
 / Two-sample KS test. D = max |F_x(t) - F_y(t)| over the pooled support.
-/ Asymptotic p-value via Kolmogorov distribution series with Stephens (1970)
-/ finite-sample correction lambda = (en + 0.12 + 0.11/en) * D, which is what
-/ scipy.stats.ks_2samp(method='asymp') uses for the p-value.
+/ Two-sided p-value uses the limiting Kolmogorov survival series at
+/ lambda = en * D (matching scipy.special.kolmogorov).
 / One-sided: the statistic is D+ = max(Fx-Fy) for greater and D- = max(Fy-Fx)
 / for less. The p-value follows scipy's Hodges approximation (not R's
 / exp(-2 n D^2)): z = sqrt(mn/(m+n)) D, m = max(nx,ny), n = min(nx,ny),
@@ -493,7 +511,7 @@
   num_w:sum a*sx;
   W:(num_w*num_w)%s2;
   / p-value via Royston transformation. For n in [12, 5000] use log(1-W) form;
-  / for n in [4, 11] use a polynomial form (omitted here -- accuracy lower).
+  / for n in [4, 11] use Royston's (1993) gamma-transform polynomial form.
   / Royston 1992 coefficients (n in [12, 5000]):
   /   mu  = 0.0038915*g^3 - 0.083751*g^2 - 0.31082*g - 1.5861
   /   sig = exp(0.0030302*g^2 - 0.082676*g - 0.4803)
@@ -505,7 +523,7 @@
      sig_y:exp ((0.0030302*g*g)-0.082676*g)-0.4803;
      yval:log 1f-W;
      z:(yval-mu_y)%sig_y;
-     1f-.dist.pnorm[z;0f;1f]];
+     .dist.pnorm[neg z;0f;1f]];
     / n in [4, 11]: Royston (1993) polynomial transform (exact scipy match)
     n<12;
     [uu:"f"$n;
@@ -516,7 +534,7 @@
      mu_s:((((neg 0.0006714)*uu xexp 3)+0.025054*uu xexp 2)-0.39978*uu)+0.5440;
      sig_s:exp ((((neg 0.0020322)*uu xexp 3)+0.062767*uu xexp 2)-0.77857*uu)+1.3822;
      z:(y_s-mu_s)%sig_s;
-     1f-.dist.pnorm[z;0f;1f]];
+     .dist.pnorm[neg z;0f;1f]];
     0n];
   `statistic`df`p_value`method`alternative`ci!(W;0n;pval;"Shapiro-Wilk normality test";"two.sided";(0n;0n))
  };

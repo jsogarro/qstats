@@ -179,7 +179,7 @@ show A;
 show "diag(A):                                          ",-3!.la.diag A;
 show "trace(A):                                         ",string .la.trace A;
 show "det(A):                                           ",string .la.det A;
-show "cond(A) (2-norm via power iteration):             ",string .la.cond A;
+show "cond(A) (2-norm condition number):                ",string .la.cond A;
 
 b:1 2 3f;
 show "Solve A x = b:                                    ",-3!.la.solve[A;b];

@@ -72,6 +72,25 @@ wh_res:.diag.white_test model;
 wh_ref:ref`white_test;
 .tst.assert_approx["white_test statistic";`float$wh_res`statistic;`float$wh_ref`statistic;1e-10];
 .tst.assert_approx["white_test p_value";`float$wh_res`p_value;`float$wh_ref`p_value;1e-10];
+.tst.assert_equal["white_test df";`long$wh_res`df;`long$wh_ref`df];
+wb:ref`white_binary;
+mwb:.lm.fit["f"$wb`X;"f"$wb`y];
+wh_bin:.diag.white_test mwb;
+.tst.assert_approx["white_test binary statistic";`float$wh_bin`statistic;`float$wb`statistic;1e-10];
+.tst.assert_approx["white_test binary p_value";`float$wh_bin`p_value;`float$wb`p_value;1e-10];
+.tst.assert_equal["white_test binary df";`long$wh_bin`df;`long$wb`df];
+wwc:ref`white_wide_collinear;
+mwc:.lm.fit["f"$wwc`X;"f"$wwc`y];
+wh_wc:.diag.white_test mwc;
+.tst.assert_approx["white_test wide_collinear statistic";`float$wh_wc`statistic;`float$wwc`statistic;1e-10];
+.tst.assert_approx["white_test wide_collinear p_value";`float$wh_wc`p_value;`float$wwc`p_value;1e-10];
+.tst.assert_equal["white_test wide_collinear df";`long$wh_wc`df;`long$wwc`df];
+wwi:ref`white_implicit_const;
+mwi:.lm.fit["f"$wwi`X;"f"$wwi`y];
+wh_wi:.diag.white_test mwi;
+.tst.assert_approx["white_test implicit_const statistic";`float$wh_wi`statistic;`float$wwi`statistic;1e-10];
+.tst.assert_approx["white_test implicit_const p_value";`float$wh_wi`p_value;`float$wwi`p_value;1e-10];
+.tst.assert_equal["white_test implicit_const df";`long$wh_wi`df;`long$wwi`df];
 
 / ----- R^2 / adjusted R^2 -----
 -1 "\n.diag.rsquared:";
@@ -79,6 +98,12 @@ r2_res:.diag.rsquared model;
 r2_ref:ref`rsquared;
 .tst.assert_approx["rsq";`float$r2_res`rsq;`float$r2_ref`rsq;1e-12];
 .tst.assert_approx["adj_rsq";`float$r2_res`adj_rsq;`float$r2_ref`adj_rsq;1e-12];
+{[k;c]
+  mv:.lm.fit["f"$c`X;"f"$c`y];
+  rv:.diag.rsquared mv;
+  .tst.assert_approx["rsq(",string[k],")";`float$rv`rsq;`float$c`rsq;1e-12];
+  .tst.assert_approx["adj_rsq(",string[k],")";`float$rv`adj_rsq;`float$c`adj_rsq;1e-12]
+ }'[key ref`rsquared_variants;value ref`rsquared_variants];
 
 / ----- AIC / BIC -----
 -1 "\n.diag.aic, .diag.bic:";
@@ -97,3 +122,42 @@ jb_ref:ref`jarque_bera;
 rd:.diag.residual_data model;
 .tst.assert_equal["residual_data columns";cols rd;`fitted`residuals`std_residuals`leverage`cooks_d];
 .tst.assert["residual_data row count";(ds`n)=count rd];
+
+/ ----- Ill-conditioned Longley OLS tie-out (cond(X) ~ 4.9e9) -----
+-1 "\n.lm.fit on Longley:";
+lg:ref`longley;
+Xl:"f"$lg`X;
+yl:"f"$lg`y;
+ml:.lm.fit[Xl;yl];
+rel_max:{[a;e] $[(count a)<>count e; 0w; (any null a) or any null e; 0n; max (abs a-e)%1e-12|abs e]};
+.tst.assert_approx["longley beta rel_err";rel_max[`float$ml`beta;`float$lg`beta];0f;1e-8];
+.tst.assert_approx["longley residuals rel_err";rel_max[`float$ml`residuals;`float$lg`residuals];0f;1e-8];
+.tst.assert_approx["longley fitted rel_err";rel_max[`float$ml`fitted;`float$lg`fitted];0f;1e-8];
+.tst.assert_approx["longley leverage";`float$ml`leverage;`float$lg`leverage;1e-8];
+.tst.assert_approx["longley XtX_inv rel_err";rel_max[`float$raze ml`XtX_inv;`float$raze lg`XtX_inv];0f;1e-8];
+.tst.assert_approx["longley dfbetas rel_err";rel_max[`float$raze .diag.dfbetas ml;`float$raze lg`dfbetas];0f;1e-8];
+.tst.assert_approx["longley rss rel_err";(abs (`float$ml`rss)-`float$lg`rss)%`float$lg`rss;0f;1e-8];
+.tst.assert_approx["longley cooks_distance rel_err";rel_max[`float$.diag.cooks_distance ml;`float$lg`cooks_distance];0f;1e-8];
+bpl:.diag.breusch_pagan ml;
+bpl_ref:lg`breusch_pagan;
+.tst.assert_approx["longley breusch_pagan stat rel_err";(abs (`float$bpl`statistic)-`float$bpl_ref`statistic)%`float$bpl_ref`statistic;0f;1e-8];
+.tst.assert_approx["longley breusch_pagan p_value";`float$bpl`p_value;`float$bpl_ref`p_value;1e-8];
+whl:.diag.white_test ml;
+whl_ref:lg`white_test;
+.tst.assert_approx["longley white_test statistic";`float$whl`statistic;`float$whl_ref`statistic;1e-8];
+.tst.assert_approx["longley white_test p_value";`float$whl`p_value;`float$whl_ref`p_value;1e-8];
+.tst.assert_equal["longley white_test df";`long$whl`df;`long$whl_ref`df];
+
+/ ----- Near-collinear OLS tie-out (cond(X) ~ 2e8, cond(X'X) ~ 1e16) -----
+-1 "\n.lm.fit on near-collinear design:";
+nc:ref`near_collinear;
+mnc:.lm.fit["f"$nc`X;"f"$nc`y];
+.tst.assert_approx["near_collinear beta rel_err";rel_max[`float$mnc`beta;`float$nc`beta];0f;1e-7];
+.tst.assert_approx["near_collinear leverage";`float$mnc`leverage;`float$nc`leverage;1e-7];
+.tst.assert_approx["near_collinear XtX_inv rel_err";rel_max[`float$raze mnc`XtX_inv;`float$raze nc`XtX_inv];0f;1e-7];
+.tst.assert_approx["near_collinear dfbetas";`float$raze .diag.dfbetas mnc;`float$raze nc`dfbetas;1e-7];
+bpnc:.diag.breusch_pagan mnc;
+bpnc_ref:nc`breusch_pagan;
+.tst.assert_approx["near_collinear breusch_pagan stat rel_err";(abs (`float$bpnc`statistic)-`float$bpnc_ref`statistic)%`float$bpnc_ref`statistic;0f;1e-7];
+.tst.assert_approx["near_collinear breusch_pagan p_value";`float$bpnc`p_value;`float$bpnc_ref`p_value;1e-7];
+.tst.assert_equal["near_collinear breusch_pagan df";`long$bpnc`df;`long$bpnc_ref`df];

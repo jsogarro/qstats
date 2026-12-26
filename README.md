@@ -6,7 +6,7 @@ Statistical testing and diagnostics library for Q/kdb+. Pure q, zero dependencie
 
 The kdb+ ecosystem has no lightweight statistics library. Everyone bridges to Python or writes ad-hoc functions. qstats provides production-quality implementations of the functions you need most — **119 functions across 7 namespaces** covering distributions, descriptive statistics, hypothesis tests, regression diagnostics, and special functions — all in pure q.
 
-Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests (**2100 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
+Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests (**2560 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
 
 ## Quick Start
 
@@ -163,7 +163,7 @@ cd tests/reference && python gen_all.py && cd ../..
 
 # Run the full tie-out + unit suite
 q tests/run_all.q
-# Expected: 2100 passed, 0 failed
+# Expected: 2560 passed, 0 failed
 ```
 
 ### Random-Variate Generators
@@ -198,15 +198,15 @@ qstats is validated via automated reference comparisons against SciPy, NumPy, st
 |---|---|---|
 | Special functions (`lgamma`, `betainc`, `gammainc`) | 1e-10 (`lgamma`); 1e-8 (`betainc`, `gammainc`) | After symmetry reflection for `x > (a + 1)/(a + b + 2)`, `betainc` dispatches to power series (`b'·x' ≤ 1 ∧ x' ≤ 0.5`) and Lentz CF otherwise |
 | PDFs / PMFs (`d*`) | 1e-10 absolute (1e-12 for `dexp`) | Log-domain computation for `dchisq`, `dt` (log-gamma ratio), `df`, `dbeta`, `dgamma`, `dbinom`, `dpois`; direct formulas for `dnorm`, `dunif`, `dexp` |
-| CDFs (`p*`) | 1e-10 absolute (5e-7 for `pnorm`; 1e-12 for `pexp`) | Built on regularized incomplete beta / gamma; Abramowitz-Stegun rational approximation for `pnorm`; direct formulas for `punif`, `pexp` |
-| Quantile functions (`qchisq`, `qt`, `qf`, `qbeta`, `qgamma`) | 1e-6 (5e-8 for `qt` extreme tails) | Halley's method for `qchisq` (squared-normal shortcut at `df = 1`; tie-outs cover `df ∈ {1, 2, 5, 10, 20}`) and `qt`; safeguarded Newton-Raphson with bisection fallback for `qf`, `qbeta`, `qgamma` |
+| CDFs (`p*`) | 1e-10 absolute (1e-15 body / 1e-12 tail relative for `pnorm`; 1e-12 for `pexp`) | Built on regularized incomplete beta / gamma; W. J. Cody (1969) rational Chebyshev erfc approximation with split-exponent scaling for `pnorm`; direct formulas for `punif`, `pexp` |
+| Quantile functions (`qchisq`, `qt`, `qf`, `qbeta`, `qgamma`) | 1e-10 absolute for `qchisq` (`df ∈ {1, 2, 5, 10, 20}`; 1e-8 relative on `df ∈ [0.1, 2]` fixtures; 1e-9 relative up to `df = 1e10`); 1e-6 for `qt`, `qf`, `qbeta`, `qgamma` (5e-8 for `qt` extreme tails) | Halley's method in `log(x)` for `qchisq` (with bisection fallback, Temme uniform asymptotic `gammainc` for `a ≥ 1e5`, and Wilson-Hilferty direct return for `df ≥ 1e12`) and Halley's method for `qt`; safeguarded Newton-Raphson with bisection fallback for `qf`, `qbeta`, `qgamma` |
 | Quantile functions (`qnorm`, `qunif`, `qexp`, `qbinom`, `qpois`) | 1e-7 (`qnorm`); 1e-10 (`qunif`); 1e-12 (`qexp`); exact integer (`qbinom`, `qpois`) | Acklam rational approximation (`qnorm`); direct inverse formulas (`qunif`, `qexp`); CDF binary search (`qbinom`, `qpois`) |
 | Random variates | Property-based (see Random-Variate Generators) | Box-Muller, Marsaglia-Tsang, log-space Knuth (`rpois`), transformation method |
-| Linear algebra (`.la`) | 1e-10 (`diag`, `trace`, `solve`); 1e-6 (`det`, `cond`) | NumPy tie-outs for `diag`, `trace`, `solve`, `det`, `cond` (`tests/reference/linalg.json`); exact/boolean unit checks on `crossprod`, `outer`, `eye`, `diag_matrix`, `is_symmetric` (`tests/unit/test_linalg.q`); `power_iter` exercised indirectly via `cond` (no standalone tests yet for `power_iter` or `eigen_jacobi`) |
+| Linear algebra (`.la`) | 1e-10 (`diag`, `trace`, `solve`, `det`, `eigen_jacobi`, `power_iter`); 1e-6 (`cond`) | NumPy tie-outs for `diag`, `trace`, `solve`, `det` (up to 20×20), `eigen_jacobi` (up to 16×16), and `cond` (`tests/reference/linalg.json`); standalone unit tests for `det`, `eigen_jacobi`, `power_iter`, `crossprod`, `outer`, `eye`, `diag_matrix`, and `is_symmetric` (`tests/unit/test_linalg.q`) |
 | Descriptive statistics | 1e-12 absolute | Exact match on `mode` and table structures |
-| Parametric tests (statistic + p-value + CI) | 1e-10 statistics and two-sided p-values; 1e-9 CIs and one-sided p-values | `proptest` asserted at 1e-6 (`pnorm` precision floor on p-value) |
-| Nonparametric tests | 1e-10 statistic; 1e-10 (`jarque_bera`), 1e-9 (`ks_alt`), 1e-6 (`mannwhitney`/`wilcoxon`), 5e-6 (`ks`) p-value; Hodges-Lehmann CI and estimate 1e-9 on committed R `wilcox.test` fixtures | Shapiro-Wilk (`4 ≤ n ≤ 5000`) W at 3e-4 (`n = 4`) and 1e-4 (`n ≥ 5`); p-value at 5e-3 (`n = 4..11` fixtures) and 1e-2 (`n = 15, 30, 50, 100` fixtures) |
-| Regression diagnostics | 1e-12 to 1e-8 | `1e-12` (`rsquared`), `1e-10` (fit, influence, LM/JB tests), `1e-8` (`rss`, `tss`, `aic`, `bic`); Durbin-Watson p-value at `2e-3` on the `n = 30, p = 4` fixture and `1e-6` on `n = 1000`, doubled for two-sided |
+| Parametric tests (statistic + p-value + CI) | 1e-10 statistics and two-sided p-values; 1e-9 CIs and one-sided p-values | Two-sided and one-sided `proptest` / `proptest_alt` p-values asserted at 1e-10 |
+| Nonparametric tests | 1e-10 statistic; 1e-10 (`jarque_bera`, `mannwhitney`, `wilcoxon`), 1e-9 (`ks_alt`), 5e-6 (`ks`) p-value; Hodges-Lehmann CI and estimate 1e-9 on committed R `wilcox.test` fixtures | Shapiro-Wilk (`4 ≤ n ≤ 5000`) W at 3e-4 (`n = 4`) and 1e-4 (`n ≥ 5`); p-value at 5e-3 (`n = 4..11` fixtures) and 1e-2 (`n = 15, 30, 50, 100` fixtures) |
+| Regression diagnostics | 1e-12 to 1e-7 | `1e-12` (`rsquared`), `1e-10` (fit, influence, LM/JB tests), `1e-8` (`rss`, `tss`, `aic`, `bic`, and ill-conditioned Longley), `1e-7` (`cond(X) ~ 2e8` near-collinear fixture); Durbin-Watson p-value at `2e-3` on the `n = 30, p = 4` fixture and `1e-6` on `n = 1000`, doubled for two-sided |
 
 ### Known limitations
 
