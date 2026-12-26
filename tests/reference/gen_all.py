@@ -24,28 +24,40 @@ _ACTIVE_DIR = OUT_DIR
 
 
 _ALLOWED_POS_INF_PATHS = frozenset({
-    "chisq.df_1.dchisq.y[0]",
-    "f.df_1_1.df.y[0]",
+    ("chisq", "df_1", "dchisq", "y", 0),
+    ("f", "df_1_1", "df", "y", 0),
 })
 
 
-def _reject_nan(obj, allowed_pos_inf=frozenset(), path=""):
+def _format_path(path):
+    if not path:
+        return "<root>"
+    parts = []
+    for seg in path:
+        if isinstance(seg, int):
+            parts.append(f"[{seg}]")
+        else:
+            parts.append(f".{seg}" if parts else str(seg))
+    return "".join(parts)
+
+
+def _reject_nan(obj, allowed_pos_inf=frozenset(), path=()):
     if isinstance(obj, (float, np.floating)):
         val = float(obj)
         if math.isnan(val):
-            raise ValueError(f"NaN not allowed in reference fixture at {path or '<root>'}")
+            raise ValueError(f"NaN not allowed in reference fixture at {_format_path(path)}")
         if math.isinf(val):
             if val > 0 and path in allowed_pos_inf:
                 return
-            raise ValueError(f"Infinity not allowed in reference fixture at {path or '<root>'}")
+            raise ValueError(f"Infinity not allowed in reference fixture at {_format_path(path)}")
     elif isinstance(obj, dict):
         for k, v in obj.items():
-            key_path = f"{path}.{k}" if path else str(k)
-            _reject_nan(k, allowed_pos_inf, f"{key_path}<key>")
+            key_path = (*path, k)
+            _reject_nan(k, allowed_pos_inf, (*path, f"{k}<key>"))
             _reject_nan(v, allowed_pos_inf, key_path)
     elif isinstance(obj, (list, tuple)):
         for idx, v in enumerate(obj):
-            _reject_nan(v, allowed_pos_inf, f"{path}[{idx}]")
+            _reject_nan(v, allowed_pos_inf, (*path, idx))
 
 
 def _write_json(name, data, allowed_pos_inf=frozenset()):

@@ -85,7 +85,7 @@ Source: `src/descriptive.q`
 | `mean` | `[x]` | Arithmetic mean |
 | `median` | `[x]` | 50th percentile (type-7) |
 | `mode` | `[x]` | Most frequent value(s) |
-| `trimmed_mean` | `[x; tr]` | Mean after discarding `tr` fraction from each tail; requires finite scalar `tr ∈ [0, 0.5)` and non-empty numeric `x` (accepts scalars; raises `'invalid_arg` otherwise), propagating `0n` if `x` contains any null (matching `statsmodels.stats.robust_compare.trim_mean`) |
+| `trimmed_mean` | `[x; tr]` | Mean after discarding `tr` fraction from each tail; requires finite scalar `tr ∈ [0, 0.5)` and non-empty numeric `x` (accepts scalars; raises `'invalid_arg` on empty/invalid inputs, matching `statsmodels.stats.robust_compare.trim_mean` on empty input), and explicitly propagates `0n` if `x` contains any null |
 
 ### Dispersion
 
@@ -151,7 +151,7 @@ Nine tests compute real confidence intervals; the rest return `(0n; 0n)` where a
 | `welch` | `[x; y]` | Welch's t-test (unequal variance, Satterthwaite df) | Yes (mean difference) |
 | `ttest_paired` | `[x; y]` | Paired t-test (reduces to `ttest1` on differences) | Yes (paired mean diff) |
 | `ftest` | `[x; y]` | F-test for variance ratio | Yes (F-quantile-inverted) |
-| `chisq_gof` | `[observed; expected]` | Chi-squared goodness-of-fit; requires equal-length 1-D finite numeric vectors (`count observed = count expected`, `k ≥ 2`), finite non-negative `observed`, and finite strictly positive `expected` (raises `'invalid_arg` otherwise) | No (omnibus) |
+| `chisq_gof` | `[observed; expected]` | Chi-squared goodness-of-fit; requires equal-length 1-D finite numeric vectors (`count observed = count expected`, `k ≥ 2`), finite non-negative `observed`, finite strictly positive `expected`, and `sum observed` agreeing with `sum expected` within `1e-8` relative tolerance (matching `scipy.stats.chisquare`; raises `'invalid_arg` otherwise) | No (omnibus) |
 | `chisq_ind` | `[tbl]` | Chi-squared test of independence on a rectangular `r × c` finite numeric contingency matrix (`r ≥ 2, c ≥ 2`; list of row vectors, e.g. from `.desc.crosstab`; Yates' correction on 2×2); requires finite non-negative entries, strictly positive row and column totals, and finite grand total (raises `'invalid_arg` otherwise) | No (omnibus) |
 | `anova1` | `[y; groups]` | One-way ANOVA F-test | No (omnibus) |
 | `cortest` | `[x; y]` | Pearson correlation t-test | Yes (Fisher z transform) |

@@ -86,6 +86,13 @@ class TestRejectNanAndWriteJson(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r"Infinity not allowed.*chisq\.df_1\.dchisq\.y\[1\]"):
             gen_all._reject_nan(data, allowed_pos_inf=gen_all._ALLOWED_POS_INF_PATHS)
 
+    def test_rejects_crafted_flat_key_bypass(self):
+        with self.assertRaisesRegex(ValueError, r"Infinity not allowed"):
+            gen_all._reject_nan(
+                {"chisq.df_1.dchisq.y[0]": float("inf")},
+                allowed_pos_inf=gen_all._ALLOWED_POS_INF_PATHS,
+            )
+
     def test_rejects_non_finite_dict_key(self):
         with self.assertRaisesRegex(ValueError, r"NaN not allowed.*<key>"):
             gen_all._reject_nan({float("nan"): 1.0})
