@@ -218,6 +218,13 @@ A_c_sub:(2e-320 1e-320;1e-320 2e-320);
 L_c_sub:.la.chol A_c_sub;
 .tst.assert_approx["chol 1e-320 L L'=A scaled";(L_c_sub%sqrt 1e-320) mmu flip L_c_sub%sqrt 1e-320;A_c_sub%1e-320;1e-14];
 .tst.assert_approx["logdet 1e-320";.la.logdet A_c_sub;(2f*log 1e-320)+log 3f;1e-12];
+A_chol_sub:(1f,1e-170*1f+1e-12;1e-170,5e-324);
+L_chol_sub:.la.chol A_chol_sub;
+.tst.assert["chol asymmetric subnormal 5e-324 diag finite";not any (null raze L_chol_sub) or 0w=abs raze L_chol_sub];
+.tst.assert_approx["chol asymmetric subnormal 5e-324 L[0;0]=1";L_chol_sub[0;0];1f;1e-14];
+.tst.assert_approx["chol asymmetric subnormal 5e-324 L[1;1]=sqrt(5e-324)";L_chol_sub[1;1]%sqrt 5e-324;1f;1e-12];
+.tst.assert_approx["chol asymmetric subnormal 5e-324 L[1;0]=1e-170";L_chol_sub[1;0]%1e-170;1f;1e-10];
+.tst.assert_equal["chol asymmetric subnormal 5e-324 L[0;1]=0";L_chol_sub[0;1];0f];
 .tst.assert_throws["chol asymmetric throws";{.la.chol (1 100f;0 1f)}];
 .tst.assert_throws["logdet asymmetric throws";{.la.logdet (1 100f;0 1f)}];
 .tst.assert_throws["chol pairwise asymmetric large diag throws";{.la.chol (1e15 0 0f;0 1 1f;0 0 1f)}];
@@ -380,6 +387,8 @@ A_sub_u:((u_sub;u_sub);(u_sub;2f*u_sub));
 A_sub_c:(1e-310 1e-310;1e-310 1.0000000001e-310);
 .tst.assert_equal["rank subnormal 1e-310 cond~4e10 = 2";.la.rank A_sub_c;2];
 .tst.assert_approx["cond subnormal 1e-310 cond~4e10 rel_err";(abs (.la.cond A_sub_c)-4e10)%4e10;0f;1e-3];
+s_sub_j:(.la.svd (1 0 0f;0 1e-318 1e-318;0 1e-318 2e-318))`s;
+.tst.assert_approx["svd subnormal 1e-318 Jacobi converges";s_sub_j%1f,1e-318,1e-318;1f,(0.5*3f+sqrt 5f),0.5*3f-sqrt 5f;1e-4];
 
 / lstsq_rcond 2D RHS: rank=0, rank=1, and m x 1 shape preservation
 ls_z2d:.la.lstsq_rcond[Z32;(1 2f;3 4f;5 6f);0n];

@@ -601,7 +601,7 @@
   d0:.la.diag M;
   .la.validate[all 0f<d0;"matrix is not positive definite"];
   .la.validate[.la._is_sym_rel[M;1e-10];"matrix must be symmetric"];
-  if[not M~flip M; M:(0.5*M)+0.5*flip M];
+  if[not M~flip M; M:@'[(0.5*M)+0.5*flip M;til n;:;d0]];
   d:sqrt d0;
   / Scale symmetrically via M/(d*d') when normal; fall back to min/max d division below DBL_MIN.
   p:d*\:d;
@@ -658,6 +658,11 @@
   Ur
  };
 
+/ Multiscale downscale factor: power-of-2 >= 4*m is mantissa-exact and keeps |sub mmu v| <= 0.5*mxp.
+.la._scale_factor:{[m;mxp;mnp]
+  $[mxp<1e-290; mxp; 1f<(mxp%1e307)*4f*"f"$m; $[mnp>1e10; mxp; 2f xexp ceiling 2 xlog 4f*"f"$m]; 1f]
+ };
+
 / Internal thin SVD on validated float matrix Af returning unscaled svals and scale.
 / When want_vecs=0b, skips Q accumulation, Vt updates, and U completion for rank/cond queries.
 .la._svd_raw:{[Af;want_vecs]
@@ -674,9 +679,7 @@
     cs:Af[;0]%mxp;
     ns:.la._norm2 cs;
     :`u`s`v`scale!($[want_vecs; enlist each cs%ns; ()]; enlist ns; $[want_vecs; enlist enlist 1f; ()]; mxp)];
-  / Downscale only when column norms could overflow DBL_MAX (~1.797e308); use 2*sqrt(m)
-  / on wide dynamic range so small columns avoid underflow while ||As[;j]||_2 <= 0.5*DBL_MAX.
-  sc:$[mxp<1e-290; mxp; 1f<(mxp%1e307)*sqrt "f"$m; $[mnp>1e10; mxp; 2f*sqrt "f"$m]; 1f];
+  sc:.la._scale_factor[m;mxp;mnp];
   As:$[1f=sc; Af; Af%sc];
   qr:.la._qr_householder[As;0b;want_vecs];
   Q:qr`q; R:qr`r;
@@ -872,24 +875,23 @@
   if[cs;
     s:max abs raze M;
     .la.validate[$[0f=s; 1b; [Ms:M%s; all raze 0f>=(abs Ms-flip Ms)-tol]];"A must be symmetric"];
-    if[not M~flip M; M:(0.5*M)+0.5*flip M]];
+    if[not M~flip M; d0:.la.diag M; M:@'[(0.5*M)+0.5*flip M;til count M;:;d0]]];
   if[not cs;
     / Mirror lower triangle via single transpose so Cholesky factors lower triangle.
     M:{[r;c;i] ((i+1)#r),(i+1)_c}'[M;flip M;til count M]];
   .la.logdet M
  };
 
-/ Exact-order comparison of v * sc against finite tv >= 0 without overflow or subnormal truncation.
+/ Exact-order comparison of v * sc against finite tv >= 0 without overflow, underflow, or log rounding.
 .la._cmp_scaled:{[v;sc;tv]
   if[0f=v; :$[0f=tv; 0; -1]];
   if[0f=tv; :1];
-  if[1f=sc; :$[0f<v-tv; 1; 0f<tv-v; -1; 0]];
-  p:v*sc;
-  if[(p>=.la._DBL_MIN) and p<0w; :$[0f<p-tv; 1; 0f<tv-p; -1; 0]];
+  if[1f~sc; :$[0f<v-tv; 1; 0f<tv-v; -1; 0]];
+  if[0f<sc-1f;
+    p:v*sc;
+    :$[0w=p; 1; 0f<p-tv; 1; 0f<tv-p; -1; 0]];
   q:tv%sc;
-  if[(q>=.la._DBL_MIN) and q<0w; :$[0f<v-q; 1; 0f<q-v; -1; 0]];
-  d:((log v)+log sc)-log tv;
-  $[0f<d; 1; 0f>d; -1; 0]
+  $[0w=q; -1; 0f<v-q; 1; 0f<q-v; -1; 0]
  };
 
 / @desc Matrix square root (or inverse square root) via SVD (statsmodels tools.linalg.matrix_sqrt)
@@ -1007,9 +1009,7 @@
   pos:ra where ra>0f;
   if[0=count pos; :`rdiag`scale!(`float$(); 0f)];
   mxp:max pos; mnp:min pos;
-  / Downscale only when column norms could overflow DBL_MAX (~1.797e308); use 2*sqrt(m)
-  / on wide dynamic range so small columns avoid underflow while ||As[;j]||_2 <= 0.5*DBL_MAX.
-  sc:$[mxp<1e-290; mxp; 1f<(mxp%1e307)*sqrt "f"$m; $[mnp>1e10; mxp; 2f*sqrt "f"$m]; 1f];
+  sc:.la._scale_factor[m;mxp;mnp];
   C:flip $[1f=sc; Af; Af%sc];
   rdiag:`float$();
   k:0;
@@ -1114,12 +1114,14 @@
   tol:((count Df)|p)*.la._EPS;
   rk:.la._eff_rank[r`s;tol];
   if[0=rk; :0f=max abs raze Cf];
+  if[rk=p; :1b];
+  ptol:tol*(first r`s)%(r`s) rk-1;
   Vrt:flip (rk#) each r`v;
-  all {[Vrt;tol;c]
+  all {[Vrt;ptol;c]
     cm:max abs c;
     if[0f=cm; :1b];
     u:c%cm;
     u%:.la._norm2 u;
-    0f>=(.la._norm2 .la._cgs_orth[Vrt;u;2])-tol
-   }[Vrt;tol;] each Cf
+    0f>=(.la._norm2 .la._cgs_orth[Vrt;u;2])-ptol
+   }[Vrt;ptol;] each Cf
  };

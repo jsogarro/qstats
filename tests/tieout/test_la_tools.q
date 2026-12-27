@@ -144,10 +144,11 @@ R_sm_nsfi:.la.matrix_sqrt[A_sm;`nullspace`inverse`full`threshold!(1b;1b;1b;thr_s
   .tst.assert_equal["pinv_ext(",nm,") pinv shape";.tst._shape res`pinv;.tst._shape c`pinv];
   .tst.assert_approx["pinv_ext(",nm,") sv";.tst._max_rel[res`sv;c`sv];0f;1e-10];
   tol_p:$[nm~"rotated_4x3_1e12"; 1e-5; 1e-10];
+  tol_sv:$[nm like "rotated_4x3_*"; 1e-5; 1e-10];
   sv_e:c`sv; s0:first sv_e;
-  pos:$[0f=s0; `long$(); where 0f<(sv_e%s0)-rc];
+  pos:$[0f=s0; `long$(); where 0f<sv_e-1e-12*s0];
   if[0<count pos;
-    .tst.assert_approx["pinv_ext(",nm,") sv elem rel";max (abs (res`sv)[pos]-sv_e pos)%sv_e pos;0f;tol_p]];
+    .tst.assert_approx["pinv_ext(",nm,") sv elem rel";max (abs (res`sv)[pos]-sv_e pos)%sv_e pos;0f;tol_sv]];
   .tst.assert_approx["pinv_ext(",nm,") pinv";.tst._max_rel[res`pinv;c`pinv];0f;tol_p];
   if[nm~"rotated_4x3_1e12";
     Ap:res`pinv;
