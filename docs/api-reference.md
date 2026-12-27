@@ -1,6 +1,6 @@
 # qstats API Reference
 
-Complete public-function index for qstats. **135 functions across 7 namespaces.**
+Complete public-function index for qstats. **143 functions across 7 namespaces.**
 
 Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests — see [Numerical Accuracy](../README.md#numerical-accuracy) for per-class tolerances.
 
@@ -87,6 +87,14 @@ Source: `src/linalg.q`. Legacy matrix functions (`det`, `cond`, `power_iter`, `e
 | `lstsq_rcond` | `[A; b; rcond]` | Rank-aware minimum-norm least squares with explicit relative singular-value cutoff `rcond` (`0n` selects `max(m, n) · ε`; finite `rcond ≥ 0` retains singular values with `σ / σ_max > rcond`); accepts 1-D vector (`length m`) or 2-D matrix (`m × k`) `b` and returns dict `` `x`rank`sv `` (`x`: length-`n` `float[]` or `n × k` `float[][]`, `rank`: effective `long` rank, `sv`: descending length-`min(m, n)` `float[]`) |
 | `pinv` | `[A]` | `n × m` Moore-Penrose pseudoinverse via `.la.svd` with cutoff `max(m, n) · ε · σ_max` |
 | `rank` | `[A]` | Numerical matrix rank (`long`) via `.la.svd` with cutoff `max(m, n) · ε · σ_max` |
+| `logdet_symm` | `[A; opts]` | Log-determinant `2 · ∑ log diag(chol(A))` of a symmetric positive-definite matrix; `opts` accepts `check_symm` (`0b`, default) and `tol` (`1e-10`, default) — when `check_symm` is `1b`, validates `.la.is_symmetric[A; tol]` before symmetrizing and calling `.la.logdet`; signals `'invalid_arg` on asymmetric, non-PD, or invalid options |
+| `matrix_sqrt` | `[A; opts]` | Matrix square root (or inverse square root) of a square finite `n × n` matrix via `.la.svd` (`Rᵀ R = A` or `pinv(A)`); `opts` accepts `inverse` (`0b`), `full` (`0b`), `nullspace` (`0b`), and `threshold` (`1e-15`) — returns `k × n` when `full` is `0b` (`()` when `k = 0`) or symmetric `n × n` when `full` is `1b` (`0` matrix when `k = 0`) |
+| `stationary_solve` | `[r; b]` | Solves unit-diagonal symmetric Toeplitz linear system `T(r) x = b` via Durbin-Levinson recursion, where `r[0]` is lag 1 (`count r ≥ count[b] - 1`); accepts non-empty 1-D vector or 2-D matrix `b` and returns `x` with matching shape; signals `'invalid_arg` on singular leading principal minors or invalid shapes |
+| `transf_constraints` | `[C]` | Orthonormal null-space basis `T` (`p × max(0, p − m)`) satisfying `C T = 0` and `Tᵀ T = I` for an `m × p` constraint matrix `C`, taking trailing columns `m..p-1` of `(.la.qr_full flip C)\`q` (returns `p` empty float rows when `m ≥ p`) |
+| `pinv_ext` | `[A; rcond]` | Extended Moore-Penrose pseudoinverse via `.la.svd` returning dict `` `pinv`sv `` (`pinv`: `n × m`, `sv`: descending singular values); `rcond` defaults to `1e-15` when `0n`, or accepts any finite numeric scalar `≥ 0` |
+| `matrix_rank` | `[A; opts]` | Numerical matrix rank (`long`); `opts` accepts `method` (`` `qr `` default, `` `svd ``, or `` `ip ``) and `tol` (`0n` default for automatic threshold, or finite scalar `≥ 0` absolute cutoff) — `` `qr `` uses column-pivoted Householder QR, `` `svd `` delegates to `.la.svd`, and `` `ip `` uses eigenvalues of the normalized-column Gram matrix (returning `0` on all-zero matrices) |
+| `fullrank` | `[A; opts]` | Orthonormal `m × r` column-space basis from the top `r` left singular vectors of `.la.svd`; `opts` accepts `r` (`0N` default for automatic numerical rank, or integer `0 ≤ r ≤ min(m, n)`); returns `m` empty float rows when `r = 0` |
+| `isestimable` | `[C; D]` | Tests whether linear contrast `C` (1-D length-`p` vector or `q × p` 2-D matrix) is estimable on `n × p` design matrix `D`, returning boolean `(.la.rank C, D) = .la.rank D` |
 
 ---
 
