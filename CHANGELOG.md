@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- `init.q`: KDB-X / PeachQ (`>= 0.94`) module entry loaded via ``use`qstats``, loading `src/load.q` quietly without mutating `QSTATS_QUIET` and exporting all eight namespaces (`la`, `special`, `dist`, `desc`, `htest`, `lm`, `diag`, `opt`).
+- `QSTATS_QUIET` environment variable support in `src/load.q` to suppress the startup namespace banner when set to any non-empty value other than `0` (also suppressed automatically inside `.m` / `.m.*` module contexts).
 - `src/optimize.q` (namespace `.opt`, registered in `src/load.q` and included in the single-file bundle):
   - Numerical differentiation (`statsmodels.tools.numdiff` parity): `.opt.approx_fprime[f; x; opts]`, `.opt.grad[f; x]`, `.opt.approx_hess1[f; x; opts]`, `.opt.approx_hess2[f; x; opts]`, `.opt.approx_hess3[f; x; opts]`, `.opt.hess[f; x]`.
   - 1D root-finding and bounded minimisation (`scipy.optimize` / `statsmodels.tools.rootfinding` parity): `.opt.brent[f; lo; hi; opts]`, `.opt.brentq_expanding[f; opts]`, `.opt.min1[f; lo; hi; opts]`.

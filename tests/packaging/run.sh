@@ -7,12 +7,26 @@
 # that fails to start or to load cannot pass. Everything is copied to a temp dir;
 # the repo is not written.
 set -u
-unset CDPATH
+unset CDPATH QSTATS_QUIET
 : "${QHOME:?set QHOME to your q home directory}"
+if [ -n "${PEACHQ_Q:-}" ]; then
+  case $PEACHQ_Q in
+    */*) ;;
+    *) _pq=$(command -v -- "$PEACHQ_Q" 2>/dev/null) && case $_pq in */*) PEACHQ_Q=$_pq ;; esac ;;
+  esac
+  case $PEACHQ_Q in
+    /*) ;;
+    */*)
+      _pq_dir=$(cd -P "$(dirname "./$PEACHQ_Q")" && pwd -P) || exit 1
+      _pq_base=$(basename "./$PEACHQ_Q") || exit 1
+      PEACHQ_Q="${_pq_dir%/}/$_pq_base"
+      ;;
+  esac
+fi
 W=$(cd "$(dirname "$0")/../.." && pwd -P) || exit 1
 T=$(mktemp -d) && T=$(cd "$T" && pwd -P) || exit 1
 case $T in
-  *" "*|*"	"*)
+  *[[:space:]]*)
     rm -rf "$T"
     T=$(mktemp -d /tmp/qstats-pkg.XXXXXX) && T=$(cd "$T" && pwd -P) || exit 1
     ;;
@@ -57,25 +71,29 @@ no_tmp_dirs(){
 list_dir(){
   for _e in "$1"/* "$1"/.[!.]* "$1"/..?*; do [ -e "$_e" ] && printf '%s ' "${_e##*/}"; done
 }
-mkrepo(){ mkdir -p "$1" && cp -R "$W/src" "$W/scripts" "$W/CHANGELOG.md" "$W/LICENSE" "$1/"; }
+mkrepo(){ mkdir -p "$1" && cp -R "$W/src" "$W/scripts" "$W/CHANGELOG.md" "$W/LICENSE" "$W/init.q" "$1/"; }
 q_clean(){ env QHOME="$T/qh_clean" QLIC="${QLIC:-$QHOME}" "$@"; }
 q_qhome(){ env QHOME="$T/qh" QLIC="${QLIC:-$QHOME}" "$@"; }
 run_with_stdin(){ inp=$1; shift; "$@" < "$inp"; }
 # main <file> <path>: a consumer script that loads <path>, then the smoke check
-main(){ printf '.t.cwd:system "cd";\n\\l %s\n\\l %s\n' "$2" "$T/smoke.q" > "$1"; }
+main(){ printf '.t.cwd:system "cd";\n.t.ns0:key `;\n\\l %s\n\\l %s\n' "$2" "$T/smoke.q" > "$1"; }
 
 mkrepo "$T/repo"
 cp -R "$W/tests" "$T/repo/"
-mkdir -p "$T/proj/lib/qstats" "$T/sp ace/lib/qstats" "$T/sp ace/broken" "$T/trail " "$T/nosrc" "$T/qh_clean" "$T/qh/qstats" "$T/qh sp/qstats" "$T/other" "$T/broken" "$T/b"
+mkdir -p "$T/proj/lib/qstats" "$T/sp ace/lib/qstats" "$T/sp ace/broken" "$T/trail " "$T/nosrc" "$T/qh_clean" "$T/qh/qstats" "$T/qh/src" "$T/qh sp/qstats" "$T/other" "$T/broken" "$T/b"
 cp "$W/tests/packaging/smoke.q" "$T/smoke.q"
 for d in "$T/proj/lib/qstats" "$T/sp ace/lib/qstats" "$T/trail " "$T/qh/qstats" "$T/qh sp/qstats" "$T/broken"; do cp -R "$W/src" "$d/"; done
+cp "$W/init.q" "$T/qh sp/qstats/"
+mkdir -p "$T/qh sp/qstats_broken"
+cp "$W/init.q" "$T/qh sp/qstats_broken/"
 cp "$QHOME/q.k" "$T/qh_clean/"
 cp "$QHOME/q.k" "$T/qh/"
 cp "$QHOME/q.k" "$T/qh sp/"
 echo "'boom" >> "$T/broken/src/special.q"
 cp -R "$T/broken/src" "$T/sp ace/broken/"
-# same-named files directly under QHOME must not shadow the modules
-echo "'decoy" > "$T/qh/linalg.q"; echo "'decoy" > "$T/qh/tests.q"; echo "'decoy" > "$T/qh/optimize.q"
+cp -R "$T/broken/src" "$T/qh sp/qstats_broken/"
+# same-named files directly under QHOME must not shadow the modules or loader
+echo "'decoy" > "$T/qh/linalg.q"; echo "'decoy" > "$T/qh/tests.q"; echo "'decoy" > "$T/qh/optimize.q"; echo "'decoy" > "$T/qh/src/load.q"
 
 echo "== loader"
 main "$T/in.q" src/load.q
@@ -84,16 +102,139 @@ check_val "in-repo: load src/load.q from the repo root" "^rc=0 .*SMOKE OK$" "rc=
 in_banner="FAIL rc=$in_rc"
 [ "$in_rc" -eq 0 ] && printf '%s\n' "$in_out" | grep -Fq "qstats loaded. Namespaces: .special .dist .la .desc .htest .lm .diag .opt" && in_banner=OK
 check_val "in-repo: src/load.q prints namespace banner" "^OK$" "$in_banner"
-printf '.t.cwd:"%s";\n\\l %s\n' "$T/repo" "$T/smoke.q" > "$T/stdin.q"
-check "in-repo: q src/load.q on the command line" "$T/repo" "SMOKE OK" run_with_stdin "$T/stdin.q" q_clean q src/load.q -q
+check_exact "in-repo: QSTATS_QUIET=1 suppresses namespace banner" "$T/repo" "SMOKE OK" env QSTATS_QUIET=1 QHOME="$T/qh_clean" QLIC="${QLIC:-$QHOME}" q "$T/in.q" -q
+check_exact "in-repo: QSTATS_QUIET=yes suppresses namespace banner" "$T/repo" "SMOKE OK" env QSTATS_QUIET=yes QHOME="$T/qh_clean" QLIC="${QLIC:-$QHOME}" q "$T/in.q" -q
+check_exact "in-repo: QSTATS_QUIET=00 suppresses namespace banner" "$T/repo" "SMOKE OK" env QSTATS_QUIET=00 QHOME="$T/qh_clean" QLIC="${QLIC:-$QHOME}" q "$T/in.q" -q
+q0_out=$(cd "$T/repo" && env QSTATS_QUIET=0 QHOME="$T/qh_clean" QLIC="${QLIC:-$QHOME}" q "$T/in.q" -q </dev/null 2>&1); q0_rc=$?
+q0_ok="FAIL rc=$q0_rc"
+[ "$q0_rc" -eq 0 ] && printf '%s\n' "$q0_out" | grep -Fq "qstats loaded. Namespaces:" && printf '%s\n' "$q0_out" | tail -1 | grep -Eq '^SMOKE OK$' && q0_ok=OK
+check_val "in-repo: QSTATS_QUIET=0 keeps namespace banner" "^OK$" "$q0_ok"
+qe_out=$(cd "$T/repo" && env QSTATS_QUIET="" QHOME="$T/qh_clean" QLIC="${QLIC:-$QHOME}" q "$T/in.q" -q </dev/null 2>&1); qe_rc=$?
+qe_ok="FAIL rc=$qe_rc"
+[ "$qe_rc" -eq 0 ] && printf '%s\n' "$qe_out" | grep -Fq "qstats loaded. Namespaces:" && printf '%s\n' "$qe_out" | tail -1 | grep -Eq '^SMOKE OK$' && qe_ok=OK
+check_val "in-repo: QSTATS_QUIET='' keeps namespace banner" "^OK$" "$qe_ok"
+init_exists="FAIL missing init.q"
+[ -f "$W/init.q" ] && init_exists=OK
+check_val "repo root includes module entry init.q" "^OK$" "$init_exists"
+cat <<EOF > "$T/init_direct.q"
+.t.cwd:system "cd";
+.t.ns0:key \`;
+\\l $T/repo/init.q
+if[(not (enlist "0")~getenv \`QSTATS_QUIET) or (\`\$"_qstats_quiet") in key \`.Q;-1 "QUIET FAIL";exit 1];
+\\l $T/smoke.q
+EOF
+check_exact "init.q: direct \\l loads quietly, keeps root clean, restores cwd and QSTATS_QUIET=0" "$T/other" "SMOKE OK" \
+  env QSTATS_QUIET=0 QHOME="$T/qh_clean" QLIC="${QLIC:-$QHOME}" q "$T/init_direct.q" -q
+cat <<EOF > "$T/init_rel.q"
+.t.cwd:system "cd";
+.t.ns0:key \`;
+\\l init.q
+if[(not ":UNSET"~first system "sh -c 'printf %s \${QSTATS_QUIET+SET}:\${QSTATS_QUIET-UNSET}'") or (\`\$"_qstats_quiet") in key \`.Q;-1 "QUIET FAIL";exit 1];
+\\l $T/smoke.q
+EOF
+check_exact "init.q: in-repo relative \\l init.q leaves QSTATS_QUIET unset in OS environ and cleans .Q" "$T/repo" "SMOKE OK" \
+  q_clean q "$T/init_rel.q" -q
+cat <<EOF > "$T/init_yes.q"
+.t.cwd:system "cd";
+.t.ns0:key \`;
+\\l $T/repo/init.q
+if[(not "yes"~getenv \`QSTATS_QUIET) or (\`\$"_qstats_quiet") in key \`.Q;-1 "QUIET FAIL";exit 1];
+\\l $T/smoke.q
+EOF
+check_exact "init.q: direct \\l preserves pre-existing QSTATS_QUIET=yes without banner" "$T/other" "SMOKE OK" \
+  env QSTATS_QUIET=yes QHOME="$T/qh_clean" QLIC="${QLIC:-$QHOME}" q "$T/init_yes.q" -q
+cat <<EOF > "$T/init_text.q"
+.t.cwd:system "cd";
+.t.ns0:key \`;
+value "\\n" sv read0 \`:init.q;
+if[(not (enlist "0")~getenv \`QSTATS_QUIET) or (\`\$"_qstats_quiet") in key \`.Q;-1 "QUIET FAIL";exit 1];
+\\l $T/smoke.q
+EOF
+check_exact "init.q: text evaluation in repo root loads quietly and preserves QSTATS_QUIET=0" "$T/repo" "SMOKE OK" \
+  env QSTATS_QUIET=0 QHOME="$T/qh_clean" QLIC="${QLIC:-$QHOME}" q "$T/init_text.q" -q
+cat <<'EOF' > "$T/init_nosrc.q"
+.t.cwd:system "cd";
+r:@[value;"\n" sv read0 hsym `$getenv `QSTATS_INIT;{x}];
+ok:(r like "./src/load.q. OS reports: No such file or directory*") and (not r like "*decoy*") and (.t.cwd~system "cd") and ()~key `:src;
+-1 $[ok;"INIT NOSRC OK";"INIT NOSRC FAIL ",-3!r];
+exit $[ok;0;1];
+EOF
+check_exact "init.q: text evaluation in empty dir fails without loading QHOME decoy" "$T/nosrc" "INIT NOSRC OK" \
+  q_qhome QSTATS_INIT="$T/repo/init.q" q "$T/init_nosrc.q" -q
+cat <<'EOF' > "$T/init_mod.q"
+.t.cwd:system "cd";
+.t.ns0:key `;
+system "d .m";
+system "l ",getenv `QSTATS_INIT;
+system "d .";
+{
+  ns:`la`special`dist`desc`htest`lm`diag`opt;
+  ok:all (
+    99h=type .m.export;
+    (key .m.export)~ns;
+    (asc key `.m)~asc ``export;
+    all {[k] .m.export[k]~value ` sv `,k} each ns;
+    (all .t.ns0 in key `) and (`m in key `) and (asc (key `) except .t.ns0,`m`t)~asc ns;
+    0=count key `.;
+    not (`$"_qstats_quiet") in key `.Q;
+    (enlist "0")~getenv `QSTATS_QUIET;
+    .t.cwd~system "cd"
+  );
+  -1 $[ok;"INIT MOD OK";"INIT MOD FAIL"];
+  exit $[ok;0;1];
+ }[];
+EOF
+check_exact "init.q: \\l inside .m exports all eight namespaces cleanly without banner" "$T/other" "INIT MOD OK" \
+  env QSTATS_QUIET=0 QSTATS_INIT="$T/repo/init.q" QHOME="$T/qh_clean" QLIC="${QLIC:-$QHOME}" q "$T/init_mod.q" -q
+cat <<'EOF' > "$T/load_metrics.q"
+system "d .metrics";
+system "l ",getenv `QSTATS_LOAD;
+system "d .";
+-1 $[1e-6>abs 0.5-.dist.pnorm[0f;0f;1f];"METRICS OK";"METRICS FAIL"];
+exit 0;
+EOF
+met_out=$(cd "$T/other" && env QSTATS_LOAD="$T/repo/src/load.q" QHOME="$T/qh_clean" QLIC="${QLIC:-$QHOME}" q "$T/load_metrics.q" -q </dev/null 2>&1); met_rc=$?
+met_ok="FAIL rc=$met_rc"
+[ "$met_rc" -eq 0 ] && printf '%s\n' "$met_out" | grep -Fq "qstats loaded. Namespaces:" && printf '%s\n' "$met_out" | tail -n 1 | grep -Eq '^METRICS OK$' && met_ok=OK
+check_val "src/load.q inside non-.m namespace (.metrics) still prints banner" "^OK$" "$met_ok"
+cat <<EOF > "$T/init_qh.q"
+.t.cwd:system "cd";
+.t.ns0:key \`;
+\\l qstats/init.q
+if[(not (enlist "0")~getenv \`QSTATS_QUIET) or (\`\$"_qstats_quiet") in key \`.Q;-1 "QUIET FAIL";exit 1];
+\\l $T/smoke.q
+EOF
+check_exact "init.q: QHOME with space from / loads quietly and restores / cwd" / "SMOKE OK" \
+  env QSTATS_QUIET=0 QHOME="$T/qh sp" QLIC="${QLIC:-$QHOME}" q "$T/init_qh.q" -q
+check_exact "init.q: QHOME with space from trailing-space cwd loads quietly and restores cwd and QSTATS_QUIET=0" "$T/trail " "SMOKE OK" \
+  env QSTATS_QUIET=0 QHOME="$T/qh sp" QLIC="${QLIC:-$QHOME}" q "$T/init_qh.q" -q
+init_ghost=OK; if [ -e "$T/trail" ]; then init_ghost="FAIL ghost=$T/trail exists"; rm -rf "$T/trail"; fi
+check_val "init.q: trailing-space cwd creates no ghost directory" "^OK$" "$init_ghost"
+cat <<'EOF' > "$T/init_qh_broken.q"
+.t.cwd:system "cd";
+.t.q:getenv `QSTATS_QUIET;
+r:@[system;"l qstats_broken/init.q";{x}];
+ok:(r~"boom") and (.t.cwd~system "cd") and (.t.q~getenv `QSTATS_QUIET) and not (`$"_qstats_quiet") in key `.Q;
+-1 $[ok;"RESTORED OK";"RESTORED FAIL ",-3!(r;system "cd";getenv `QSTATS_QUIET)];
+exit $[ok;0;1];
+EOF
+check_exact "init.q: failing module under space QHOME restores cwd and QSTATS_QUIET=0" "$T/other" "RESTORED OK" \
+  env QSTATS_QUIET=0 QHOME="$T/qh sp" QLIC="${QLIC:-$QHOME}" q "$T/init_qh_broken.q" -q
+printf '%s\n' '-1@-3!key `;' 'exit 0;' > "$T/ns0.q"
+q_ns0=$(cd "$T/other" && q_clean q "$T/ns0.q" -q </dev/null 2>/dev/null) || exit 1
+bt='`'
+printf '%s\n' "$q_ns0" | grep -Eq "^${bt}[A-Za-z0-9_${bt}]*$" || exit 1
+printf '.t.cwd:getenv `T_CWD;\n.t.ns0:%s;\n\\l %s\n' "$q_ns0" "$T/smoke.q" > "$T/stdin.q"
+check "in-repo: q src/load.q on the command line" "$T/repo" "SMOKE OK" run_with_stdin "$T/stdin.q" q_clean env T_CWD="$T/repo" q src/load.q -q
 main "$T/proj/main.q" lib/qstats/src/load.q
 check "vendored: relative path from the consumer root" "$T/proj" "SMOKE OK" q_clean q main.q -q
+check_exact "vendored: QSTATS_QUIET=1 suppresses namespace banner" "$T/proj" "SMOKE OK" env QSTATS_QUIET=1 QHOME="$T/qh_clean" QLIC="${QLIC:-$QHOME}" q "$T/proj/main.q" -q
 main "$T/abs.q" "$T/proj/lib/qstats/src/load.q"
 check "vendored: absolute path from /" / "SMOKE OK" q_clean q "$T/abs.q" -q
 main "$T/qh.q" qstats/src/load.q
 check "QHOME: load qstats/src/load.q from an unrelated directory" "$T/other" "SMOKE OK" q_qhome q "$T/qh.q" -q
 check "QHOME with space: load qstats/src/load.q from / preserves cwd" / "SMOKE OK" env QHOME="$T/qh sp" QLIC="${QLIC:-$QHOME}" q "$T/qh.q" -q
-printf '.t.cwd:system "cd";\n{system "l lib/qstats/src/load.q"}[];\n\\l %s\n' "$T/smoke.q" > "$T/proj/fn.q"
+printf '.t.cwd:system "cd";\n.t.ns0:key `;\n{system "l lib/qstats/src/load.q"}[];\n\\l %s\n' "$T/smoke.q" > "$T/proj/fn.q"
 check "vendored: loaded from inside a function" "$T/proj" "SMOKE OK" q_clean q fn.q -q
 check "space in path: in-repo load" "$T/sp ace/lib/qstats" "SMOKE OK" q_clean q "$T/in.q" -q
 cp "$T/proj/main.q" "$T/sp ace/main.q"
@@ -108,7 +249,7 @@ exit 0;
 EOF
 check "failing module under space path: error surfaces and cwd is restored" "$T/sp ace" "RESTORED OK" q_clean q "$T/broken_sp.q" -q
 
-printf '.t.cwd:system "cd";\nvalue "\\n" sv read0 `:src/load.q;\n\\l %s\n' "$T/smoke.q" > "$T/text.q"
+printf '%s\n' '.t.cwd:system "cd";' '.t.ns0:key `;' 'value "\n" sv read0 `:src/load.q;' "\\l $T/smoke.q" > "$T/text.q"
 check "no file path recorded (loader evaluated from text): loads from src/ under the working directory" "$T/repo" "SMOKE OK" q_clean q "$T/text.q" -q
 cat <<'EOF' > "$T/nosrc.q"
 .t.cwd:system "cd";
@@ -118,7 +259,7 @@ exit 0;
 EOF
 check "no file path recorded in empty dir: fails with src error, does not create src/, preserves cwd" "$T/nosrc" "NOSRC OK" q_qhome QSTATS_LOADER="$T/repo/src/load.q" q "$T/nosrc.q" -q
 check "trailing space in path: in-repo load" "$T/trail " "SMOKE OK" q_clean q "$T/in.q" -q
-ghost=OK; [ -e "$T/trail" ] && ghost="FAIL ghost=$T/trail exists"
+ghost=OK; if [ -e "$T/trail" ]; then ghost="FAIL ghost=$T/trail exists"; rm -rf "$T/trail"; fi
 check_val "trailing space in path: no ghost directory created" "^OK$" "$ghost"
 
 mkdir -p "$T/missing_mod/src"
@@ -142,6 +283,16 @@ r:@[system;"l src/load.q";{x}];
 exit 0;
 EOF
 check "src/ path with tab: rejects control whitespace and preserves cwd" "$tab_dir" "TAB OK" q_clean q "$T/tab_src.q" -q
+cat <<'EOF' > "$T/init_tab_cwd.q"
+.t.cwd:system "cd";
+.t.q:getenv `QSTATS_QUIET;
+r:@[system;"l qstats/init.q";{x}];
+ok:(r~(.t.cwd," (control whitespace in path)")) and (.t.cwd~system "cd") and (.t.q~getenv `QSTATS_QUIET);
+-1 $[ok;"TAB OK";"TAB FAIL ",-3!(r;system "cd";getenv `QSTATS_QUIET)];
+exit $[ok;0;1];
+EOF
+check_exact "init.q: caller cwd with tab under space QHOME rejects control whitespace and preserves cwd and QSTATS_QUIET=0" "$tab_dir" "TAB OK" \
+  env QSTATS_QUIET=0 QHOME="$T/qh sp" QLIC="${QLIC:-$QHOME}" q "$T/init_tab_cwd.q" -q
 
 if [ "$(id -u)" -eq 0 ] && command -v su >/dev/null 2>&1 && su -s /bin/sh nobody -c true >/dev/null 2>&1; then
   D711=$(mktemp -d /tmp/qstats-711.XXXXXX) && [ -n "$D711" ] && [ -d "$D711" ] || exit 1
@@ -154,7 +305,7 @@ if [ "$(id -u)" -eq 0 ] && command -v su >/dev/null 2>&1 && su -s /bin/sh nobody
   cp "$W/tests/packaging/smoke.q" "$D711/smoke.q"
   chmod 0644 "$D711/src/"*.q "$D711/smoke.q"
   chmod 0711 "$D711/src"
-  printf '.t.cwd:system "cd";\n\\l %s/src/load.q\n\\l %s/smoke.q\n' "$D711" "$D711" > "$D711/t711.q"
+  printf '.t.cwd:system "cd";\n.t.ns0:key `;\n\\l %s/src/load.q\n\\l %s/smoke.q\n' "$D711" "$D711" > "$D711/t711.q"
   chmod 0644 "$D711/t711.q"
   # shellcheck disable=SC2016 # $TEST_Q is expanded by nobody's sh, not the parent shell
   out711=$(env QHOME="$D711/qh" QLIC="${QLIC:-$QHOME}" TEST_Q="$D711/t711.q" su -s /bin/sh nobody -c 'exec q "$TEST_Q" -q' </dev/null 2>&1); rc711=$?
@@ -165,20 +316,25 @@ else
   echo "  SKIP: traverse-only 0711 src/ (requires root and Linux su)"
 fi
 
-printf '.t.cwd:system "cd";\n\\l src/load.q\n.dist.pnorm:{[x;m;s] 0n};\n\\l %s\n' "$T/smoke.q" > "$T/nan.q"
+printf '.t.cwd:system "cd";\n.t.ns0:key `;\n\\l src/load.q\n.dist.pnorm:{[x;m;s] 0n};\n\\l %s\n' "$T/smoke.q" > "$T/nan.q"
 nan_out=$(cd "$T/repo" && q_clean q "$T/nan.q" -q </dev/null 2>&1); nan_rc=$?
 nan_last=$(printf '%s\n' "$nan_out" | tail -1)
 check_val "smoke.q rejects NaN with exit 1 and SMOKE FAIL" "^rc=1 SMOKE FAIL$" "rc=$nan_rc $nan_last"
 
-printf '.t.cwd:system "cd";\n\\l src/load.q\n.dist.pnorm:{[x;m;s] 0.5 0.5};\n\\l %s\n' "$T/smoke.q" > "$T/nonscalar.q"
+printf '.t.cwd:system "cd";\n.t.ns0:key `;\n\\l src/load.q\n.dist.pnorm:{[x;m;s] 0.5 0.5};\n\\l %s\n' "$T/smoke.q" > "$T/nonscalar.q"
 ns_out=$(cd "$T/repo" && q_clean q "$T/nonscalar.q" -q </dev/null 2>&1); ns_rc=$?
 ns_last=$(printf '%s\n' "$ns_out" | tail -1)
 check_val "smoke.q rejects non-scalar .dist.pnorm with exit 1 and SMOKE FAIL" "^rc=1 SMOKE FAIL$" "rc=$ns_rc $ns_last"
 
-printf '.t.cwd:system "cd";\n\\l src/load.q\n.t.extra:1;\n\\l %s\n' "$T/smoke.q" > "$T/tpoll.q"
+printf '.t.cwd:system "cd";\n.t.ns0:key `;\n\\l src/load.q\n.t.extra:1;\n\\l %s\n' "$T/smoke.q" > "$T/tpoll.q"
 tp_out=$(cd "$T/repo" && q_clean q "$T/tpoll.q" -q </dev/null 2>&1); tp_rc=$?
 tp_last=$(printf '%s\n' "$tp_out" | tail -1)
 check_val "smoke.q rejects .t namespace pollution with exit 1 and SMOKE FAIL" "^rc=1 SMOKE FAIL$" "rc=$tp_rc $tp_last"
+
+printf '.t.cwd:system "cd";\n.t.ns0:key `;\n\\l src/load.q\n.pq.extra:1;\n\\l %s\n' "$T/smoke.q" > "$T/nspoll.q"
+np_out=$(cd "$T/repo" && q_clean q "$T/nspoll.q" -q </dev/null 2>&1); np_rc=$?
+np_last=$(printf '%s\n' "$np_out" | tail -1)
+check_val "smoke.q rejects unexpected top-level namespace pollution with exit 1 and SMOKE FAIL" "^rc=1 SMOKE FAIL$" "rc=$np_rc $np_last"
 
 echo "== bundle"
 v=$(sed -n 's/^## \[\([0-9][^]]*\)\].*/\1/p' "$T/repo/CHANGELOG.md" | head -1)
@@ -608,7 +764,7 @@ ghost_lib_ok="FAIL rc=$ghost_lib_rc $(printf '%s\n' "$ghost_lib_out" | head -1)"
 cp "$T/b/qstats.q" "$T/trail /qstats.q"
 trail_lib_out=$(cd "$T/lite_repo" && QSTATS_LIB="$T/trail /qstats.q" q_clean q tests/run_all.q -q </dev/null 2>&1); trail_lib_rc=$?
 trail_lib_line=$(printf '%s\n' "$trail_lib_out" | grep 'RESULTS:' || true)
-trail_lib_ghost=OK; [ -e "$T/trail" ] && trail_lib_ghost="FAIL ghost=$T/trail exists"
+trail_lib_ghost=OK; if [ -e "$T/trail" ]; then trail_lib_ghost="FAIL ghost=$T/trail exists"; rm -rf "$T/trail"; fi
 tab_lib_dir=$(printf '%s/lite_repo/tab\tdir' "$T")
 mkdir -p "$tab_lib_dir"
 cp "$T/b/qstats.q" "$tab_lib_dir/qstats.q"
@@ -644,6 +800,21 @@ if [ -n "$src_line" ] && [ "$src_line" = "$bun_line" ] && [ -s "$T/src.passes" ]
   same=SAME
 fi
 check_val "bundle and src/ run the same tests" "^SAME$" "$same"
+
+if [ -n "${PEACHQ_Q:-}" ]; then
+  echo "== PeachQ module entry"
+  pq_out=$(cd "$W" && env PEACHQ_Q="$PEACHQ_Q" sh "$W/tests/packaging/run_peachq.sh" </dev/null 2>&1); pq_rc=$?
+  if [ "$pq_rc" -eq 0 ] && printf '%s\n' "$pq_out" | grep -q -- "^PEACHQ PACKAGING: [1-9][0-9][0-9]* passed, 0 failed$"; then
+    pass=$((pass+1)); echo "  PASS: run_peachq.sh passes"
+  else
+    fail=$((fail+1)); echo "  FAIL: run_peachq.sh passes (rc=$pq_rc)"
+    if printf '%s\n' "$pq_out" | grep -Eq '^(  FAIL:|PEACHQ PACKAGING:)'; then
+      printf '%s\n' "$pq_out" | grep -E '^(  FAIL:|        |PEACHQ PACKAGING:)' | sed 's/^/        /'
+    else
+      printf '%s\n' "$pq_out" | sed 's/^/        /'
+    fi
+  fi
+fi
 
 echo "PACKAGING: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
