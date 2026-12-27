@@ -730,7 +730,9 @@ bun_out=$(cd "$T/repo" && QSTATS_LIB="$T/b/qstats.q" q_clean q tests/run_all.q -
 bun_line=$(printf '%s\n' "$bun_out" | grep 'RESULTS:' || true)
 
 mkdir -p "$T/lite_repo/tests/tieout" "$T/lite_repo/tests/unit" "$T/lite_repo/tests/reference"
-: > "$T/lite_repo/tests/reference/special.json"
+for rf in "$W"/tests/reference/*.json; do
+  : > "$T/lite_repo/tests/reference/${rf##*/}"
+done
 cp "$W/tests/run_all.q" "$T/lite_repo/tests/run_all.q"
 awk '/^\\l / { print $2 }' "$W/tests/run_all.q" | while IFS= read -r f; do
   : > "$T/lite_repo/$f"
@@ -773,6 +775,10 @@ echo "'boom" > "$T/sp ace/broken_bundle.q"
 boom_lib_out=$(cd "$T/lite_repo" && QSTATS_LIB="$T/sp ace/broken_bundle.q" q_clean q tests/run_all.q -q </dev/null 2>&1); boom_lib_rc=$?
 boom_lib_ok="FAIL rc=$boom_lib_rc $(printf '%s\n' "$boom_lib_out" | head -1)"
 [ "$boom_lib_rc" -ne 0 ] && printf '%s\n' "$boom_lib_out" | grep -q 'boom' && ! printf '%s\n' "$boom_lib_out" | grep -q 'RESULTS:' && boom_lib_ok=OK
+rm "$T/lite_repo/tests/reference/la_tools.json"
+miss_ref_out=$(cd "$T/lite_repo" && QSTATS_LIB="$T/b/qstats.q" q_clean q tests/run_all.q -q </dev/null 2>&1); miss_ref_rc=$?
+miss_ref_ok="FAIL rc=$miss_ref_rc $(printf '%s\n' "$miss_ref_out" | head -1)"
+[ "$miss_ref_rc" -eq 1 ] && printf '%s\n' "$miss_ref_out" | grep -Fq 'Reference files not found' && ! printf '%s\n' "$miss_ref_out" | grep -q 'RESULTS:' && miss_ref_ok=OK
 
 check_val "suite passes from src/:$src_line" "^rc=0 .*RESULTS: [1-9][0-9][0-9][0-9]* passed, 0 failed" "rc=$src_rc $src_line"
 check_val "suite passes against the bundle with src/ hidden:$bun_line" "^rc=0 .*RESULTS: [1-9][0-9][0-9][0-9]* passed, 0 failed" "rc=$bun_rc $bun_line"
@@ -784,6 +790,7 @@ check_val "suite rejects QSTATS_LIB with space in filename" "^OK$" "$spfile_ok"
 check_val "suite fails when QSTATS_LIB is in missing space dir and does not create it" "^OK$" "$ghost_lib_ok"
 check_val "suite rejects QSTATS_LIB containing control whitespace" "^OK$" "$tab_lib_ok"
 check_val "suite fails when QSTATS_LIB in space dir errors during load" "^OK$" "$boom_lib_ok"
+check_val "suite fails when a reference fixture is missing" "^OK$" "$miss_ref_ok"
 check_val "suite passes when QSTATS_LIB is in trailing-space dir:$trail_lib_line" "^rc=0 .*RESULTS: 1 passed, 0 failed" "rc=$trail_lib_rc $trail_lib_line"
 check_val "suite with trailing-space QSTATS_LIB creates no ghost directory" "^OK$" "$trail_lib_ghost"
 printf '%s\n' "$src_out" | grep '^  PASS: ' > "$T/src.passes" || true

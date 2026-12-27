@@ -81,11 +81,41 @@
   ];
  };
 
+/ Shared matrix/vector shape and NaN/Inf-safe max abs/rel error helpers
+.tst._shape:{[x]
+  t:type x;
+  $[(0>t) and (abs t) within 5 9h; `long$();
+    t in 5 6 7 8 9h; enlist count x;
+    0h=t; $[0=count x; enlist 0;
+            all (`float$())~/:x; (count x;0);
+            (0<count first x) and all (.la._is_num_vec each x) and (count first x)=count each x;
+              (count x;count first x);
+            enlist -1];
+    enlist -2]
+ };
+.tst._max_err:{[a;b]
+  sa:.tst._shape a; sb:.tst._shape b;
+  if[(not sa~sb) or $[0=count sa;0b;0>first sa]; :0w];
+  if[(.la._has_int_inf a) or .la._has_int_inf b; :0w];
+  ea:"f"$raze a; eb:"f"$raze b;
+  if[(any null ea) or any null eb; :0n];
+  if[(any 0w=abs ea) or any 0w=abs eb; :0w];
+  $[0=count ea; 0f; max abs ea-eb]
+ };
+.tst._max_rel:{[a;b]
+  e:.tst._max_err[a;b];
+  if[(null e) or 0w=e; :e];
+  eb:"f"$raze b;
+  mx:$[0=count eb; 0f; max abs eb];
+  $[0f=mx; $[0f=e; 0f; 0w]; e%mx]
+ };
+
 / Load and run tie-out tests (reference JSON must exist)
 -1 "\n=== qstats Test Suite ===\n";
 
 / Check if reference files exist
-ref_exists:0<count key `:tests/reference/special.json;
+ref_files:`special`distributions`linalg`descriptive`htest`nonparam`diagnostics`dist_extra`la_core`la_tools`numdiff_root;
+ref_exists:all {-11h=type key ` sv `:tests/reference,`$(string x),".json"} each ref_files;
 if[not ref_exists; -2 "ERROR: Reference files not found. Run: python3 tests/reference/gen_all.py"; exit 1];
 
 / Load tie-out tests (system commands must be at top level, not in if)
@@ -98,9 +128,11 @@ if[not ref_exists; -2 "ERROR: Reference files not found. Run: python3 tests/refe
 \l tests/tieout/test_dist_extra.q
 \l tests/tieout/test_alt.q
 \l tests/tieout/test_la_core.q
+\l tests/tieout/test_la_tools.q
 \l tests/tieout/test_numdiff_root.q
 \l tests/unit/test_linalg.q
 \l tests/unit/test_la_core.q
+\l tests/unit/test_la_tools.q
 \l tests/unit/test_validation.q
 \l tests/unit/test_random_variates.q
 \l tests/unit/test_random_moments.q
