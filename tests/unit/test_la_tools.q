@@ -422,6 +422,7 @@ A_h4a:.la.diag_matrix (1e308;1e308;1e308;tv_h4a);
 .tst.assert_equal["matrix_rank rank-1 (1e200,1e-115) tol=0 svd=1";.la.matrix_rank[(1e200 1e-115;0 0f);`method`tol!(`svd;0f)];1];
 if[0f<5e-324;
   .tst.assert_equal["matrix_rank rank-1 (1,5e-324) tol=0 svd=1";.la.matrix_rank[(1f,5e-324;0 0f);`method`tol!(`svd;0f)];1]];
+.tst.assert_equal["matrix_rank tall (1,0;0,5e-16;0,0) qr=2 (n*eps)";.la.matrix_rank[(1 0f;0 5e-16;0 0f);enlist[`method]!enlist `qr];2];
 tv_h4b:5.99999999999983e-310;
 A_h4b:.la.diag_matrix (8#1e308),6e-310;
 .tst.assert_equal["matrix_rank H4b subnormal gt(qr)=9";.la.matrix_rank[A_h4b;`method`tol!(`qr;tv_h4b)];9];
@@ -504,6 +505,8 @@ fr_lo:.la.fullrank[1e-308*.la.eye 2;()!()];
 .tst.assert_throws["fullrank 0Ni r throws";{.la.fullrank[.la.eye 2;enlist[`r]!enlist 0Ni]}];
 .tst.assert_throws["fullrank 0Nh r throws";{.la.fullrank[.la.eye 2;enlist[`r]!enlist 0Nh]}];
 .tst.assert_throws["fullrank 0n r throws";{.la.fullrank[.la.eye 2;enlist[`r]!enlist 0n]}];
+.tst.assert_throws["fullrank vector r=1 2 throws invalid_arg";{.la.fullrank[.la.eye 2;enlist[`r]!enlist 1 2]}];
+.tst.assert_throws["fullrank 1-elem vec r=enlist 1 throws invalid_arg";{.la.fullrank[.la.eye 2;enlist[`r]!enlist enlist 1]}];
 
 /=============================================================================
 / 8. .la.isestimable edge cases & validation
@@ -559,6 +562,9 @@ D_lg:{x,x[1]+x[2]} each X_lg;
 .tst.assert_equal["isestimable well-cond near-estimable 1e-12=0b";.la.isestimable[1f,1e-12;(1 0f;0 0f)];0b];
 .tst.assert_equal["isestimable negative rank cutoff 3e-16=0b";.la.isestimable[0 1f;(1 0f;0f,3e-16)];0b];
 .tst.assert_equal["isestimable 10x2 sv[1]=1e-15 < 10*eps=0b";.la.isestimable[0 1f;(1 0f;0f,1e-15),8#enlist 0 0f];0b];
+.tst.assert_equal["isestimable ill-cond non-estimable (1,0,0.5) = 0b";.la.isestimable[1 0 0.5;(1 0 0f;0 1e-15 0f)];0b];
+.tst.assert_equal["isestimable borderline Db exact row0 = 1b";.la.isestimable[1 0 0f;(1 0 0f;0 7e-16 0f)];1b];
+.tst.assert_equal["isestimable borderline Db non-estimable = 0b";.la.isestimable[1 0 0.5;(1 0 0f;0 7e-16 0f)];0b];
 
 / Validation
 .tst.assert_throws["isestimable col mismatch 1D throws";{.la.isestimable[1 0f;.la.eye 3]}];

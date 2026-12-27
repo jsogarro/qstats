@@ -1074,7 +1074,7 @@
     qr:.la._qr_piv_rdiag Af;
     rdiag:qr`rdiag;
     if[0=count rdiag; :0];
-    if[null tv; :`long$sum 0f<rdiag-(first rdiag)*((count Af)|count first Af)*.la._EPS];
+    if[null tv; :`long$sum 0f<rdiag-(first rdiag)*(count first Af)*.la._EPS];
     :.la._count_gt_scaled[rdiag;qr`scale;tv]];
   At:flip Af;
   cm:max each abs At;
@@ -1086,7 +1086,6 @@
   G:Cn mmu flip Cn;
   evals:0f|first .la._jacobi_sym[G;0b;"invalid_arg";"eigh"];
   em:max evals;
-  if[0f=em; :0];
   cthr:$[null tv; (em*count nz)*.la._EPS; tv];
   `long$sum 0f<evals-cthr
  };
@@ -1102,7 +1101,8 @@
   rv:o`r;
   use_auto:rv~0N;
   if[not use_auto;
-    .la.validate[((type rv) in -5 -6 -7h) and (not null rv) and not .la._has_int_inf rv;"r must be a finite integer scalar or 0N"];
+    .la.validate[(type rv) in -5 -6 -7h;"r must be a finite integer scalar or 0N"];
+    .la.validate[(not null rv) and not .la._has_int_inf rv;"r must be a finite integer scalar or 0N"];
     rk:`long$rv;
     .la.validate[rk within (0;k);"r must be between 0 and min(m, n)"];
     if[rk=0; :m#enlist `float$()]];
@@ -1130,15 +1130,16 @@
   if[0f=r`scale; :0f=max abs raze Cf];
   tol:((count Df)|p)*.la._EPS;
   rk:.la._eff_rank[r`s;tol];
-  if[0=rk; :0f=max abs raze Cf];
   if[rk=p; :1b];
-  ptol:tol*(first r`s)%(r`s) rk-1;
+  sr:rk#r`s;
+  s0:first sr;
   Vrt:flip (rk#) each r`v;
-  all {[Vrt;ptol;c]
+  all {[Vrt;sr;s0;tol;c]
     cm:max abs c;
     if[0f=cm; :1b];
     u:c%cm;
     u%:.la._norm2 u;
+    ptol:tol*1f|.la._norm2 (Vrt mmu u)*s0%sr;
     0f>=(.la._norm2 .la._cgs_orth[Vrt;u;2])-ptol
-   }[Vrt;ptol;] each Cf
+   }[Vrt;sr;s0;tol;] each Cf
  };
