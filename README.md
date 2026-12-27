@@ -60,13 +60,13 @@ See [one-sided alternatives](docs/api-reference.md#one-sided-alternatives) for t
 
 ## Installation
 
-qstats is plain q source: install it by putting the files where your project can `\l` them. Requires kdb+ 3.5+ (64-bit recommended).
+qstats is plain q source: install it where your project can `\l` `src/load.q` or `qstats.q`, or place the repo on `QPATH` for KDB-X / PeachQ (`>= 0.94`) `use`. Requires kdb+ 3.5+ (64-bit recommended).
 
 There are three entry points. They define the same namespaces.
 
-- `src/load.q` loads the modules from its own directory, whatever the working directory is. This is tested on kdb+ 4.1 on Linux and PeachQ 0.94. It prints a function summary unless `QSTATS_QUIET` is set to a non-empty value other than `0`.
-- `init.q` is the KDB-X / PeachQ module entry (``use`qstats``). It loads `src/load.q` quietly and exports all eight namespaces (`la`, `special`, `dist`, `desc`, `htest`, `lm`, `diag`, `opt`).
-- `qstats.q` is the whole library in one file, attached to each release. It loads no other file and prints nothing.
+- `src/load.q` loads the modules from its own directory via `\l`, whatever the working directory is. This is tested on kdb+ 4.1 on Linux and PeachQ 0.94. It prints a function summary unless `QSTATS_QUIET` is set to a non-empty value other than `0`.
+- `init.q` is the KDB-X / PeachQ (`>= 0.94`) module entry loaded via ``use`qstats``. It loads `src/load.q` quietly regardless of `QSTATS_QUIET` without mutating it, and exports all eight namespaces (`la`, `special`, `dist`, `desc`, `htest`, `lm`, `diag`, `opt`).
+- `qstats.q` is the whole library in one file, attached to each release. Load it with `\l`; it loads no other file and prints nothing.
 
 ### Git submodule, pinned to a tag
 
@@ -145,10 +145,11 @@ git clone --branch v1.1.0 https://github.com/jsogarro/qstats.git "${QHOME:?set Q
 
 ### Module path (PeachQ / KDB-X)
 
-Place the repository under a directory on `QPATH` so `use` resolves `init.q`:
+Place the repository under a directory on `QPATH` so `use` resolves `init.q` (if `QPATH` lists multiple `:`-separated directories, `${QPATH%%:*}` uses the first one):
 
 ```bash
-git clone --branch v1.1.0 https://github.com/jsogarro/qstats.git "${QPATH:?set QPATH to your module directory}/qstats"
+: "${QPATH:?set QPATH to your module directory}"
+git clone https://github.com/jsogarro/qstats.git "${QPATH%%:*}/qstats"
 ```
 
 ```q
@@ -156,7 +157,7 @@ qs:use`qstats
 qs.dist.pnorm[1.96; 0f; 1f]
 ```
 
-``use`qstats`` loads quietly (no banner), defines the global namespaces, and returns a dictionary mapping each namespace name (`la`, `special`, `dist`, `desc`, `htest`, `lm`, `diag`, `opt`) to its namespace.
+``use`qstats`` loads quietly (no banner) regardless of `QSTATS_QUIET` without mutating it, defines the global namespaces, and returns a dictionary mapping each namespace name (`la`, `special`, `dist`, `desc`, `htest`, `lm`, `diag`, `opt`) to its namespace.
 
 ### Pinning and upgrading
 
@@ -166,7 +167,7 @@ qs.dist.pnorm[1.96; 0f; 1f]
 | Release download | the file you committed; its first line names the version | download the new `qstats.q`, check the checksum, replace the file, commit |
 | Source archive | the tree in `lib/qstats`; its `CHANGELOG.md` names the version | `rm -rf lib/qstats`, then the commands above with the new tag, commit |
 | QHOME | whatever is installed on that machine | replace `$QHOME/qstats.q`, or `git -C "$QHOME/qstats" fetch --tags && git -C "$QHOME/qstats" checkout v1.2.0` |
-| QPATH module | the checkout under `$QPATH/qstats` | `git -C "$QPATH/qstats" fetch --tags && git -C "$QPATH/qstats" checkout v1.2.0` |
+| QPATH module | the checkout under `${QPATH%%:*}/qstats` | `git -C "${QPATH%%:*}/qstats" fetch --tags && git -C "${QPATH%%:*}/qstats" checkout v1.2.0` |
 
 Versions follow semantic versioning; `CHANGELOG.md` lists what each one changes. v1.1.0 is the first version that loads from outside its own directory.
 
@@ -225,7 +226,7 @@ qstats is validated via automated reference comparisons against SciPy, NumPy, st
 | Parametric tests (statistic + p-value + CI) | 1e-10 statistics and two-sided p-values; 1e-9 CIs and one-sided p-values | Two-sided and one-sided `proptest` / `proptest_alt` p-values asserted at 1e-10 |
 | Nonparametric tests | 1e-10 statistic; 1e-10 (`jarque_bera`, `mannwhitney`, `wilcoxon`), 1e-9 (`ks_alt`), 5e-6 (`ks`) p-value; Hodges-Lehmann CI and estimate 1e-9 on committed R `wilcox.test` fixtures | Shapiro-Wilk (`4 ≤ n ≤ 5000`) W at 3e-4 (`n = 4`) and 1e-4 (`n ≥ 5`); p-value at 5e-3 (`n = 4..11` fixtures) and 1e-2 (`n = 15, 30, 50, 100` fixtures) |
 | Regression diagnostics | 1e-12 to 3e-7 | `1e-12` (`rsquared`), `1e-10` (fit, influence, LM/JB tests), `1e-8` (`rss`, `tss`, `aic`, `bic`, and ill-conditioned Longley), `1e-7` (`cond(X) ~ 2e8` near-collinear fit/diagnostics; `3e-7` for `XtX_inv` where the statsmodels float64 reference itself is `1.02e-7` from exact rational `(X'X)⁻¹`); Durbin-Watson p-value at `2e-3` on the `n = 30, p = 4` fixture and `1e-6` on `n = 1000`, doubled for two-sided |
-| Numerical differentiation & 1D solvers (`.opt`) | 1e-10 (`brent`); 1e-9 (algebraic `approx_fprime`/`approx_hess{1,2,3}`); 1e-6 (`brentq_expanding`, `min1`) | Transcendental `logit`/`jacobian` default-step finite differences reflect cross-platform `libm` and summation-order ULP amplification by `1/h` and `1/h²` (`3e-6`–`1e-9` gradients, `1e-5` / `1e-7` `approx_hess3`, `2e-2` / `1e-4` `approx_hess{1,2}` on `logit_pt`/`logit_zero` vs `logit_large`); analytical logit gradients match to `1e-8` and Hessians to `1e-5` |
+| Numerical differentiation & 1D solvers (`.opt`) | 1e-10 (`brent`); 1e-9 (algebraic `approx_fprime`/`approx_hess{1,2,3}`); 1e-6 (`brentq_expanding`, `min1`) | Transcendental finite differences reflect cross-platform `libm` and summation-order ULP amplification by `1/h` and `1/h²`: scalar `logit` gradients match within `3e-6`–`1e-9` (`1e-5` / `1e-7` `approx_hess3`, `2e-2` / `1e-4` `approx_hess{1,2}` on `logit_pt`/`logit_zero` vs `logit_large`, `1e-8` for custom-`epsilon` logit stencils); vector Jacobians match within `5e-8` (default-step forward) and `1e-9` (centered/`grad` and custom `epsilon`); analytical logit gradients match to `1e-8` and Hessians to `1e-5` |
 
 ### Known limitations
 
