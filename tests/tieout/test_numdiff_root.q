@@ -125,6 +125,9 @@ s1_r2:.opt.approx_hess2[f_scalar1_sc;xs;enlist[`return_grad]!enlist 1b];
 .tst.assert_approx["scalar_1d_sc approx_hess2 return_grad grad";s1_r2`grad;first `float$s1`hess2_grad;1e-9];
 .tst._assert_mat_approx["scalar_1d_sc approx_hess3";.opt.approx_hess3[f_scalar1_sc;xs;()!()];"f"$s1`hess3;1e-9];
 .tst._assert_mat_approx["scalar_1d_sc hess";.opt.hess[f_scalar1_sc;xs];"f"$s1`hess3;1e-9];
+.tst._assert_mat_approx["scalar_1d_sc hess1 eps";.opt.approx_hess1[f_scalar1_sc;xs;enlist[`epsilon]!enlist s1_ec];"f"$s1`hess1_eps;1e-9];
+.tst._assert_mat_approx["scalar_1d_sc hess2 eps";.opt.approx_hess2[f_scalar1_sc;xs;enlist[`epsilon]!enlist s1_ec];"f"$s1`hess2_eps;1e-9];
+.tst._assert_mat_approx["scalar_1d_sc hess3 eps";.opt.approx_hess3[f_scalar1_sc;xs;enlist[`epsilon]!enlist s1_ec];"f"$s1`hess3_eps;1e-9];
 
 / Vector-valued Jacobians (polynomial exact to 1e-9; transcendental fwd reflects 1-ULP libm / h)
 jp:nd`jacobian_poly;

@@ -159,10 +159,19 @@ r_huge:.opt.brent[{1e200*x-1.5};0f;3f;()!()];
 .tst.assert_equal["brent dict keys";key r_huge;`x`fval`converged`iterations`message];
 .tst.assert_equal["brent dict field types";type each value r_huge;(-9h;-9h;-1h;-7h;10h)];
 
-/ Custom xtol and rtol
+/ Custom xtol and rtol (mutation-killing: coarse tolerances stop early with large residual)
 r_ctol:.opt.brent[{(x*x*x)-x+2f};1f;2f;`xtol`rtol!(1e-8;1e-8)];
 .tst.assert_equal["brent custom xtol/rtol converged";r_ctol`converged;1b];
 .tst.assert_approx["brent custom xtol/rtol x";r_ctol`x;1.5213797068;1e-7];
+r_rtol_dflt:.opt.brent[{atan[x-1000f]-0.5};0f;2000f;()!()];
+r_rtol_coarse:.opt.brent[{atan[x-1000f]-0.5};0f;2000f;enlist[`rtol]!enlist 1e-2];
+.tst.assert_equal["brent coarse rtol converged";r_rtol_coarse`converged;1b];
+.tst.assert["brent coarse rtol stops earlier than default";(r_rtol_coarse`iterations)<r_rtol_dflt`iterations];
+.tst.assert["brent coarse rtol leaves coarse residual";1e-3<abs r_rtol_coarse`fval];
+r_xtol_coarse:.opt.brent[{(x*x*x)-x+2f};1f;2f;enlist[`xtol]!enlist 1e-1];
+.tst.assert_equal["brent coarse xtol converged";r_xtol_coarse`converged;1b];
+.tst.assert["brent coarse xtol stops in <=4 iters";4>=r_xtol_coarse`iterations];
+.tst.assert["brent coarse xtol leaves coarse residual";1e-3<abs r_xtol_coarse`fval];
 
 / Signed float infinity +-0w at endpoint and interior
 r_infp:.opt.brent[{(exp 1000f*x)-2f};0f;1f;()!()];
@@ -182,6 +191,17 @@ r_iqi_hi:.opt.brent[{1e120*((x*x*x)-x+2f)};1f;2f;()!()];
 r_iqi_lo:.opt.brent[{1e-120*((x*x*x)-x+2f)};1f;2f;()!()];
 .tst.assert_equal["brent |f|~1e-120 converged";r_iqi_lo`converged;1b];
 .tst.assert_approx["brent |f|~1e-120 x";r_iqi_lo`x;1.5213797068;1e-10];
+
+/ Extreme x-scale (s=1e-170, s=1e170) keeps IQI superlinear without dblk*dpre overflow/underflow
+brent_sc_root:1.5213797068045676;
+r_xsc_lo:.opt.brent[{[s;x] u:x%s; (u*u*u)-u+2f}[1e-170;];1e-170;2e-170;enlist[`xtol]!enlist 1e-185];
+.tst.assert_equal["brent x-scale 1e-170 converged";r_xsc_lo`converged;1b];
+.tst.assert["brent x-scale 1e-170 superlinear (<=10 iters)";10>=r_xsc_lo`iterations];
+.tst.assert["brent x-scale 1e-170 accurate root";1e-10>abs ((r_xsc_lo`x)-1e-170*brent_sc_root)%1e-170*brent_sc_root];
+r_xsc_hi:.opt.brent[{[s;x] u:x%s; (u*u*u)-u+2f}[1e170;];1e170;2e170;enlist[`xtol]!enlist 1e155];
+.tst.assert_equal["brent x-scale 1e170 converged";r_xsc_hi`converged;1b];
+.tst.assert["brent x-scale 1e170 superlinear (<=10 iters)";10>=r_xsc_hi`iterations];
+.tst.assert["brent x-scale 1e170 accurate root";1e-10>abs ((r_xsc_hi`x)-1e170*brent_sc_root)%1e170*brent_sc_root];
 
 / Extreme bracket [-1e308; 1e308] avoids hi - lo overflow
 r_wide:.opt.brent[{x-1f};-1e308;1e308;()!()];
@@ -220,10 +240,12 @@ r_bnan:.opt.brent[{$[x=0f;-1f;x=2f;1f;0n]};0f;2f;()!()];
 .tst.assert_throws["brent vector lo";{.opt.brent[{x};-1 0f;1f;()!()]}];
 .tst.assert_throws["brent non-callable f";{.opt.brent[`foo;-1f;1f;()!()]}];
 .tst.assert_throws["brent unknown opt key";{.opt.brent[{x};-1f;1f;enlist[`bogus]!enlist 1]}];
+.tst.assert["brent non-symbol opts keys";(.tst._throws_msg {.opt.brent[{x};-1f;1f;(enlist 1)!enlist 2]}) like "invalid_arg: opts keys must be symbols*"];
 .tst.assert_throws["brent xtol <= 0";{.opt.brent[{x};-1f;1f;enlist[`xtol]!enlist 0f]}];
 .tst.assert_throws["brent rtol < 0";{.opt.brent[{x};-1f;1f;enlist[`rtol]!enlist -1e-12]}];
 .tst.assert_throws["brent rtol = 0";{.opt.brent[{x};-1f;1f;enlist[`rtol]!enlist 0f]}];
 .tst.assert_throws["brent rtol < 4*eps";{.opt.brent[{x};-1f;1f;enlist[`rtol]!enlist 3f*.opt._EPS]}];
+.tst.assert["brent rtol fuzzy boundary < 4*eps";(.tst._throws_msg {.opt.brent[{x};-1f;1f;enlist[`rtol]!enlist (4f*.opt._EPS)*1f-1e-14]})~"invalid_arg: rtol must be >= 4*eps"];
 .tst.assert_throws["brent maxiter < 0";{.opt.brent[{x};-1f;1f;enlist[`maxiter]!enlist -1]}];
 .tst.assert_throws["brent non-int maxiter";{.opt.brent[{x};-1f;1f;enlist[`maxiter]!enlist 1.5]}];
 .tst.assert_throws["brent maxiter 1+1e-14";{.opt.brent[{x};-1f;1f;enlist[`maxiter]!enlist 1f+1e-14]}];
@@ -239,13 +261,17 @@ r_bnan:.opt.brent[{$[x=0f;-1f;x=2f;1f;0n]};0f;2f;()!()];
 r_bqe_nan:.opt.brentq_expanding[{(log x)-1f};`low`start_upp!(0.01;2f)];
 .tst.assert_approx["brentq_expanding domain-restricted log";r_bqe_nan;exp 1f;1e-5];
 
-/ Function returning 0n at default sl=-1 triggers 3-fraction probe for increasing
+/ Fixed low=0.1 avoids the x<=0 NaN domain while expanding right to root
 r_bqe_probe:.opt.brentq_expanding[{$[x<=0f;0n;(x*x)-4f]};`low`start_upp!(0.1;1f)];
 .tst.assert_approx["brentq_expanding with fixed low";r_bqe_probe;2f;1e-5];
 
 / NaN at sl=-1 with low=0n triggers the 0.25/0.5/0.75 probe and expands right to root
 r_bqe_nan_probe:.opt.brentq_expanding[{$[x<=-0.9;0n;x-15f]};`low`start_upp!(0n;1f)];
 .tst.assert_approx["brentq_expanding NaN sl probe";r_bqe_nan_probe;15f;1e-5];
+
+/ NaN at su=1 with upp=0n triggers the upper 0.25/0.5/0.75 probe and expands left to root
+r_bqe_nan_upp:.opt.brentq_expanding[{$[x within 0.9 1.1;0n;x+15f]};`upp`start_low!(0n;-1f)];
+.tst.assert_approx["brentq_expanding NaN su probe";r_bqe_nan_upp;-15f;1e-5];
 
 / Projected callable
 r_bqe_proj:.opt.brentq_expanding[{[target;x] x-target}[77.5;];()!()];
@@ -256,10 +282,27 @@ r_bqe_exact_lt:.opt.brentq_expanding[{$[x<=1f;-1f+1e-14*x;x-5f]};()!()];
 .tst.assert_approx["brentq_expanding exact float lt";r_bqe_exact_lt;5f;1e-5];
 / Exact factor > 1 check accepts 1+1e-14 (defeats q fuzzy >)
 .tst.assert_approx["brentq_expanding exact factor 1+1e-14 accepted";.opt.brentq_expanding[{x-0.5};enlist[`factor]!enlist 1f+1e-14];0.5;1e-5];
+/ Fuzzy boundary: upp > start_low within q fuzzy tol succeeds
+.tst.assert_approx["brentq_expanding upp > start_low by 1e-14";.opt.brentq_expanding[{x+2f+0.5e-14};`upp`start_low!(-2f;-2f-1e-14)];neg 2f+0.5e-14;1e-12];
 
-/ start_low=0 and start_upp=0 edge cases
+/ start_low=0 and start_upp=0 edge cases (including roots inside initial bracket and reversed/decreasing)
 .tst.assert_approx["brentq_expanding start_low=0";.opt.brentq_expanding[{x-5f};enlist[`start_low]!enlist 0f];5f;1e-5];
 .tst.assert_approx["brentq_expanding start_upp=0";.opt.brentq_expanding[{x+5f};enlist[`start_upp]!enlist 0f];-5f;1e-5];
+.tst.assert_approx["brentq_expanding start_low=0 root at 0.5";.opt.brentq_expanding[{x-0.5};enlist[`start_low]!enlist 0f];0.5;1e-5];
+.tst.assert_approx["brentq_expanding start_low=0 root at 0";.opt.brentq_expanding[{x};enlist[`start_low]!enlist 0f];0f;1e-5];
+.tst.assert_approx["brentq_expanding start_low=0 decreasing root at 0.5";.opt.brentq_expanding[{0.5-x};enlist[`start_low]!enlist 0f];0.5;1e-5];
+.tst.assert_approx["brentq_expanding start_upp=0 root at -0.5";.opt.brentq_expanding[{x+0.5};enlist[`start_upp]!enlist 0f];-0.5;1e-5];
+.tst.assert_approx["brentq_expanding upp=1 start_low=0 decreasing";.opt.brentq_expanding[{0.5-x};`upp`start_low!(1f;0f)];0.5;1e-5];
+.tst.assert_approx["brentq_expanding low=-1 start_upp=0 increasing";.opt.brentq_expanding[{x+0.5};`low`start_upp!(-1f;0f)];-0.5;1e-5];
+.tst.assert_throws["brentq_expanding unbracketable start_low=0";{.opt.brentq_expanding[{x+5f};enlist[`start_low]!enlist 0f]}];
+
+/ Large |low|, |upp| >= 2^53 (ULP > 1) and wide-bound NaN probe without su-sl overflow
+r_bqe_big_lo:.opt.brentq_expanding[{x-2e16};enlist[`low]!enlist 1e16];
+.tst.assert["brentq_expanding low=1e16 (>=2^53)";1e-10>abs (r_bqe_big_lo-2e16)%2e16];
+r_bqe_big_hi:.opt.brentq_expanding[{x+2e16};enlist[`upp]!enlist -1e16];
+.tst.assert["brentq_expanding upp=-1e16 (>=2^53)";1e-10>abs (r_bqe_big_hi+2e16)%2e16];
+r_bqe_wide_nan:.opt.brentq_expanding[{$[(x<-0.5e308) or x>1.7e308;0n;x-1.2e308]};`start_low`start_upp`factor!(-1e308;0.9e308;1.5)];
+.tst.assert["brentq_expanding wide-bound NaN probe";1e-10>abs (r_bqe_wide_nan-1.2e308)%1.2e308];
 
 / +-0w parity during bracket expansion
 .tst.assert_approx["brentq_expanding exp(x)-1e50 +0w";.opt.brentq_expanding[{(exp x)-1e50};enlist[`increasing]!enlist 1b];log 1e50;1e-4];
@@ -275,9 +318,14 @@ r_bqe_nc:.opt.brentq_expanding[{(x*x*x)-x+2f};`low`upp`maxiter_bq`full_output!(1
 .tst.assert_throws["brentq_expanding start_low > 0";{.opt.brentq_expanding[{x-5f};enlist[`start_low]!enlist 1f]}];
 .tst.assert_throws["brentq_expanding start_upp < 0";{.opt.brentq_expanding[{x-5f};enlist[`start_upp]!enlist -1f]}];
 .tst.assert_throws["brentq_expanding low > upp";{.opt.brentq_expanding[{x-5f};`low`upp!(5f;1f)]}];
+.tst.assert["brentq_expanding low > upp fuzzy boundary";(.tst._throws_msg {.opt.brentq_expanding[{x-5f};`low`upp!(1f+1e-14;1f)]}) like "invalid_arg: low must be <= upp*"];
 .tst.assert_throws["brentq_expanding upp < start_low";{.opt.brentq_expanding[{x+10f};`upp`start_low!(-5f;-2f)]}];
+.tst.assert["brentq_expanding upp < start_low fuzzy boundary";(.tst._throws_msg {.opt.brentq_expanding[{x+10f};`upp`start_low!(-2f;-2f+1e-14)]}) like "invalid_arg: start_low must be < start_upp*"];
 .tst.assert_throws["brentq_expanding factor <= 1";{.opt.brentq_expanding[{x-5f};enlist[`factor]!enlist 1f]}];
-.tst.assert_throws["brentq_expanding factor 1+1e-14";{.opt.brentq_expanding[{x-5f};enlist[`factor]!enlist 1f+1e-14]}];
+.tst.assert["brentq_expanding factor 1-1e-14 exact msg";(.tst._throws_msg {.opt.brentq_expanding[{x-0.5};enlist[`factor]!enlist 1f-1e-14]}) like "invalid_arg: factor must be > 1*"];
+.tst.assert["brentq_expanding max_it=1 unbracketed";(.tst._throws_msg {.opt.brentq_expanding[{x-1000f};`max_it`factor!(1;2f)]}) like "invalid_arg:*"];
+bqe_nan2_msg:.tst._throws_msg {.opt.brentq_expanding[{0n};`increasing`max_it!(1b;0)]};
+.tst.assert["brentq_expanding max_it=0 dual-NaN bounds";(bqe_nan2_msg like "invalid_arg:*") and bqe_nan2_msg like "*NaN function values at both bounds*"];
 .tst.assert_throws["brentq_expanding xtol <= 0";{.opt.brentq_expanding[{x-5f};enlist[`xtol]!enlist 0f]}];
 .tst.assert_throws["brentq_expanding max_it < 0";{.opt.brentq_expanding[{x-5f};enlist[`max_it]!enlist -1]}];
 .tst.assert_throws["brentq_expanding maxiter_bq < 1";{.opt.brentq_expanding[{x-5f};enlist[`maxiter_bq]!enlist 0]}];
@@ -294,11 +342,14 @@ bqe_ovf_msg:.tst._throws_msg {.opt.brentq_expanding[{1f+exp x};enlist[`max_it]!e
 / ----- 5. min1 unit & validation -----
 -1 "\nTesting .opt.min1 edge cases & validation:";
 
-/ Equal bounds lo = hi
+/ Equal bounds lo = hi (including maxiter=1)
 r_m1eq:.opt.min1[{(x-1f)*x-1f};2f;2f;()!()];
 .tst.assert_equal["min1 equal bounds converged";r_m1eq`converged;1b];
 .tst.assert_approx["min1 equal bounds x";r_m1eq`x;2f;1e-12];
 .tst.assert_approx["min1 equal bounds fval";r_m1eq`fval;1f;1e-12];
+r_m1eq1:.opt.min1[{(x-1f)*x-1f};2f;2f;enlist[`maxiter]!enlist 1];
+.tst.assert_equal["min1 equal bounds maxiter=1 converged";r_m1eq1`converged;1b];
+.tst.assert_equal["min1 equal bounds maxiter=1 iterations";r_m1eq1`iterations;1];
 
 / Tight xatol and projected callable
 r_m1proj:.opt.min1[{[c;x] d:x-c; d*d}[1.234567;];0f;3f;enlist[`xatol]!enlist 1e-12];
@@ -306,6 +357,13 @@ r_m1proj:.opt.min1[{[c;x] d:x-c; d*d}[1.234567;];0f;3f;enlist[`xatol]!enlist 1e-
 .tst.assert_approx["min1 tight xatol x";r_m1proj`x;1.234567;1e-9];
 .tst.assert_equal["min1 dict keys";key r_m1proj;`x`fval`converged`iterations`message];
 .tst.assert_equal["min1 dict field types";type each value r_m1proj;(-9h;-9h;-1h;-7h;10h)];
+r_m1_tight:.opt.min1[{(cos x)+0.5*x*x};-0.5;0.5;enlist[`xatol]!enlist 1e-12];
+.tst.assert_equal["min1 flat quartic tight xatol converged";r_m1_tight`converged;1b];
+.tst.assert["min1 flat quartic tight xatol accuracy";1e-10>abs r_m1_tight`x];
+r_m1_coarse:.opt.min1[{d:x+2f; d*d};0f;5f;enlist[`xatol]!enlist 1e-2];
+.tst.assert_equal["min1 coarse xatol converged";r_m1_coarse`converged;1b];
+.tst.assert["min1 coarse xatol stops early";20>r_m1_coarse`iterations];
+.tst.assert["min1 coarse xatol leaves coarse x";1e-4<r_m1_coarse`x];
 
 / Negative bracket and extreme wide brackets
 r_m1neg:.opt.min1[{d:x+3.7; d*d};-10f;-1f;()!()];
@@ -320,7 +378,12 @@ r_m1sqw:.opt.min1[{(x-1f)*x-1f};-1e150;1e150;()!()];
 .tst.assert_equal["min1 parabolic overflow [-1e150;1e150] converged";r_m1sqw`converged;1b];
 .tst.assert_approx["min1 parabolic overflow [-1e150;1e150] x";r_m1sqw`x;1f;1e-5];
 
-/ Non-convergence when maxiter is tiny
+/ Non-convergence when maxiter is tiny (including maxiter=1 on lo < hi)
+m1_cnt:0;
+r_m1nc1:.opt.min1[{m1_cnt+:1; x*x};0f;5f;enlist[`maxiter]!enlist 1];
+.tst.assert_equal["min1 maxiter=1 eval count=1";m1_cnt;1];
+.tst.assert_equal["min1 maxiter=1 iterations=1";r_m1nc1`iterations;1];
+.tst.assert_equal["min1 maxiter=1 converged=0b";r_m1nc1`converged;0b];
 r_m1nc:.opt.min1[{d:x-2.3; d*d};0f;5f;enlist[`maxiter]!enlist 2];
 .tst.assert_equal["min1 maxiter=2 converged=0b";r_m1nc`converged;0b];
 .tst.assert_equal["min1 maxiter=2 iterations=2";r_m1nc`iterations;2];
