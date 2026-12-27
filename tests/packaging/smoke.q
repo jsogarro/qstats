@@ -7,6 +7,7 @@
     chk[.dist.pnorm[0f;0f;1f];0.5];
     chk[.special.betainc[0.5;2f;2f];0.5];
     chk[.la.det[(1 0f;0 2f)];2f];
+    chk[.la.logdet_symm[(2 1f;1 2f);()!()];log 3f];
     chk[.desc.sd 1 2 3f;1f];
     chk[.htest.ttest1[1 2 3 4 5f;3f]`p_value;1f];
     chk[.diag.durbin_watson[m]`statistic;67%30];

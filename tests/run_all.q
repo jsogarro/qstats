@@ -87,6 +87,7 @@
   $[(0>t) and (abs t) within 5 9h; `long$();
     t in 5 6 7 8 9h; enlist count x;
     0h=t; $[0=count x; enlist 0;
+            all (`float$())~/:x; (count x;0);
             (0<count first x) and all (.la._is_num_vec each x) and (count first x)=count each x;
               (count x;count first x);
             enlist -1];
