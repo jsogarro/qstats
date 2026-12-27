@@ -65,7 +65,7 @@ qstats is plain q source: install it by putting the files where your project can
 There are three entry points. They define the same namespaces.
 
 - `src/load.q` loads the modules from its own directory, whatever the working directory is. This is tested on kdb+ 4.1 on Linux and PeachQ 0.94. It prints a function summary unless `QSTATS_QUIET` is set to a non-empty value other than `0`.
-- `init.q` is the KDB-X / PeachQ module entry (``use`qstats``). It loads `src/load.q` quietly and exports all seven namespaces (`la`, `special`, `dist`, `desc`, `htest`, `lm`, `diag`).
+- `init.q` is the KDB-X / PeachQ module entry (``use`qstats``). It loads `src/load.q` quietly and exports all eight namespaces (`la`, `special`, `dist`, `desc`, `htest`, `lm`, `diag`, `opt`).
 - `qstats.q` is the whole library in one file, attached to each release. It loads no other file and prints nothing.
 
 ### Git submodule, pinned to a tag
@@ -156,7 +156,7 @@ qs:use`qstats
 qs.dist.pnorm[1.96; 0f; 1f]
 ```
 
-``use`qstats`` loads quietly (no banner), defines the global namespaces, and returns a dictionary mapping each namespace name (`la`, `special`, `dist`, `desc`, `htest`, `lm`, `diag`) to its namespace.
+``use`qstats`` loads quietly (no banner), defines the global namespaces, and returns a dictionary mapping each namespace name (`la`, `special`, `dist`, `desc`, `htest`, `lm`, `diag`, `opt`) to its namespace.
 
 ### Pinning and upgrading
 
