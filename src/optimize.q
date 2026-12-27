@@ -25,6 +25,11 @@
   if[(0w=abs af) or 0w=abs bf; :af=bf];
   0f=af-bf
  };
+/ Overflow-safe half-difference and midpoint preserving subnormal precision
+.opt._hdiff:{[a;b] d:a-b; $[0w=abs d;(0.5*a)-0.5*b;0.5*d]};
+.opt._hsum:{[a;b] s:a+b; $[0w=abs s;(0.5*a)+0.5*b;0.5*s]};
+.opt._diff_div:{[a;b;d] df:a-b; $[any 0w=abs df;(a%d)-b%d;df%d]};
+.opt._hess_div:{[num;c;hi;hj] den:c*hi*hj; $[(0f=den) or 0w=den;((num%c)%hi)%hj;num%den]};
 
 .opt.validate:{[chk;msg]
   if[not chk;'`$"invalid_arg: ",msg];
@@ -52,8 +57,9 @@
 .opt._check_opts:{[opts;allowed]
   .opt.validate[$[99h=type opts;(98h<>type key opts) and 98h<>type value opts;0b];"opts must be a dictionary"];
   ks:key opts;
+  .opt.validate[$[0=count ks;(type ks) in 0 11h;11h=type ks];"opts keys must be symbols"];
   if[0<count ks;
-    .opt.validate[11h=type ks;"opts keys must be symbols"];
+    .opt.validate[(count ks)=count distinct ks;"duplicate option key(s)"];
     .opt.validate[all ks in allowed;"unknown option(s)"]];
   opts
  };
@@ -135,33 +141,26 @@
   is_sc:p 0; fn:p 1; x0:p 2;
   ctr:.opt._opt_bool[opts;`centered;0b];
   hv:.opt._get_eps[x0;is_sc;$[ctr;3f;2f];.opt._get_opt[opts;`epsilon;0n]];
-  if[ctr; hv*:0.5];
+  if[ctr; hv*:0.5; .opt.validate[all hv>0f;"epsilon too small for centered difference"]];
   xv:$[is_sc;enlist x0;x0]; hv:$[is_sc;enlist hv;hv];
   f0:fn xv;
   f_sc:.dist._is_finite_scalar f0;
   f_vc:.opt._is_fin_vec f0;
   .opt.validate[f_sc or f_vc;"f(x) must return a finite numeric scalar or non-empty vector"];
   nn:count xv;
-  if[f_sc;
-    f0f:`float$f0;
-    res:nn#0f;
-    ii:0;
-    while[ii<nn;
-      xp:xv; xp[ii]+:hv ii;
-      res[ii]:$[ctr;[xm:xv; xm[ii]-:hv ii; ((.opt._eval_scalar[fn;xp])-.opt._eval_scalar[fn;xm])%2f*hv ii];
-                    ((.opt._eval_scalar[fn;xp])-f0f)%hv ii];
-      ii+:1];
-    :$[is_sc;first res;res]];
-  f0v:`float$f0; mm:count f0v;
+  f0f:`float$f0;
+  ev:$[f_sc;.opt._eval_scalar[fn;];.opt._eval_vec[fn;;count f0f]];
   jcols:();
   ii:0;
   while[ii<nn;
     xp:xv; xp[ii]+:hv ii;
-    col:$[ctr;[xm:xv; xm[ii]-:hv ii; ((.opt._eval_vec[fn;xp;mm])-.opt._eval_vec[fn;xm;mm])%2f*hv ii];
-              ((.opt._eval_vec[fn;xp;mm])-f0v)%hv ii];
-    jcols,:enlist col;
+    fp:ev xp;
+    d:$[ctr;[xm:xv; xm[ii]-:hv ii; .opt._diff_div[fp;ev xm;2f*hv ii]];
+            .opt._diff_div[fp;f0f;hv ii]];
+    jcols,:enlist d;
     ii+:1];
-  $[is_sc;first jcols;flip jcols]
+  if[is_sc; :first jcols];
+  $[f_sc;raze jcols;flip jcols]
  };
 
 / @desc Centered finite-difference gradient or Jacobian
@@ -197,7 +196,7 @@
     jj:ii;
     while[jj<nn;
       xp:xv; xp[ii]+:hv ii; xp[jj]+:hv jj;
-      val:(((.opt._eval_scalar[fn;xp]-gv ii)-gv jj)+f0)%(hv ii)*hv jj;
+      val:.opt._hess_div[((.opt._eval_scalar[fn;xp]-gv ii)-gv jj)+f0;1f;hv ii;hv jj];
       hm[ii;jj]:val; hm[jj;ii]:val;
       jj+:1];
     ii+:1];
@@ -231,9 +230,8 @@
     while[jj<nn;
       xp:xv; xp[ii]+:hv ii; xp[jj]+:hv jj;
       xm:xv; xm[ii]-:hv ii; xm[jj]-:hv jj;
-      t1:(((.opt._eval_scalar[fn;xp]-gv ii)-gv jj)+f0);
-      t2:(((.opt._eval_scalar[fn;xm]-ggv ii)-ggv jj)+f0);
-      val:(t1+t2)%2f*(hv ii)*hv jj;
+      num:((((((.opt._eval_scalar[fn;xp]-gv ii)-gv jj)+f0)+.opt._eval_scalar[fn;xm])-ggv ii)-ggv jj)+f0;
+      val:.opt._hess_div[num;2f;hv ii;hv jj];
       hm[ii;jj]:val; hm[jj;ii]:val;
       jj+:1];
     ii+:1];
@@ -265,7 +263,7 @@
       fpm:.opt._eval_scalar[fn;xpm];
       fmp:.opt._eval_scalar[fn;xmp];
       fmm:.opt._eval_scalar[fn;xmm];
-      val:((fpp-fpm)-(fmp-fmm))%4f*(hv ii)*hv jj;
+      val:.opt._hess_div[(fpp-fpm)-(fmp-fmm);4f;hv ii;hv jj];
       hm[ii;jj]:val; hm[jj;ii]:val;
       jj+:1];
     ii+:1];
@@ -318,16 +316,17 @@
       xpre:xcur; xcur:xblk; xblk:xpre;
       fpre:fcur; fcur:fblk; fblk:fpre];
     delta:(0.5*xtol)+(0.5*rtol)*abs xcur;
-    sbis:(0.5*xblk)-0.5*xcur;
+    sbis:.opt._hdiff[xblk;xcur];
     if[(fcur=0f) or .opt._lt[abs sbis;delta];
       :`x`fval`converged`iterations`message!(xcur;fcur;1b;it;"converged")];
     use_interp:0b;
     if[(0w>abs spre) and (all 0w>abs (fpre;fcur;fblk)) and .opt._lt[delta;abs spre] and .opt._lt[abs fcur;abs fpre];
       fs:max abs (fpre;fcur;fblk);
       fp:fpre%fs; fc:fcur%fs; fb:fblk%fs;
-      dxp:(0.5*xpre)-0.5*xcur;
-      stry:$[.opt._eq[xpre;xblk];
-        2f*dxp*fc%fc-fp;
+      dxp:.opt._hdiff[xpre;xcur];
+      sec_stry:{[fc0;fp0;dx0;fcs;fps] r:dx0%.opt._hdiff[fc0;fp0]; $[0w>abs r;fc0*r;2f*dx0*fcs%fcs-fps]}[fcur;fpre;dxp;fc;fp];
+      stry:$[.opt._eq[xpre;xblk] or fc=0f;
+        sec_stry;
         [xs:(abs dxp)|abs sbis;
          dpre:(fp-fc)%dxp%xs;
          dblk:(fb-fc)%sbis%xs;
@@ -348,17 +347,17 @@
   `x`fval`converged`iterations`message!(xcur;fcur;0b;maxit;"maximum iterations reached")
  };
 
-/ Probe three interior fractions when an initial endpoint returns NaN
+/ Probe three interior fractions when an initial endpoint returns NaN; returns (val; pt)
 .opt._probe_non_nan:{[f;sl;su;at_upp]
   fr:0.25 0.5 0.75;
   ii:0;
-  val:0n;
+  val:0n; pt:0n;
   while[(ii<3) and null val;
     w:fr ii;
-    pt:$[at_upp;(su+w*su)-w*sl;((1f-w)*sl)+w*su];
-    if[0w>abs pt; val:.opt._try_eval[f;pt]];
+    pt:$[at_upp;((1f-w)*su)+w*sl;((1f-w)*sl)+w*su];
+    val:.opt._try_eval[f;pt];
     ii+:1];
-  val
+  (val;pt)
  };
 
 / @desc Expanding-bracket Brent root finder (statsmodels.tools.rootfinding.brentq_expanding)
@@ -400,25 +399,30 @@
   if[(not has_low) or not has_upp;
     .opt.validate[(0w>abs sl) and (0w>abs su) and .opt._lt[sl;su];"start_low must be < start_upp"]];
   inc:$[has_inc;inc_o;0b];
+  p_lf:0n; p_rt:0n;
   if[((not has_low) or not has_upp) and not has_inc;
     f_low:.opt._try_eval[f;sl];
     f_upp:.opt._try_eval[f;su];
-    / Handle symmetric-around-zero functions (e.g. F/chi2 effect size)
-    if[(not null f_low) and (not null f_upp) and (0w>abs f_low) and (0w>abs f_upp) and (1e-15>abs f_upp-f_low) and .opt._eq[sl;-1f] and .opt._eq[su;1f];
+    / Handle symmetric-around-zero functions only when both bounds are free and signs are not already opposite
+    if[(not has_low) and (not has_upp) and (not null f_low) and (not null f_upp) and (0w>abs f_low) and (0w>abs f_upp) and (f_low<>0f) and (f_upp<>0f) and ((f_low>0f)=f_upp>0f) and (1e-15>abs f_upp-f_low) and .opt._eq[sl;-1f] and .opt._eq[su;1f];
       sl:1e-8;
       f_low:.opt._try_eval[f;sl]];
     if[null f_low;
-      f_low:.opt._probe_non_nan[f;sl;su;0b];
+      pr:.opt._probe_non_nan[f;sl;su;0b];
+      f_low:pr 0; p_lf:pr 1;
       .opt.validate[not null f_low;"could not determine whether function is increasing"]];
     if[null f_upp;
-      f_upp:.opt._probe_non_nan[f;sl;su;1b];
+      pr:.opt._probe_non_nan[f;sl;su;1b];
+      f_upp:pr 0; p_rt:pr 1;
       .opt.validate[not null f_upp;"could not determine whether function is increasing"]];
     .opt.validate[not (0w=abs f_low) and .opt._eq[f_low;f_upp];"could not determine whether function is increasing"];
     inc:.opt._lt[f_low;f_upp];
     has_inc:1b];
   if[not inc;
     tmp:sl; sl:su; su:tmp;
-    tmp:lf; lf:rt; rt:tmp];
+    tmp:lf; lf:rt; rt:tmp;
+    tmp:p_lf; p_lf:p_rt; p_rt:tmp];
+  in_dom:{[hl;lo;hu;up;v] ((not hl) or .opt._le[lo;v]) and (not hu) or .opt._le[v;up]}[has_low;low_o;has_upp;upp_o;];
   nit:0;
   if[null lf;
     lf:sl;
@@ -427,7 +431,10 @@
       while[go;
         fl:.opt._try_eval[f;lf];
         $[(not null fl) and fl>0f;
-          [rt:lf; lf*:factor; $[(0w=abs lf) or nit>=max_it;go:0b;nit+:1]];
+          [nxt:lf*factor;
+           $[(0w=abs nxt) or not in_dom nxt;
+             [lf:0w; go:0b];
+             [rt:lf; lf:nxt; $[nit>=max_it;go:0b;nit+:1]]]];
           go:0b]]]];
   if[null rt;
     rt:su;
@@ -436,12 +443,17 @@
       while[go;
         fu:.opt._try_eval[f;rt];
         $[(not null fu) and fu<0f;
-          [lf:rt; rt*:factor; $[(0w=abs rt) or nit>=max_it;go:0b;nit+:1]];
+          [nxt:rt*factor;
+           $[(0w=abs nxt) or not in_dom nxt;
+             [rt:0w; go:0b];
+             [lf:rt; rt:nxt; $[nit>=max_it;go:0b;nit+:1]]]];
           go:0b]]]];
   if[nit>=max_it;
     .opt.validate[not (null .opt._try_eval[f;sl]) and null .opt._try_eval[f;su];
       "max_it reached with NaN function values at both bounds"]];
-  .opt.validate[(not null lf) and (not null rt) and (0w>abs lf) and 0w>abs rt;"failed to bracket root"];
+  .opt.validate[(not null lf) and (not null rt) and (0w>abs lf) and (0w>abs rt) and (in_dom lf) and in_dom rt;"failed to bracket root"];
+  if[(not null p_lf) and null .opt._try_eval[f;lf]; lf:p_lf];
+  if[(not null p_rt) and null .opt._try_eval[f;rt]; rt:p_rt];
   res:.opt.brent[f;lf;rt;`xtol`maxiter!(xtol;maxit_bq)];
   if[not full_o;
     .opt.validate[res`converged;"brentq_expanding failed to converge: ",res`message];
@@ -469,14 +481,14 @@
   maxit:.opt._opt_int_ge[opts;`maxiter;500;1];
   seps:sqrt .opt._EPS;
   gm:0.5*3f-sqrt 5f;
-  fulc:((1f-gm)*aa)+gm*bb;
+  fulc:aa|bb&$[0w=abs bb-aa;((1f-gm)*aa)+gm*bb;aa+gm*bb-aa];
   nfc:fulc; xf:fulc;
   rat:0f; ee:0f;
   fx:.opt._try_eval[f;xf];
   num:1;
   ffulc:fx; fnfc:fx;
-  xm:(0.5*aa)+0.5*bb;
-  halfw:(0.5*bb)-0.5*aa;
+  xm:aa|bb&.opt._hsum[aa;bb];
+  halfw:.opt._hdiff[bb;aa];
   tol1:(seps*abs xf)+xatol%3f;
   tol2:2f*tol1;
   flag:0;
@@ -485,27 +497,32 @@
   while[go and .opt._lt[tol2-halfw;abs xf-xm];
     gld:1b;
     if[.opt._lt[tol1;abs ee];
-      rr:(xf-nfc)*fx-ffulc;
-      qq:(xf-fulc)*fx-fnfc;
-      pp:((xf-fulc)*qq)-(xf-nfc)*rr;
-      qq:2f*qq-rr;
-      if[qq>0f; pp:neg pp];
-      qq:abs qq;
-      rr:ee;
-      ee:rat;
-      if[all (not null (pp;qq;rr)) and 0w>abs (pp;qq;rr);
-        p_lo:qq*aa-xf; p_hi:qq*bb-xf; p_bd:abs 0.5*qq*rr;
-        if[(all (not null (p_lo;p_hi;p_bd)) and 0w>abs (p_lo;p_hi;p_bd)) and .opt._lt[abs pp;p_bd] and .opt._lt[p_lo;pp] and .opt._lt[pp;p_hi];
-          rat:pp%qq;
-          xx:xf+rat;
-          if[.opt._lt[xx-aa;tol2] or .opt._lt[bb-xx;tol2];
-            si:$[.opt._le[0f;xm-xf];1f;-1f];
-            rat:tol1*si];
-          gld:0b]]];
+      rr:ee; ee:rat;
+      dn:.opt._hdiff[xf;nfc]; df:.opt._hdiff[xf;fulc];
+      fn_d:.opt._hdiff[fx;ffulc]; ff_d:.opt._hdiff[fx;fnfc];
+      xs:(abs dn)|abs df; fs:(abs fn_d)|abs ff_d;
+      if[(xs>0f) and fs>0f;
+        dns:dn%xs; dfs:df%xs;
+        r_s:dns*fn_d%fs;
+        q_s:dfs*ff_d%fs;
+        pp:(dfs*q_s)-dns*r_s;
+        qq:2f*q_s-r_s;
+        if[qq>0f; pp:neg pp];
+        qq:abs qq;
+        if[(not null pp) and (not null qq) and (qq>0f) and 0w>abs pp;
+          dh_lo:.opt._hdiff[aa;xf]; dh_hi:.opt._hdiff[bb;xf];
+          p_step:xs*pp%qq;
+          if[(not null p_step) and (0w>abs p_step) and .opt._lt[abs p_step;abs 0.25*rr] and .opt._lt[dh_lo;p_step] and .opt._lt[p_step;dh_hi];
+            rat:2f*p_step;
+            xx:xf+rat;
+            if[.opt._lt[xx-aa;tol2] or .opt._lt[bb-xx;tol2];
+              si:$[.opt._le[0f;xm-xf];1f;-1f];
+              rat:tol1*si];
+            gld:0b]]]];
     if[gld;
       $[.opt._le[xm;xf];
-        [dh:(0.5*aa)-0.5*xf; ee:aa-xf; rat:$[0w=abs ee;(2f*gm)*dh;gm*ee]];
-        [dh:(0.5*bb)-0.5*xf; ee:bb-xf; rat:$[0w=abs ee;(2f*gm)*dh;gm*ee]]]];
+        [dh:.opt._hdiff[aa;xf]; ee:aa-xf; rat:$[0w=abs ee;(2f*gm)*dh;gm*ee]];
+        [dh:.opt._hdiff[bb;xf]; ee:bb-xf; rat:$[0w=abs ee;(2f*gm)*dh;gm*ee]]]];
     si:$[rat>=0f;1f;-1f];
     xx:xf+si*tol1|abs rat;
     fu:.opt._try_eval[f;xx];
@@ -522,8 +539,8 @@
            [fulc:nfc; ffulc:fnfc; nfc:xx; fnfc:fu];
            if[.opt._le[fu;ffulc] or .opt._eq[fulc;xf] or .opt._eq[fulc;nfc];
              fulc:xx; ffulc:fu]]]];
-      xm:(0.5*aa)+0.5*bb;
-      halfw:(0.5*bb)-0.5*aa;
+      xm:aa|bb&.opt._hsum[aa;bb];
+      halfw:.opt._hdiff[bb;aa];
       tol1:(seps*abs xf)+xatol%3f;
       tol2:2f*tol1;
       if[num>=maxit; flag:1; go:0b]]];
