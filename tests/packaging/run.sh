@@ -75,14 +75,14 @@ cp "$QHOME/q.k" "$T/qh sp/"
 echo "'boom" >> "$T/broken/src/special.q"
 cp -R "$T/broken/src" "$T/sp ace/broken/"
 # same-named files directly under QHOME must not shadow the modules
-echo "'decoy" > "$T/qh/linalg.q"; echo "'decoy" > "$T/qh/tests.q"
+echo "'decoy" > "$T/qh/linalg.q"; echo "'decoy" > "$T/qh/tests.q"; echo "'decoy" > "$T/qh/optimize.q"
 
 echo "== loader"
 main "$T/in.q" src/load.q
 in_out=$(cd "$T/repo" && q_clean q "$T/in.q" -q </dev/null 2>&1); in_rc=$?
 check_val "in-repo: load src/load.q from the repo root" "^rc=0 .*SMOKE OK$" "rc=$in_rc $(printf '%s\n' "$in_out" | tail -1)"
 in_banner="FAIL rc=$in_rc"
-[ "$in_rc" -eq 0 ] && printf '%s\n' "$in_out" | grep -Fq "qstats loaded. Namespaces:" && in_banner=OK
+[ "$in_rc" -eq 0 ] && printf '%s\n' "$in_out" | grep -Fq "qstats loaded. Namespaces: .special .dist .la .desc .htest .lm .diag .opt" && in_banner=OK
 check_val "in-repo: src/load.q prints namespace banner" "^OK$" "$in_banner"
 printf '.t.cwd:"%s";\n\\l %s\n' "$T/repo" "$T/smoke.q" > "$T/stdin.q"
 check "in-repo: q src/load.q on the command line" "$T/repo" "SMOKE OK" run_with_stdin "$T/stdin.q" q_clean q src/load.q -q
@@ -244,11 +244,10 @@ check_val "build_bundle.sh rejects missing module src/tests.q" "^rc=1 missing mo
 
 mkrepo "$T/repo_ml"
 awk 'index($0, "ms:(") {
-  print "  ms:(\"linalg.q\";\"special.q\";"
-  print "      / comment \"ignored.q\""
-  print "      \"distributions.q\";\"descriptive.q\";"
-  print "      \"tests.q\";\"diagnostics.q\";\"optimize.q\");"
-  print "  ld:{system each \"l \",/:x};"
+  line = $0
+  sub(/";"/, "\";\n      / comment \"ignored.q\"\n      \"", line)
+  sub(/";"/, "\";\n      \"", line)
+  print line
   next
 } { print }' "$T/repo_ml/src/load.q" > "$T/repo_ml/src/load.q.tmp" && mv "$T/repo_ml/src/load.q.tmp" "$T/repo_ml/src/load.q"
 ml_out=$(cd "$T/repo_ml" && sh scripts/build_bundle.sh "$v" 2>&1); rcml=$?

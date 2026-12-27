@@ -11,6 +11,7 @@
     chk[.htest.ttest1[1 2 3 4 5f;3f]`p_value;1f];
     chk[.diag.durbin_watson[m]`statistic;67%30];
     chk[.opt.brent[{x-2f};0f;5f;()!()]`x;2f];
+    chk[.opt.grad[{x*x};3f];6f];
     (asc (key `) except `q`Q`h`j`o`t)~asc `la`special`dist`desc`htest`diag`lm`opt;
     0=count key `.;
     (asc ``cwd)~asc key `.t;

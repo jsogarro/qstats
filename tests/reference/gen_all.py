@@ -1410,6 +1410,32 @@ def _numdiff_scalar_bundle(nd, fn, x_list, eps_custom=None):
     return entry
 
 
+def _make_logit_fixture():
+    logit_X_rows = [
+        [1.0, math.sin(i * 0.45), math.cos(i * 0.30) - 0.25]
+        for i in range(1, 21)
+    ]
+    logit_X = np.array(logit_X_rows, dtype=float)
+    logit_y_list = [
+        1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0,
+        0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0,
+    ]
+    logit_y = np.array(logit_y_list, dtype=float)
+
+    def f_logit(beta):
+        eta = logit_X @ np.asarray(beta, dtype=float)
+        return float(np.sum(np.log(1.0 + np.exp(eta)) - logit_y * eta))
+
+    def logit_exact(beta):
+        eta = logit_X @ np.asarray(beta, dtype=float)
+        p = 1.0 / (1.0 + np.exp(-eta))
+        grad = logit_X.T @ (p - logit_y)
+        hess = (logit_X.T * (p * (1.0 - p))) @ logit_X
+        return grad.tolist(), hess.tolist()
+
+    return logit_X, logit_y, f_logit, logit_exact
+
+
 def _gen_numdiff_cases():
     import statsmodels.tools.numdiff as nd
 
@@ -1430,27 +1456,7 @@ def _gen_numdiff_cases():
         xv = np.asarray(x, dtype=float)
         return float((1.0 - xv[0]) ** 2 + 100.0 * (xv[1] - xv[0] ** 2) ** 2)
 
-    idx = np.arange(1, 21, dtype=float)
-    logit_X = np.column_stack([
-        np.ones(20),
-        np.sin(idx * 0.45),
-        np.cos(idx * 0.30) - 0.25,
-    ])
-    logit_y = np.array([
-        1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0,
-        0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0,
-    ])
-
-    def f_logit(beta):
-        eta = logit_X @ np.asarray(beta, dtype=float)
-        return float(np.sum(np.log(1.0 + np.exp(eta)) - logit_y * eta))
-
-    def _logit_exact(beta):
-        eta = logit_X @ np.asarray(beta, dtype=float)
-        p = 1.0 / (1.0 + np.exp(-eta))
-        grad = logit_X.T @ (p - logit_y)
-        hess = (logit_X.T * (p * (1.0 - p))) @ logit_X
-        return grad.tolist(), hess.tolist()
+    logit_X, logit_y, f_logit, _logit_exact = _make_logit_fixture()
 
     def f_vec(x):
         xv = np.asarray(x, dtype=float)
@@ -1470,6 +1476,13 @@ def _gen_numdiff_cases():
             xv[0] - 2.0 * xv[1] + 3.0 * xv[2],
         ])
 
+    def f_vec_2x4(x):
+        xv = [float(v) for v in x]
+        return np.array([
+            xv[0] ** 2 + 2.0 * xv[1] * xv[2] - xv[3],
+            xv[0] * xv[3] - xv[1] ** 2 + 3.0 * xv[2] * xv[3],
+        ])
+
     def f_vec1(x):
         x0 = float(np.asarray(x, dtype=float)[0])
         return np.array([x0 ** 2, math.sin(x0), math.exp(x0)])
@@ -1480,7 +1493,10 @@ def _gen_numdiff_cases():
 
     g_pt, h_pt = _logit_exact([0.1, -0.3, 0.5])
     g_zero, h_zero = _logit_exact([0.0, 0.0, 0.0])
+    g_large, h_large = _logit_exact([1.2, -1.5, 2.0])
     jx = np.array([0.7, -0.4, 1.2])
+    jx4 = np.array([0.5, -1.2, 0.3, 2.0])
+    eps4 = [1e-4, 2e-4, 5e-5, 1e-3]
     return {
         "quad_params": {"A": quad_A.tolist(), "b": quad_b.tolist(), "c": quad_c},
         "logit_data": {"X": logit_X.tolist(), "y": logit_y.tolist()},
@@ -1488,6 +1504,7 @@ def _gen_numdiff_cases():
         "quad_zero": _numdiff_scalar_bundle(
             nd, f_quad, [0.0, 0.0, 0.0], eps_custom=[1e-4, 2e-4, 5e-5]
         ),
+        "quad_small_x": _numdiff_scalar_bundle(nd, f_quad, [0.02, -0.03, 0.5], eps_custom=1e-4),
         "rosen_off": _numdiff_scalar_bundle(nd, f_rosen, [-1.2, 1.0]),
         "rosen_min": _numdiff_scalar_bundle(nd, f_rosen, [1.0, 1.0]),
         "logit_pt": {
@@ -1499,6 +1516,11 @@ def _gen_numdiff_cases():
             **_numdiff_scalar_bundle(nd, f_logit, [0.0, 0.0, 0.0], eps_custom=1e-3),
             "grad_exact": g_zero,
             "hess_exact": h_zero,
+        },
+        "logit_large": {
+            **_numdiff_scalar_bundle(nd, f_logit, [1.2, -1.5, 2.0], eps_custom=1e-3),
+            "grad_exact": g_large,
+            "hess_exact": h_large,
         },
         "scalar_1d": _numdiff_scalar_bundle(nd, f_scalar1, [1.5], eps_custom=1e-3),
         "jacobian_poly": {
@@ -1514,10 +1536,21 @@ def _gen_numdiff_cases():
             "fwd_eps": nd.approx_fprime(jx, f_vec, epsilon=1e-5, centered=False).tolist(),
             "ctr_eps": nd.approx_fprime(jx, f_vec, epsilon=1e-5, centered=True).tolist(),
         },
+        "jacobian_2x4": {
+            "x": jx4.tolist(),
+            "fwd": nd.approx_fprime(jx4, f_vec_2x4, centered=False).tolist(),
+            "ctr": nd.approx_fprime(jx4, f_vec_2x4, centered=True).tolist(),
+            "eps": eps4,
+            "fwd_eps": nd.approx_fprime(jx4, f_vec_2x4, epsilon=eps4, centered=False).tolist(),
+            "ctr_eps": nd.approx_fprime(jx4, f_vec_2x4, epsilon=eps4, centered=True).tolist(),
+        },
         "jacobian_3x1": {
             "x": [0.8],
             "fwd": nd.approx_fprime(np.array([0.8]), f_vec1, centered=False).tolist(),
             "ctr": nd.approx_fprime(np.array([0.8]), f_vec1, centered=True).tolist(),
+            "eps": 1e-4,
+            "fwd_eps": nd.approx_fprime(np.array([0.8]), f_vec1, epsilon=1e-4, centered=False).tolist(),
+            "ctr_eps": nd.approx_fprime(np.array([0.8]), f_vec1, epsilon=1e-4, centered=True).tolist(),
         },
     }
 
@@ -1615,11 +1648,13 @@ def _gen_min1_cases():
 
 def gen_numdiff_root():
     """Generate reference values for numerical differentiation and 1D root/min."""
+    nd_cases = _gen_numdiff_cases()
+    n_nd = sum(1 for k in nd_cases if k not in ("quad_params", "logit_data"))
     brent_cases = _gen_brent_cases()
     bqe_cases = _gen_brentq_expanding_cases()
     min1_cases = _gen_min1_cases()
     data = {
-        "numdiff": _gen_numdiff_cases(),
+        "numdiff": nd_cases,
         "brent": brent_cases,
         "brentq_expanding": bqe_cases,
         "min1": min1_cases,
@@ -1627,7 +1662,7 @@ def gen_numdiff_root():
     _write_json("numdiff_root.json", data)
     sys.stdout.write(
         f"  numdiff_root.json: {len(brent_cases)} brent, "
-        f"{len(bqe_cases)} brentq_expanding, {len(min1_cases)} min1, 10 numdiff cases\n"
+        f"{len(bqe_cases)} brentq_expanding, {len(min1_cases)} min1, {n_nd} numdiff cases\n"
     )
 
 

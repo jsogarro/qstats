@@ -7,7 +7,7 @@ ref:.j.k raze read0 `:tests/reference/numdiff_root.json;
 
 / Helper: compare two 2D float matrices element-by-element
 .tst._assert_mat_approx:{[nm;act;expt;tol]
-  ok_shape:(count act)=count expt;
+  ok_shape:(0h=type act) and ((count act)=count expt) and all {9h=type x} each act;
   if[ok_shape; ok_shape:all (count each act)=count each expt];
   .tst.assert[nm," shape";ok_shape];
   if[ok_shape; .tst.assert_approx[nm;`float$raze act;`float$raze expt;tol]];
@@ -31,6 +31,7 @@ ly:"f"$ld`y;
 f_logit:{[X;y;beta] eta:X mmu beta; sum (log 1f+exp eta)-y*eta}[lX;ly;];
 
 f_scalar1:{[x] x0:x 0; (x0 xexp 3f)-2f*x0};
+f_scalar1_sc:{[x] (x xexp 3f)-2f*x};
 
 f_vec:{[x]
   x0:x 0; x1:x 1; x2:x 2;
@@ -40,6 +41,11 @@ f_vec:{[x]
 f_vec_poly:{[x]
   x0:x 0; x1:x 1; x2:x 2;
   ((x0*x0)+x1*x2; (x0*x1)-2f*x2*x2; (x0*x1*x1)+x2 xexp 3f; x0+(-2f*x1)+3f*x2)
+ };
+
+f_vec_2x4:{[x]
+  x0:x 0; x1:x 1; x2:x 2; x3:x 3;
+  (((x0*x0)+(2f*x1)*x2)-x3; ((x0*x3)-x1*x1)+(3f*x2)*x3)
  };
 
 f_vec1:{[x] x0:x 0; (x0*x0; sin x0; exp x0)};
@@ -77,15 +83,48 @@ chk_nd_bundle:{[nm;fn;c;tols]
 / Algebraic objectives match statsmodels to 1e-9 across every stencil and epsilon.
 tol_exact:6#1e-9;
 / Transcendental logit NLL: 1-ULP libm diff between macOS and Linux amplifies by 1/h and 1/h^2.
-tol_logit:(2e-6;1e-8;1e-2;1e-9;5e-6;1e-8);
+tol_logit:(2e-6;1e-8;1e-2;5e-9;5e-6;1e-8);
+tol_logit_large:(1e-7;1e-9;1e-4;1e-9;1e-7;5e-9);
 
 chk_nd_bundle["quad_pt";f_quad;nd`quad_pt;tol_exact];
 chk_nd_bundle["quad_zero";f_quad;nd`quad_zero;tol_exact];
+chk_nd_bundle["quad_small_x";f_quad;nd`quad_small_x;tol_exact];
 chk_nd_bundle["rosen_off";f_rosen;nd`rosen_off;tol_exact];
 chk_nd_bundle["rosen_min";f_rosen;nd`rosen_min;tol_exact];
 chk_nd_bundle["logit_pt";f_logit;nd`logit_pt;tol_logit];
 chk_nd_bundle["logit_zero";f_logit;nd`logit_zero;tol_logit];
+chk_nd_bundle["logit_large";f_logit;nd`logit_large;tol_logit_large];
 chk_nd_bundle["scalar_1d";f_scalar1;nd`scalar_1d;tol_exact];
+
+/ True scalar x (type -9h) against scalar_1d reference
+s1:nd`scalar_1d;
+xs:first `float$s1`x;
+s1_ec:`float$s1`eps_custom;
+s1_ff:.opt.approx_fprime[f_scalar1_sc;xs;()!()];
+s1_fc:.opt.approx_fprime[f_scalar1_sc;xs;enlist[`centered]!enlist 1b];
+s1_g:.opt.grad[f_scalar1_sc;xs];
+s1_ffe:.opt.approx_fprime[f_scalar1_sc;xs;enlist[`epsilon]!enlist s1_ec];
+s1_fce:.opt.approx_fprime[f_scalar1_sc;xs;`epsilon`centered!(s1_ec;1b)];
+.tst.assert["scalar_1d_sc fprime fwd scalar type";-9h=type s1_ff];
+.tst.assert_approx["scalar_1d_sc fprime fwd";s1_ff;first `float$s1`fprime_fwd;1e-9];
+.tst.assert["scalar_1d_sc fprime ctr scalar type";-9h=type s1_fc];
+.tst.assert_approx["scalar_1d_sc fprime ctr";s1_fc;first `float$s1`fprime_ctr;1e-9];
+.tst.assert["scalar_1d_sc grad scalar type";-9h=type s1_g];
+.tst.assert_approx["scalar_1d_sc grad";s1_g;first `float$s1`fprime_ctr;1e-9];
+.tst.assert_approx["scalar_1d_sc fprime fwd eps";s1_ffe;first `float$s1`fprime_fwd_eps;1e-9];
+.tst.assert_approx["scalar_1d_sc fprime ctr eps";s1_fce;first `float$s1`fprime_ctr_eps;1e-9];
+.tst._assert_mat_approx["scalar_1d_sc approx_hess1";.opt.approx_hess1[f_scalar1_sc;xs;()!()];"f"$s1`hess1;1e-9];
+s1_r1:.opt.approx_hess1[f_scalar1_sc;xs;enlist[`return_grad]!enlist 1b];
+.tst._assert_mat_approx["scalar_1d_sc approx_hess1 return_grad hess";s1_r1`hess;"f"$s1`hess1;1e-9];
+.tst.assert["scalar_1d_sc approx_hess1 return_grad scalar type";-9h=type s1_r1`grad];
+.tst.assert_approx["scalar_1d_sc approx_hess1 return_grad grad";s1_r1`grad;first `float$s1`hess1_grad;1e-9];
+.tst._assert_mat_approx["scalar_1d_sc approx_hess2";.opt.approx_hess2[f_scalar1_sc;xs;()!()];"f"$s1`hess2;1e-9];
+s1_r2:.opt.approx_hess2[f_scalar1_sc;xs;enlist[`return_grad]!enlist 1b];
+.tst._assert_mat_approx["scalar_1d_sc approx_hess2 return_grad hess";s1_r2`hess;"f"$s1`hess2;1e-9];
+.tst.assert["scalar_1d_sc approx_hess2 return_grad scalar type";-9h=type s1_r2`grad];
+.tst.assert_approx["scalar_1d_sc approx_hess2 return_grad grad";s1_r2`grad;first `float$s1`hess2_grad;1e-9];
+.tst._assert_mat_approx["scalar_1d_sc approx_hess3";.opt.approx_hess3[f_scalar1_sc;xs;()!()];"f"$s1`hess3;1e-9];
+.tst._assert_mat_approx["scalar_1d_sc hess";.opt.hess[f_scalar1_sc;xs];"f"$s1`hess3;1e-9];
 
 / Vector-valued Jacobians (polynomial exact to 1e-9; transcendental fwd reflects 1-ULP libm / h)
 jp:nd`jacobian_poly;
@@ -102,11 +141,21 @@ jx:`float$j43`x;
 .tst._assert_mat_approx["jacobian_4x3 fwd eps";.opt.approx_fprime[f_vec;jx;enlist[`epsilon]!enlist `float$j43`eps];"f"$j43`fwd_eps;1e-9];
 .tst._assert_mat_approx["jacobian_4x3 ctr eps";.opt.approx_fprime[f_vec;jx;`epsilon`centered!(`float$j43`eps;1b)];"f"$j43`ctr_eps;1e-9];
 
+j24:nd`jacobian_2x4;
+jx4:`float$j24`x;
+.tst._assert_mat_approx["jacobian_2x4 fwd";.opt.approx_fprime[f_vec_2x4;jx4;()!()];"f"$j24`fwd;1e-9];
+.tst._assert_mat_approx["jacobian_2x4 ctr";.opt.approx_fprime[f_vec_2x4;jx4;enlist[`centered]!enlist 1b];"f"$j24`ctr;1e-9];
+.tst._assert_mat_approx["jacobian_2x4 grad";.opt.grad[f_vec_2x4;jx4];"f"$j24`ctr;1e-9];
+.tst._assert_mat_approx["jacobian_2x4 fwd eps";.opt.approx_fprime[f_vec_2x4;jx4;enlist[`epsilon]!enlist `float$j24`eps];"f"$j24`fwd_eps;1e-9];
+.tst._assert_mat_approx["jacobian_2x4 ctr eps";.opt.approx_fprime[f_vec_2x4;jx4;`epsilon`centered!(`float$j24`eps;1b)];"f"$j24`ctr_eps;1e-9];
+
 j31:nd`jacobian_3x1;
 jx1:`float$j31`x;
 .tst._assert_mat_approx["jacobian_3x1 fwd";.opt.approx_fprime[f_vec1;jx1;()!()];"f"$j31`fwd;5e-8];
 .tst._assert_mat_approx["jacobian_3x1 ctr";.opt.approx_fprime[f_vec1;jx1;enlist[`centered]!enlist 1b];"f"$j31`ctr;1e-9];
 .tst._assert_mat_approx["jacobian_3x1 grad";.opt.grad[f_vec1;jx1];"f"$j31`ctr;1e-9];
+.tst._assert_mat_approx["jacobian_3x1 fwd eps";.opt.approx_fprime[f_vec1;jx1;enlist[`epsilon]!enlist `float$j31`eps];"f"$j31`fwd_eps;1e-9];
+.tst._assert_mat_approx["jacobian_3x1 ctr eps";.opt.approx_fprime[f_vec1;jx1;`epsilon`centered!(`float$j31`eps;1b)];"f"$j31`ctr_eps;1e-9];
 
 / ----- 2. Brent 1D root finding (.opt.brent) -----
 -1 "\nTesting .opt.brent:";
@@ -162,10 +211,12 @@ bqe_fns:(`inc_pos`inc_neg`dec_pos`dec_neg`fixed_low_log`fixed_upp_exp`explicit_d
     all `x`fval`converged`iterations`message`iterations_expand`start_bounds`brentq_bounds`increasing in key res];
   .tst.assert_equal["brentq_expanding(",nm,") converged";res`converged;c`converged];
   .tst.assert_approx["brentq_expanding(",nm,") x";res`x;`float$c`x;1e-6];
-  .tst.assert_approx["brentq_expanding(",nm,") fval";res`fval;`float$c`fval;1e-4];
+  .tst.assert_approx["brentq_expanding(",nm,") fval";res`fval;`float$c`fval;1e-10];
   .tst.assert_equal["brentq_expanding(",nm,") iterations_expand";`long$res`iterations_expand;`long$c`iterations_expand];
   .tst.assert_approx["brentq_expanding(",nm,") start_bounds";`float$res`start_bounds;`float$c`start_bounds;1e-12];
   .tst.assert_approx["brentq_expanding(",nm,") brentq_bounds";`float$res`brentq_bounds;`float$c`brentq_bounds;1e-12];
+  inc_exp:$[-1h=type c`increasing;c`increasing;0N];
+  .tst.assert_equal["brentq_expanding(",nm,") increasing";res`increasing;inc_exp];
  } each ref`brentq_expanding;
 
 / ----- 4. 1D bounded minimisation (.opt.min1) -----
