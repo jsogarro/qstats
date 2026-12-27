@@ -1381,6 +1381,261 @@ def gen_dist_extra():
     print(f"  dist_extra.json: {n_groups} groups across {n_dists} distributions")
 
 
+def _erfcinv_ref(v):
+    # SciPy's erfcinv computes ndtri(0.5*v), which underflows/rounds subnormal v (< DBL_MIN).
+    if 0.0 < v < np.finfo(float).tiny:
+        import scipy.optimize as opt
+        ly = float(np.log(v))
+        return float(opt.brentq(lambda x: float(np.log(sp.erfcx(x))) - x * x - ly, 25.0, 28.0, xtol=1e-15, rtol=1e-15))
+    return float(sp.erfcinv(v))
+
+
+def _gen_la_core_special():
+    x_grid = np.linspace(-8.0, 8.0, 33).tolist()
+    x_seams = [-26.0, -10.0, -5.0, -4.0001, -3.9999, -0.4688, -0.4687,
+               -1e-6, 0.0, 1e-6, 0.4687, 0.4688, 3.9999, 4.0001, 5.0, 10.0, 26.0]
+    y_erfinv = [-1.0 + 2.0**-53, -1.0 + 1e-15, -0.9999999999, -0.9999, -0.99, -0.95151, -0.95149,
+                -0.9, -0.7501, -0.75, -0.7499, -0.5, -0.1, -1e-6, 0.0, 1e-6,
+                0.1, 0.5, 0.7499, 0.75, 0.7501, 0.9, 0.95149, 0.95151, 0.99,
+                0.9999, 0.9999999999, 1.0 - 1e-15, 1.0 - 2.0**-53]
+    y_erfcinv = [5e-324, 1e-323, 1e-315, 1e-300, 1e-100, 1e-30, 1e-15, 1e-8, 1e-4, 0.01,
+                 0.04849, 0.04851, 0.05, 0.1, 0.2499, 0.25, 0.2501, 0.5, 0.75,
+                 1.0, 1.25, 1.5, 1.7499, 1.75, 1.7501, 1.9, 1.95, 1.95149,
+                 1.95151, 1.99, 1.9999, 2.0 - 1e-8, 2.0 - 1e-12, 2.0 - 1e-15, 2.0 - 2.0**-52]
+    p_qnorm = [5e-324, 1e-320, 1e-300, 1e-100, 1e-15, 1e-12, 1e-8, 1e-4, 0.001, 0.01,
+               0.02424, 0.02426, 0.025, 0.05, 0.25, 0.5 - 2.0**-53, 0.5, 0.5 + 2.0**-53,
+               0.75, 0.95, 0.975, 0.97574, 0.97576, 0.99, 0.999, 1.0 - 1e-4,
+               1.0 - 1e-8, 1.0 - 1e-12, 1.0 - 1e-15, 1.0 - 2.0**-53]
+    return {
+        "grid_33": {
+            "x": x_grid,
+            "erf": [float(sp.erf(v)) for v in x_grid],
+            "erfc": [float(sp.erfc(v)) for v in x_grid],
+            "pnorm": [float(st.norm.cdf(v)) for v in x_grid],
+        },
+        "pnorm_z14757": {
+            "z": 1.4757,
+            "cdf": float(st.norm.cdf(1.4757)),
+            "two_sided": float(2.0 * st.norm.sf(1.4757)),
+        },
+        "seams": {
+            "x": x_seams,
+            "erf": [float(sp.erf(v)) for v in x_seams],
+            "erfc": [float(sp.erfc(v)) for v in x_seams],
+        },
+        "erfinv": {"y": y_erfinv, "x": [float(sp.erfinv(v)) for v in y_erfinv]},
+        "erfcinv": {"y": y_erfcinv, "x": [_erfcinv_ref(v) for v in y_erfcinv]},
+        "qnorm_refined": {"p": p_qnorm, "z": [float(st.norm.ppf(p)) for p in p_qnorm]},
+    }
+
+
+def _gen_la_core_qr_tri(rng, ctx):
+    X_long, H6, b6, sla = ctx["X_long"], ctx["H6"], ctx["b6"], ctx["sla"]
+    A_tall = rng.standard_normal((8, 4))
+    A_sq = rng.standard_normal((5, 5))
+    A_wide = rng.standard_normal((4, 7))
+    A_rdef = rng.standard_normal((6, 3))
+    A_rdef = np.column_stack([A_rdef, A_rdef[:, 0] + 2.0 * A_rdef[:, 1]])
+    qr_cases = [
+        {"name": nm, "A": M.tolist(), "m": int(M.shape[0]), "n": int(M.shape[1])}
+        for nm, M in [
+            ("tall_8x4", A_tall),
+            ("square_5x5", A_sq),
+            ("wide_4x7", A_wide),
+            ("longley_16x7", X_long),
+            ("rank_def_6x4", A_rdef),
+        ]
+    ]
+    R5 = np.triu(rng.standard_normal((5, 5)))
+    np.fill_diagonal(R5, np.sign(np.diag(R5) + 1e-3) * (1.0 + np.abs(np.diag(R5))))
+    L5 = R5.T.copy()
+    b5 = rng.standard_normal(5)
+    B5 = rng.standard_normal((5, 3))
+    LH6 = np.linalg.cholesky(H6)
+    RH6 = LH6.T.copy()
+    solve_tri_cases = {
+        "upper_5x5_vec": {
+            "R": R5.tolist(), "b": b5.tolist(),
+            "x": sla.solve_triangular(R5, b5, lower=False).tolist(),
+        },
+        "upper_5x5_mat": {
+            "R": R5.tolist(), "B": B5.tolist(),
+            "X": sla.solve_triangular(R5, B5, lower=False).tolist(),
+        },
+        "lower_5x5_vec": {
+            "L": L5.tolist(), "b": b5.tolist(),
+            "x": sla.solve_triangular(L5, b5, lower=True).tolist(),
+        },
+        "lower_5x5_mat": {
+            "L": L5.tolist(), "B": B5.tolist(),
+            "X": sla.solve_triangular(L5, B5, lower=True).tolist(),
+        },
+        "hilbert6_lower": {
+            "L": LH6.tolist(), "b": b6.tolist(),
+            "x": sla.solve_triangular(LH6, b6, lower=True).tolist(),
+        },
+        "hilbert6_upper": {
+            "R": RH6.tolist(), "b": b6.tolist(),
+            "x": sla.solve_triangular(RH6, b6, lower=False).tolist(),
+        },
+    }
+    return A_tall, qr_cases, solve_tri_cases
+
+
+def _gen_la_core_spd(rng, H6):
+    def make_spd(n):
+        G = rng.standard_normal((n, n))
+        return G @ G.T + 0.5 * np.eye(n)
+
+    spd_cases = [
+        {
+            "name": nm,
+            "A": M.tolist(),
+            "chol": np.linalg.cholesky(M).tolist(),
+            "logdet": float(np.linalg.slogdet(M)[1]),
+            "eigh_values": np.linalg.eigvalsh(M).tolist(),
+            "det": float(np.linalg.det(M)),
+            "cond": float(np.linalg.cond(M)),
+        }
+        for nm, M in [
+            ("spd_4x4", make_spd(4)),
+            ("spd_8x8", make_spd(8)),
+            ("spd_20x20", make_spd(20)),
+            ("hilbert_6x6", H6),
+        ]
+    ]
+    G6 = rng.standard_normal((6, 6))
+    S6_indef = 0.5 * (G6 + G6.T)
+    Q6, _ = np.linalg.qr(rng.standard_normal((6, 6)))
+    S6_rep = Q6 @ np.diag([-3.0, -3.0, 0.0, 2.0, 2.0, 5.0]) @ Q6.T
+    S6_rep = 0.5 * (S6_rep + S6_rep.T)
+    eigh_extra = [
+        {"name": nm, "A": M.tolist(), "values": np.linalg.eigvalsh(M).tolist()}
+        for nm, M in [("indef_6x6", S6_indef), ("repeated_6x6", S6_rep)]
+    ]
+    return spd_cases, eigh_extra
+
+
+def _gen_la_core_svd_lstsq(rng, ctx):
+    X_long, y_long, H6, b6 = ctx["X_long"], ctx["y_long"], ctx["H6"], ctx["b6"]
+    A_tall, sm = ctx["A_tall"], ctx["sm"]
+    def lstsq_case(name, A, b):
+        x, _, rk, sv = np.linalg.lstsq(A, b, rcond=None)
+        rc = max(A.shape) * np.finfo(float).eps
+        return {
+            "name": name,
+            "A": A.tolist(),
+            "b": b.tolist(),
+            "x": x.tolist(),
+            "rank": int(rk),
+            "sv": sv.tolist(),
+            "pinv": np.linalg.pinv(A, rcond=rc).tolist(),
+            "matrix_rank": int(np.linalg.matrix_rank(A)),
+        }
+
+    X_c = rng.standard_normal((20, 3))
+    A_col = np.column_stack([X_c, 2.0 * X_c[:, 0] - X_c[:, 1]])
+    b_col = rng.standard_normal(20)
+    X_z = rng.standard_normal((12, 2))
+    A_zcol = np.column_stack([X_z[:, 0], np.zeros(12), X_z[:, 1]])
+    b_zcol = rng.standard_normal(12)
+    A_w58 = rng.standard_normal((5, 8))
+    b_w58 = rng.standard_normal(5)
+    A_r1 = np.outer([1.0, -2.0, 3.0, 0.5], [2.0, -1.0, 4.0])
+    b_r1 = np.array([1.0, 2.0, -1.0, 0.5])
+
+    lstsq_cases = [
+        lstsq_case("longley_16x7", X_long, y_long),
+        lstsq_case("collinear_20x4", A_col, b_col),
+        lstsq_case("zero_col_12x3", A_zcol, b_zcol),
+        lstsq_case("wide_5x8", A_w58, b_w58),
+        lstsq_case("rank1_4x3", A_r1, b_r1),
+        lstsq_case("hilbert_6x6", H6, b6),
+    ]
+
+    B_tall = rng.standard_normal((8, 2))
+    X_tall, _, rk_tall, sv_tall = np.linalg.lstsq(A_tall, B_tall, rcond=None)
+    lstsq_2d = {
+        "A": A_tall.tolist(),
+        "B": B_tall.tolist(),
+        "X": X_tall.tolist(),
+        "rank": int(rk_tall),
+        "sv": sv_tall.tolist(),
+    }
+
+    A_ns = np.diag([1.0, 7e-16])
+    b_ns = np.array([1.0, 1.0])
+    x_ns_np, _, rk_ns_np, sv_ns = np.linalg.lstsq(A_ns, b_ns, rcond=None)
+    x_ns_sm, _, rk_ns_sm, _ = np.linalg.lstsq(A_ns, b_ns, rcond=1e-15)
+    ols_ns = sm.OLS(b_ns, A_ns).fit()
+
+    U_ns, _ = np.linalg.qr(rng.standard_normal((4, 3)))
+    V_ns, _ = np.linalg.qr(rng.standard_normal((3, 3)))
+    A_ns_rot = U_ns @ np.diag([1.0, 0.5, 5e-11]) @ V_ns.T
+    b_ns_rot = rng.standard_normal(4)
+    x_rot_none, _, rk_rot_none, sv_rot = np.linalg.lstsq(A_ns_rot, b_ns_rot, rcond=None)
+    x_rot_1e10, _, rk_rot_1e10, _ = np.linalg.lstsq(A_ns_rot, b_ns_rot, rcond=1e-10)
+    x_rot_1e12, _, rk_rot_1e12, _ = np.linalg.lstsq(A_ns_rot, b_ns_rot, rcond=1e-12)
+
+    near_singular = {
+        "diag_1_7e16": {
+            "A": A_ns.tolist(),
+            "b": b_ns.tolist(),
+            "sv": sv_ns.tolist(),
+            "matrix_rank": int(np.linalg.matrix_rank(A_ns)),
+            "pinv": np.linalg.pinv(A_ns, rcond=max(A_ns.shape) * np.finfo(float).eps).tolist(),
+            "rcond_none": {"x": x_ns_np.tolist(), "rank": int(rk_ns_np)},
+            "rcond_1e15": {"x": x_ns_sm.tolist(), "rank": int(rk_ns_sm)},
+            "sm_ols_params": ols_ns.params.tolist(),
+        },
+        "rotated_4x3": {
+            "A": A_ns_rot.tolist(),
+            "b": b_ns_rot.tolist(),
+            "sv": sv_rot.tolist(),
+            "matrix_rank": int(np.linalg.matrix_rank(A_ns_rot)),
+            "rcond_none": {"x": x_rot_none.tolist(), "rank": int(rk_rot_none)},
+            "rcond_1e10": {"x": x_rot_1e10.tolist(), "rank": int(rk_rot_1e10)},
+            "rcond_1e12": {"x": x_rot_1e12.tolist(), "rank": int(rk_rot_1e12)},
+        },
+    }
+    return lstsq_cases, lstsq_2d, near_singular
+
+
+def gen_la_core():
+    """Generate reference values for parity Wave 1: .la core and .special erf/erfc substrate."""
+    import scipy.linalg as sla
+    import statsmodels.api as sm
+
+    rng = np.random.default_rng(202601)
+    longley = sm.datasets.longley.load()
+    X_long = sm.add_constant(np.asarray(longley.exog, dtype=float))
+    y_long = np.asarray(longley.endog, dtype=float)
+    H6 = sla.hilbert(6)
+    b6 = np.array([1.0, -2.0, 3.0, -1.0, 0.5, 2.0])
+
+    ctx = {"X_long": X_long, "y_long": y_long, "H6": H6, "b6": b6, "sla": sla, "sm": sm}
+    special_erf = _gen_la_core_special()
+    A_tall, qr_cases, solve_tri_cases = _gen_la_core_qr_tri(rng, ctx)
+    ctx["A_tall"] = A_tall
+    spd_cases, eigh_extra = _gen_la_core_spd(rng, H6)
+    lstsq_cases, lstsq_2d, near_singular = _gen_la_core_svd_lstsq(rng, ctx)
+    data = {
+        "special_erf": special_erf,
+        "qr_cases": qr_cases,
+        "solve_tri_cases": solve_tri_cases,
+        "spd_cases": spd_cases,
+        "eigh_extra": eigh_extra,
+        "lstsq_cases": lstsq_cases,
+        "lstsq_2d": lstsq_2d,
+        "near_singular": near_singular,
+    }
+    _write_json("la_core.json", data)
+    sys.stdout.write(
+        f"  la_core.json: special_erf + {len(qr_cases)} qr + {len(spd_cases)} spd"
+        f" + {len(lstsq_cases)} lstsq + near_singular\n"
+    )
+
+
 if __name__ == "__main__":
     print("Generating qstats reference values...")
     with tempfile.TemporaryDirectory(dir=OUT_DIR) as tmp:
@@ -1395,6 +1650,7 @@ if __name__ == "__main__":
             gen_nonparam()
             gen_diagnostics()
             gen_dist_extra()
+            gen_la_core()
         finally:
             _ACTIVE_DIR = OUT_DIR
         for staged in sorted(stage.glob("*.json")):

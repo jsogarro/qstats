@@ -16,89 +16,8 @@
 / Minimal OLS infrastructure (.lm namespace)
 /=============================================================================
 
-/ Solve upper-triangular r x r system R x = b by back-substitution.
-.lm._triu_solve:{[R;b]
-  r:count b;
-  x:r#0f;
-  i:r-1;
-  while[i>=0;
-    s:$[i<r-1; sum R[i;j]*x j:(i+1)_til r; 0f];
-    x[i]:(b[i]-s)%R[i;i];
-    i-:1];
-  x
- };
-
-/ Column-normalized Householder QR with column pivoting.
-/ For n x m matrix A, satisfies A[;perm] = (Q mmu R) mmu .la.diag_matrix (cmax*sn) perm.
-/ Returns Q (n x r orthonormal), R (r x r upper-triangular),
-/ perm (first r original column indices), norms/cmax/sn (column scale factors), and rank r.
-.lm._qr_piv:{[A]
-  n:count A;
-  if[0=n; :`Q`R`perm`norms`cmax`sn`rank!(();();`long$();`float$();`float$();`float$();0)];
-  m:count first A;
-  if[0=m; :`Q`R`perm`norms`cmax`sn`rank!(();();`long$();`float$();`float$();`float$();0)];
-  At:flip "f"$A;
-  cmax:max each abs At;
-  sn:m#0f;
-  nz:where cmax>0f;
-  zero_qr:`Q`R`perm`norms`cmax`sn`rank!(();();`long$();cmax;cmax;sn;0);
-  if[0=count nz; :zero_qr];
-  As:At[nz]%cmax nz;
-  sn_nz:.la._norm2 each As;
-  sn[nz]:sn_nz;
-  norms:cmax*sn;
-  zero_qr:`Q`R`perm`norms`cmax`sn`rank!(();();`long$();norms;cmax;sn;0);
-  apply_h:{[k;v;tau;c] t:k _ c; (k#c),t-(tau*sum v*t)*v};
-  C:{[a;as;s;nm] $[0w=nm; as%s; a%nm]}'[At nz;As;sn_nz;norms nz];
-  perm:nz;
-  pnz:count nz;
-  kmax:n&pnz;
-  vecs:();
-  taus:`float$();
-  tol:0f;
-  k:0;
-  done:0b;
-  while[(k<kmax) and not done;
-    rem_cols:k _' k _ C;
-    cnorms:.la._norm2 each rem_cols;
-    best:first idesc cnorms;
-    bnorm:cnorms best;
-    if[0=k; tol:((n|m)*1e-14)*bnorm];
-    if[(0f=bnorm) or (k>0) and bnorm<=tol; done:1b];
-    if[not done;
-      if[best>0;
-        j:k+best;
-        tmp:C k; C[k]:C j; C[j]:tmp;
-        tp:perm k; perm[k]:perm j; perm[j]:tp];
-      x:k _ C k;
-      nx:.la._norm2 x;
-      s:$[x[0]>=0f; nx; neg nx];
-      v:x;
-      v[0]:x[0]+s;
-      v2:sum v*v;
-      if[0f=v2; done:1b];
-      if[not done;
-        tau:2f%v2;
-        vecs,:enlist v;
-        taus,:tau;
-        C[k]:(k#C k),(neg s),((n-1)-k)#0f;
-        if[k<pnz-1;
-          C:((k+1)#C),apply_h[k;v;tau;] each (k+1)_C];
-        k+:1]]];
-  steps:count taus;
-  if[0=steps; :zero_qr];
-  rdiag:abs {[C;i] C[i;i]}[C;] each til steps;
-  r:`long$sum rdiag>tol;
-  if[0=r; :zero_qr];
-  Qcols:{[n;i] z:n#0f; z[i]:1f; z}[n;] each til r;
-  kk:r-1;
-  while[kk>=0;
-    Qcols:apply_h[kk;vecs kk;taus kk;] each Qcols;
-    kk-:1];
-  Q:flip Qcols;
-  R:flip (r#) each r#C;
-  `Q`R`perm`norms`cmax`sn`rank!(Q;R;r#perm;norms;cmax;sn;r)
- };
+/ Column-normalized Householder QR with column pivoting (delegates to .la._qr_piv).
+.lm._qr_piv:{[A] .la._qr_piv A};
 
 / Fit OLS regression y ~ X via column-pivoted Householder QR.
 / X must include the intercept column (if needed).
@@ -140,7 +59,7 @@
      resid:n#0f];
     [ym:max abs ys;
      qty:$[ym>0f; (flip Q) mmu ys%ym; p#0f];
-     bp:.lm._triu_solve[R;qty];
+     bp:.la.solve_tri[R;qty];
      b0:bp%sn perm;
      cm:cmax perm;
      by0:b0*ym;
@@ -160,7 +79,7 @@
   / Hat matrix diagonal: H = Q Q^T, so h_i = ||Q_i||^2 without forming (X'X)^-1.
   H_diag:sum each Q*Q;
   / (X'X)^-1 = U U^T where U[perm[i]] = (Rinv[i] / sn[perm[i]]) / cmax[perm[i]].
-  Rinv:flip .lm._triu_solve[R;] each .la.eye p;
+  Rinv:.la.solve_tri[R;.la.eye p];
   U:p#enlist p#0f;
   U[perm]:(Rinv%sn perm)%cmax perm;
   XtX_inv:U mmu flip U;
@@ -262,7 +181,7 @@
   sigma_ext:sqrt (0f|diff)%(n-p)-1f;
   qr:.lm._qr_piv X;
   Q:qr`Q;
-  Rinv:flip .lm._triu_solve[qr`R;] each .la.eye p;
+  Rinv:.la.solve_tri[qr`R;.la.eye p];
   W:p#enlist p#0f;
   W[qr`perm]:Rinv%.la._norm2 each Rinv;
   out:(Q mmu flip W)*es%(1f-h)*sigma_ext;
