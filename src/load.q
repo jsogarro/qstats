@@ -49,6 +49,8 @@
 -1 "    .la.{cond,power_iter,eigen_jacobi,eigh}";
 -1 "    .la.{qr,qr_full,solve_tri,solve_tri_lower,chol,logdet}";
 -1 "    .la.{svd,lstsq,lstsq_rcond,pinv,rank}";
+-1 "    .la.{logdet_symm,matrix_sqrt,stationary_solve,transf_constraints}";
+-1 "    .la.{pinv_ext,matrix_rank,fullrank,isestimable}";
 -1 "  Descriptive statistics:";
 -1 "    .desc.{mean,median,mode,trimmed_mean}";
 -1 "    .desc.{var,sd,iqr,mad,cv}";

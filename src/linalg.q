@@ -779,17 +779,22 @@
   .la.lstsq_rcond[A;b;0n]
  };
 
+/ Compute n x m pseudoinverse from _svd_raw result and relative cutoff rc.
+.la._pinv_from_svd:{[r;m;n;rc]
+  if[0f=r`scale; :n#enlist m#0f];
+  rk:.la._eff_rank[r`s;rc];
+  if[0=rk; :n#enlist m#0f];
+  uk:(rk#) each r`u; vk:(rk#) each r`v; sk:rk#r`s;
+  (vk mmu ((flip uk)%sk))%r`scale
+ };
+
 / @desc Moore-Penrose pseudoinverse via thin SVD (cutoff max(m,n)*eps*max sv)
 / @param A:float[][] — non-empty 2-D finite numeric matrix (m x n)
 / @return float[][] — n x m pseudoinverse matrix
 .la.pinv:{[A]
   Af:.la._check_rect_finite[A;"A must be a non-empty 2-D finite numeric matrix"];
   m:count Af; n:count first Af;
-  r:.la._svd_raw[Af;1b];
-  if[0f=r`scale; :n#enlist m#0f];
-  rk:.la._eff_rank[r`s;(m|n)*.la._EPS];
-  uk:(rk#) each r`u; vk:(rk#) each r`v; sk:rk#r`s;
-  (vk mmu ((flip uk)%sk))%r`scale
+  .la._pinv_from_svd[.la._svd_raw[Af;1b];m;n;(m|n)*.la._EPS]
  };
 
 / @desc Numerical matrix rank via thin SVD (cutoff max(m,n)*eps*max sv)
@@ -799,4 +804,233 @@
   Af:.la._check_rect_finite[A;"A must be a non-empty 2-D finite numeric matrix"];
   r:.la._svd_raw[Af;0b];
   $[0f=r`scale; 0; .la._eff_rank[r`s;((count Af)|count first Af)*.la._EPS]]
+ };
+
+/=============================================================================
+/ STATSMODELS LINEAR ALGEBRA TOOLS (tools.linalg.*, tools.tools.*)
+/=============================================================================
+
+/ Parse and validate an options dictionary against defaults defs.
+.la._parse_opts:{[opts;defs]
+  .la.validate[$[99h=type opts; (0h=type key opts) or 11h=type key opts; 0b];"opts must be a dictionary"];
+  if[0=count opts; :defs];
+  ks:key opts;
+  .la.validate[11h=type ks;"opts keys must be symbols"];
+  bad:ks where not ks in key defs;
+  .la.validate[0=count bad;"unknown option: ",", " sv string bad];
+  (key defs)!{[d;o;k] $[k in key o; o k; d k]}[defs;opts;] each key defs
+ };
+
+/ Validate boolean scalar option.
+.la._check_bool:{[v;nm]
+  .la.validate[-1h=type v;nm," must be a boolean scalar"];
+  v
+ };
+
+/ Validate finite non-negative numeric scalar (accepts 0n -> def when allow_null=1b).
+.la._check_nonneg:{[v;nm;allow_null;def]
+  .la.validate[(0>type v) and (abs type v) within 5 9h;nm," must be a numeric scalar",$[allow_null;" or 0n";""]];
+  if[allow_null and v~0n; :def];
+  .la.validate[(not null v) and (not .la._has_int_inf v) and (v>=0f) and v<0w;nm," must be finite and non-negative"];
+  "f"$v
+ };
+
+/ @desc Log-determinant of a symmetric positive-definite matrix (statsmodels tools.linalg.logdet_symm)
+/ @param A:float[][] — non-empty symmetric positive-definite square finite numeric matrix
+/ @param opts:dict — options: check_symm (0b), tol (1e-10)
+/ @return float — 2 * sum log diag(chol(A))
+.la.logdet_symm:{[A;opts]
+  M:.la._check_sq_invalid[A;"A must be a non-empty square finite numeric matrix"];
+  o:.la._parse_opts[opts;`check_symm`tol!(0b;1e-10)];
+  cs:.la._check_bool[o`check_symm;"check_symm"];
+  tol:.la._check_nonneg[o`tol;"tol";0b;0f];
+  if[cs;
+    .la.validate[.la.is_symmetric[M;tol];"A must be symmetric"];
+    M:(0.5*M)+0.5*flip M];
+  .la.logdet M
+ };
+
+/ @desc Matrix square root (or inverse square root) via SVD (statsmodels tools.linalg.matrix_sqrt)
+/ @param A:float[][] — non-empty square finite numeric matrix (n x n)
+/ @param opts:dict — options: inverse (0b), full (0b), nullspace (0b), threshold (1e-15)
+/ @return float[][] — k x n (full=0b) or n x n (full=1b) matrix square root
+.la.matrix_sqrt:{[A;opts]
+  M:.la._check_sq_invalid[A;"A must be a non-empty square finite numeric matrix"];
+  n:count M;
+  o:.la._parse_opts[opts;`inverse`full`nullspace`threshold!(0b;0b;0b;1e-15)];
+  inv_f:.la._check_bool[o`inverse;"inverse"];
+  full_f:.la._check_bool[o`full;"full"];
+  ns_f:.la._check_bool[o`nullspace;"nullspace"];
+  thr:.la._check_nonneg[o`threshold;"threshold";0b;0f];
+  sd:.la.svd M;
+  svals:sd`s;
+  mask:$[ns_f; where svals<thr; where svals>thr];
+  if[0=count mask; :$[full_f; n#enlist n#0f; ()]];
+  sq:sqrt svals mask;
+  if[inv_f; sq:1f%sq];
+  vt:((flip sd`v) mask)*sq;
+  $[full_f; (sd`u)[;mask] mmu vt; vt]
+ };
+
+/ @desc Solve unit-diagonal symmetric Toeplitz linear system T(r) x = b via Durbin-Levinson
+/ @param r:float[] — 1-D finite numeric autocorrelation vector (length >= count[b] - 1)
+/ @param b:float[]|float[][] — non-empty 1-D vector or 2-D matrix right-hand side
+/ @return float[]|float[][] — solution x matching shape of b
+.la.stationary_solve:{[r;b]
+  .la.validate[.la._is_num_vec r;"r must be a 1-D finite numeric vector"];
+  .la.validate[not .la._has_int_inf r;"non-finite input"];
+  rf:"f"$r;
+  .la.validate[not any (null rf) or 0w=abs rf;"non-finite input"];
+  is2d:0b;
+  bf:$[.la._is_num_vec b;
+    [.la.validate[0<count b;"b must be non-empty"];
+     .la.validate[not .la._has_int_inf b;"non-finite input"];
+     v:"f"$b;
+     .la.validate[not any (null v) or 0w=abs v;"non-finite input"];
+     v];
+    [is2d:1b;
+     .la._check_rect_finite[b;"b must be a non-empty 1-D vector or 2-D matrix"]]];
+  n:count bf;
+  .la.validate[(count rf)>=n-1;"r must have length at least (count b) - 1"];
+  if[n=1; :bf];
+  db:enlist rf 0;
+  x:enlist bf 0;
+  j:1;
+  while[j<n;
+    rrev:reverse j#rf;
+    drev:reverse db;
+    denom:1f-rrev mmu drev;
+    .la.validate[(not null denom) and (0f<>denom) and 0w>abs denom;"Toeplitz matrix is singular"];
+    a:(bf[j]-rrev mmu x)%denom;
+    x:$[is2d; (x-drev*\:a),enlist a; (x-a*drev),a];
+    if[j<n-1;
+      a2:(rf[j]-rrev mmu db)%denom;
+      db:(db-a2*drev),a2];
+    j+:1];
+  x
+ };
+
+/ @desc Null-space transformation matrix for linear constraints C * beta = 0 via full QR
+/ @param C:float[][] — non-empty 2-D finite numeric constraint matrix (m x p)
+/ @return float[][] — p x max(0, p-m) orthonormal null-space basis matrix
+.la.transf_constraints:{[C]
+  Cf:.la._check_rect_finite[C;"C must be a non-empty 2-D finite numeric matrix"];
+  m:count Cf;
+  Q:(.la.qr_full flip Cf)`q;
+  (m _) each Q
+ };
+
+/ @desc Extended Moore-Penrose pseudoinverse returning pinv and singular values (statsmodels pinv_extended)
+/ @param A:float[][] — non-empty 2-D finite numeric matrix (m x n)
+/ @param rcond:float — relative singular-value cutoff (>= 0, or 0n for 1e-15)
+/ @return dict — `pinv (n x m) and `sv (descending singular values)
+.la.pinv_ext:{[A;rcond]
+  Af:.la._check_rect_finite[A;"A must be a non-empty 2-D finite numeric matrix"];
+  rc:.la._check_nonneg[rcond;"rcond";1b;1e-15];
+  r:.la._svd_raw[Af;1b];
+  `pinv`sv!(.la._pinv_from_svd[r;count Af;count first Af;rc]; (r`scale)*r`s)
+ };
+
+/ Absolute R-diagonal magnitudes (scaled by 1/s_all) from column-pivoted Householder QR.
+.la._qr_piv_rdiag:{[Af;s_all]
+  m:count Af; n:count first Af; kmax:m&n;
+  C:flip Af%s_all;
+  rdiag:`float$();
+  k:0;
+  done:0b;
+  while[(k<kmax) and not done;
+    cnorms:.la._norm2 each k _' k _ C;
+    best:first idesc cnorms;
+    bnorm:cnorms best;
+    if[0f=bnorm; done:1b];
+    if[not done;
+      if[best>0;
+        j:k+best;
+        tmp:C k; C[k]:C j; C[j]:tmp];
+      h:.la._hh_vec k _ C k;
+      v:h 0; tau:h 1; d:h 2;
+      rdiag,:abs d;
+      if[(tau>0f) and k<n-1;
+        rem:(k+1)_C;
+        sub:k _' rem;
+        w:tau*sub mmu v;
+        C:((k+1)#C),((k#') rem),'sub-w*\:v];
+      k+:1]];
+  rdiag
+ };
+
+/ @desc Numerical matrix rank via pivoted QR, SVD, or normalized Gram eigenvalues
+/ @param A:float[][] — non-empty 2-D finite numeric matrix (m x n)
+/ @param opts:dict — options: tol (0n for automatic), method (`qr, `svd, or `ip)
+/ @return long — numerical rank
+.la.matrix_rank:{[A;opts]
+  Af:.la._check_rect_finite[A;"A must be a non-empty 2-D finite numeric matrix"];
+  o:.la._parse_opts[opts;`tol`method!(0n;`qr)];
+  meth:o`method;
+  .la.validate[$[-11h=type meth; meth in `qr`svd`ip; 0b];"method must be `qr, `svd, or `ip"];
+  tv:.la._check_nonneg[o`tol;"tol";1b;0n];
+  if[meth=`svd;
+    if[null tv; :.la.rank Af];
+    r:.la._svd_raw[Af;0b];
+    if[0f=r`scale; :0];
+    :`long$sum 0f<(r`s)-tv%r`scale];
+  if[meth=`qr;
+    s_all:max abs raze Af;
+    if[0f=s_all; :0];
+    rdiag:.la._qr_piv_rdiag[Af;s_all];
+    if[0=count rdiag; :0];
+    cthr:$[null tv; (first rdiag)*((count Af)|count first Af)*.la._EPS; tv%s_all];
+    :`long$sum 0f<rdiag-cthr];
+  At:flip Af;
+  cn:.la._norm2 each At;
+  nz:where cn>0f;
+  if[0=count nz; :0];
+  Cn:At[nz]%cn nz;
+  G:Cn mmu flip Cn;
+  evals:abs (.la.eigh G)`values;
+  em:max evals;
+  if[0f=em; :0];
+  cthr:$[null tv; (em*count nz)*.la._EPS; tv];
+  `long$sum 0f<evals-cthr
+ };
+
+/ @desc Orthonormal column-space basis via top r left singular vectors (statsmodels tools.tools.fullrank)
+/ @param A:float[][] — non-empty 2-D finite numeric matrix (m x n)
+/ @param opts:dict — options: r (0N for automatic numerical rank, or integer in [0, min(m, n)])
+/ @return float[][] — m x r orthonormal column-space basis
+.la.fullrank:{[A;opts]
+  Af:.la._check_rect_finite[A;"A must be a non-empty 2-D finite numeric matrix"];
+  m:count Af; n:count first Af; k:m&n;
+  o:.la._parse_opts[opts;enlist[`r]!enlist 0N];
+  rv:o`r;
+  use_auto:rv~0N;
+  if[not use_auto;
+    .la.validate[((type rv) in -5 -6 -7h) and (not null rv) and not .la._has_int_inf rv;"r must be a finite integer scalar or 0N"];
+    rk:`long$rv;
+    .la.validate[rk within (0;k);"r must be between 0 and min(m, n)"];
+    if[rk=0; :m#enlist `float$()]];
+  sd:.la._svd_raw[Af;1b];
+  if[use_auto;
+    rk:$[0f=sd`scale; 0; .la._eff_rank[sd`s;(m|n)*.la._EPS]]];
+  if[rk=0; :m#enlist `float$()];
+  (rk#) each sd`u
+ };
+
+/ @desc Test whether linear contrast C is estimable on design matrix D (statsmodels tools.tools.isestimable)
+/ @param C:float[]|float[][] — 1-D vector (length p) or 2-D matrix (q x p) contrast
+/ @param D:float[][] — non-empty 2-D finite numeric design matrix (n x p)
+/ @return boolean — 1b if rank(C stacked on D) = rank(D), else 0b
+.la.isestimable:{[C;D]
+  Df:.la._check_rect_finite[D;"D must be a non-empty 2-D finite numeric matrix"];
+  p:count first Df;
+  Cf:$[.la._is_num_vec C;
+    [.la.validate[p=count C;"C must have the same number of columns as D"];
+     .la.validate[not .la._has_int_inf C;"non-finite input"];
+     cf:"f"$C;
+     .la.validate[not any (null cf) or 0w=abs cf;"non-finite input"];
+     enlist cf];
+    [cm:.la._check_rect_finite[C;"C must be a 1-D vector or 2-D matrix matching columns of D"];
+     .la.validate[p=count first cm;"C must have the same number of columns as D"];
+     cm]];
+  (.la.rank Cf,Df)=.la.rank Df
  };
