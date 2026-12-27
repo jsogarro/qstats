@@ -26,6 +26,8 @@ A_mod:(2f,1f+1e-8;1f,2f);
 .tst.assert_throws["logdet_symm empty throws";{.la.logdet_symm[();()!()]}];
 .tst.assert_throws["logdet_symm non-finite throws";{.la.logdet_symm[(1 0n;0n 1f);()!()]}];
 .tst.assert_throws["logdet_symm non-dict opts throws";{.la.logdet_symm[(2 0f;0 2f);1b]}];
+.tst.assert_throws["logdet_symm string opts throws";{.la.logdet_symm[(2 0f;0 2f);"bad"]}];
+.tst.assert_throws["logdet_symm keyed table opts throws";{.la.logdet_symm[(2 0f;0 2f);([k:enlist `tol] v:enlist 1e-10)]}];
 .tst.assert_throws["logdet_symm unknown opt throws";{.la.logdet_symm[(2 0f;0 2f);enlist[`bogus]!enlist 1b]}];
 .tst.assert_throws["logdet_symm non-bool check_symm throws";{.la.logdet_symm[(2 0f;0 2f);enlist[`check_symm]!enlist 1]}];
 .tst.assert_throws["logdet_symm negative tol throws";{.la.logdet_symm[(2 0f;0 2f);enlist[`tol]!enlist -1e-10]}];
@@ -180,7 +182,7 @@ pe_hi:.la.pinv_ext[H4_p;0n];
  } each `qr`svd`ip;
 
 / Zero col 0 + near-zero rounding noise in collinear col (kills unpivoted tol=0 bug)
-A_zcol_noise:(0 1 2f;0 2 4f;0 3 6f+1e-17);
+A_zcol_noise:(0 1 2f;0 2 4f;0f,3f,6f+1e-15);
 .tst.assert_equal["matrix_rank zero_col0+noise qr=1";.la.matrix_rank[A_zcol_noise;enlist[`method]!enlist `qr];1];
 .tst.assert_equal["matrix_rank zero_col0+noise svd=1";.la.matrix_rank[A_zcol_noise;enlist[`method]!enlist `svd];1];
 .tst.assert_equal["matrix_rank zero_col0+noise ip=1";.la.matrix_rank[A_zcol_noise;enlist[`method]!enlist `ip];1];

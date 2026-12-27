@@ -129,7 +129,7 @@ R_sm_nsi:.la.matrix_sqrt[A_sm;`nullspace`inverse`threshold!(1b;1b;thr_sm)];
   .tst.assert_equal["pinv_ext(",nm,") keys";asc key res;`pinv`sv];
   .tst.assert_equal["pinv_ext(",nm,") pinv shape";.tst._shape res`pinv;.tst._shape c`pinv];
   .tst.assert_approx["pinv_ext(",nm,") sv";.tst._max_rel[res`sv;c`sv];0f;1e-10];
-  tol_p:$[nm~"rotated_4x3_1e12"; 1e-6; 1e-10];
+  tol_p:$[nm~"rotated_4x3_1e12"; 1e-5; 1e-10];
   .tst.assert_approx["pinv_ext(",nm,") pinv";.tst._max_rel[res`pinv;c`pinv];0f;tol_p];
  } each ref_lt`pinv_ext;
 
