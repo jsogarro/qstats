@@ -27,6 +27,10 @@ A_mod:(2f,1f+1e-8;1f,2f);
 .tst.assert_approx["logdet_symm check_symm=1b accepts 1e12 14-digit symmetric";.la.logdet_symm[1e12*(4f,1f+1e-14;1f,4f);enlist[`check_symm]!enlist 1b];(log 15f)+2f*log 1e12;1e-12];
 .tst.assert_approx["logdet_symm 5e307 check_symm=0b";.la.logdet_symm[5e307*(2 1f;1 2f);()!()];(log 3f)+2f*log 5e307;1e-11];
 .tst.assert_approx["logdet_symm 5e307 check_symm=1b";.la.logdet_symm[5e307*(2 1f;1 2f);enlist[`check_symm]!enlist 1b];(log 3f)+2f*log 5e307;1e-11];
+.tst.assert_approx["logdet_symm graded diag (1e200,1e-200) offdiag 1e-215 default";.la.logdet_symm[(1e200 1e-215;1e-215 1e-200);()!()];0f;1e-12];
+.tst.assert_approx["logdet_symm graded diag (1e200,1e-200) offdiag 1e-215 check_symm=1b";.la.logdet_symm[(1e200 1e-215;1e-215 1e-200);enlist[`check_symm]!enlist 1b];0f;1e-12];
+.tst.assert_approx["logdet_symm 3x3 asymmetric upper uses lower tri";.la.logdet_symm[(4 99 -77f;1 5 88f;2 3 6f);()!()];.la.logdet (4 1 2f;1 5 3f;2 3 6f);1e-14];
+.tst.assert_throws["logdet_symm exact IEEE-754 tol boundary rejects";{.la.logdet_symm[(1f,0.25*1f+1e-14;0f,1f);`check_symm`tol!(1b;0.25)]}];
 
 / Validation
 .tst.assert_throws["logdet_symm non-PD throws";{.la.logdet_symm[(1 2f;2 1f);()!()]}];
@@ -89,10 +93,18 @@ R_lo_sq:.la.matrix_sqrt[1e-308*.la.eye 2;enlist[`threshold]!enlist 0f];
 .tst.assert_approx["matrix_sqrt 1e-308 scale";abs R_lo_sq;1e-154*.la.eye 2;1e-167];
 R_lo_inv:.la.matrix_sqrt[1e-308*.la.eye 2;`inverse`threshold!(1b;0f)];
 .tst.assert_approx["matrix_sqrt 1e-308 inverse";abs R_lo_inv;1e154*.la.eye 2;1e140];
+H4_sq:(1 1 1 1f;1 1 -1 -1f;1 -1 1 -1f;1 -1 -1 1f);
+R_h4_hi:.la.matrix_sqrt[1e308*H4_sq;()!()];
+.tst.assert["matrix_sqrt 1e308*H4 finite";not any (null raze R_h4_hi) or 0w=abs raze R_h4_hi];
+.tst.assert_approx["matrix_sqrt 1e308*H4 (R/1e154)'(R/1e154)=2I";(flip R_h4_hi%1e154) mmu R_h4_hi%1e154;2f*.la.eye 4;1e-12];
+R_h4_inv:.la.matrix_sqrt[1e308*H4_sq;enlist[`inverse]!enlist 1b];
+.tst.assert["matrix_sqrt 1e308*H4 inverse finite";not any (null raze R_h4_inv) or 0w=abs raze R_h4_inv];
+.tst.assert_approx["matrix_sqrt 1e308*H4 inverse (R*1e154)(R*1e154)'=0.5I";(R_h4_inv*1e154) mmu flip R_h4_inv*1e154;0.5*.la.eye 4;1e-12];
 
 / Nullspace + inverse rejects zero singular values (full=0b and full=1b)
 .tst.assert_throws["matrix_sqrt nullspace+inverse zero sv (1,0) full=0b throws";{.la.matrix_sqrt[(1 0f;0 0f);`nullspace`inverse!(1b;1b)]}];
 .tst.assert_throws["matrix_sqrt nullspace+inverse zero sv (1,0) full=1b throws";{.la.matrix_sqrt[(1 0f;0 0f);`nullspace`inverse`full!(1b;1b;1b)]}];
+.tst.assert_throws["matrix_sqrt nullspace+inverse mixed zero sv throws";{.la.matrix_sqrt[(1 0 0f;0 1e-10 0f;0 0 0f);`nullspace`inverse`threshold!(1b;1b;1e-4)]}];
 .tst.assert_throws["matrix_sqrt nullspace+inverse Z33 full=0b throws";{.la.matrix_sqrt[Z33;`nullspace`inverse!(1b;1b)]}];
 .tst.assert_throws["matrix_sqrt nullspace+inverse Z33 full=1b throws";{.la.matrix_sqrt[Z33;`nullspace`inverse`full!(1b;1b;1b)]}];
 
@@ -137,6 +149,15 @@ X_hi_2d:.la.stationary_solve[0.5 0.25;1e308*B_sc];
 .tst.assert_approx["stationary_solve 1e308 2D RHS";T_3 mmu X_hi_2d%1e308;B_sc;1e-13];
 X_lo_2d:.la.stationary_solve[0.5 0.25;1e-308*B_sc];
 .tst.assert_approx["stationary_solve 1e-308 2D RHS";T_3 mmu X_lo_2d%1e-308;B_sc;1e-13];
+B_mix:flip (0.2e308*1 1 1f;1e-20*1 2 3f);
+X_mix:.la.stationary_solve[0.5 0.25;B_mix];
+.tst.assert_approx["stationary_solve 2D mixed-scale small col";.tst._max_rel[X_mix[;1];.la.stationary_solve[0.5 0.25;1e-20*1 2 3f]];0f;1e-12];
+.tst.assert_approx["stationary_solve 2D mixed-scale large col";T_3 mmu X_mix[;0]%1e308;0.2 0.2 0.2f;1e-12];
+x_wdr:.la.stationary_solve[enlist 0f;1e200 1e-130];
+.tst.assert_approx["stationary_solve 1D wide range x[0]";x_wdr[0]%1e200;1f;1e-14];
+.tst.assert_approx["stationary_solve 1D wide range x[1] preserved";x_wdr[1]%1e-130;1f;1e-14];
+.tst.assert_throws["stationary_solve 1D overflow throws";{.la.stationary_solve[enlist 0.5;1.5e308*1 -1f]}];
+.tst.assert_throws["stationary_solve 2D overflow throws";{.la.stationary_solve[enlist 0.5;1.5e308*(1 0f;-1 0f)]}];
 
 / Singular Toeplitz and invalid arguments
 .tst.assert_throws["stationary_solve singular r=[1] throws";{.la.stationary_solve[enlist 1f;1 2f]}];
@@ -226,6 +247,15 @@ pe_ms:.la.pinv_ext[(1e295 0f;0 1e-20);0f];
 .tst.assert_equal["pinv_ext multiscale (1e295,1e-20) off-diag 0";((pe_ms`pinv)[0;1];(pe_ms`pinv)[1;0]);0 0f];
 .tst.assert_approx["pinv_ext multiscale (1e295,1e-20) sv[0]";(pe_ms`sv)[0]%1e295;1f;1e-12];
 .tst.assert_approx["pinv_ext multiscale (1e295,1e-20) sv[1]";(pe_ms`sv)[1]%1e-20;1f;1e-8];
+A_ms_h4:flip (3#flip 1e308*H4),enlist 0 0 0 1e-110;
+pe_msh4:.la.pinv_ext[A_ms_h4;0n];
+.tst.assert["pinv_ext multiscale 1e308/1e-110 no 0n sv";not any null pe_msh4`sv];
+.tst.assert["pinv_ext multiscale 1e308/1e-110 finite pinv";not any (null raze pe_msh4`pinv) or 0w=abs raze pe_msh4`pinv];
+.tst.assert_approx["pinv_ext multiscale 1e308/1e-110 tiny sv";(pe_msh4`sv)[3]%1e-110;1f;1e-10];
+if[0f<1e-318;
+  s_sub_j:(.la.svd (1 0 0f;0 1e-318 1e-318;0 1e-318 2e-318))`s;
+  .tst.assert_approx["svd subnormal 1e-318 Jacobi converges";s_sub_j%1f,1e-318,1e-318;1f,(0.5*3f+sqrt 5f),0.5*3f-sqrt 5f;1e-4]];
+.tst.assert_throws["pinv_ext reciprocal overflow throws";{.la.pinv_ext[1e-305*(1 0 0f;0 1 1f;0f,1f,1f+1e-10);0n]}];
 
 / Validation
 .tst.assert_throws["pinv_ext empty throws";{.la.pinv_ext[();0n]}];
@@ -268,16 +298,27 @@ A_zcol_noise:(0 1 2f;0 2 4f;0f,3f,6f+1e-15);
   .tst.assert_equal["matrix_rank 1e200(",string[m],")";.la.matrix_rank[1e200*.la.eye 3;enlist[`method]!enlist m];3];
   .tst.assert_equal["matrix_rank 1e-200(",string[m],")";.la.matrix_rank[1e-200*.la.eye 3;enlist[`method]!enlist m];3];
   .tst.assert_equal["matrix_rank 1e308*H4(",string[m],")";.la.matrix_rank[H4_p;enlist[`method]!enlist m];4];
-  .tst.assert_equal["matrix_rank 5e-324*I2(",string[m],")";.la.matrix_rank[5e-324*.la.eye 2;enlist[`method]!enlist m];2];
+  .tst.assert_equal["matrix_rank 5e-324*I2(",string[m],")";.la.matrix_rank[5e-324*.la.eye 2;enlist[`method]!enlist m];$[0f<5e-324;2;0]];
   .tst.assert_equal["matrix_rank 1e-308*I2 auto(",string[m],")";.la.matrix_rank[1e-308*.la.eye 2;enlist[`method]!enlist m];2];
+  .tst.assert_equal["matrix_rank multiscale 1e308/1e-110 tol=0(",string[m],")";.la.matrix_rank[A_ms_h4;`method`tol!(m;0f)];4];
  } each `qr`svd`ip;
+.tst.assert_equal["matrix_rank multiscale 1e308/1e-110 auto(qr)";.la.matrix_rank[A_ms_h4;enlist[`method]!enlist `qr];3];
+.tst.assert_equal["matrix_rank multiscale 1e308/1e-110 auto(svd)";.la.matrix_rank[A_ms_h4;enlist[`method]!enlist `svd];3];
+.tst.assert_equal["matrix_rank multiscale 1e308/1e-110 auto(ip)";.la.matrix_rank[A_ms_h4;enlist[`method]!enlist `ip];4];
 
 / Multiscale and extreme-scale explicit tol
 A_ms_r:(1e200 0f;0 1e-130);
+A_ms_ext:(1e300 0f;0 1e-307);
 {[m]
   .tst.assert_equal["matrix_rank multiscale tol=0(",string[m],")";.la.matrix_rank[A_ms_r;`method`tol!(m;0f)];2];
   .tst.assert_equal["matrix_rank multiscale tol=1e-140(",string[m],")";.la.matrix_rank[A_ms_r;`method`tol!(m;1e-140)];2];
+  .tst.assert_equal["matrix_rank (1e300,1e-307) tol=0(",string[m],")";.la.matrix_rank[A_ms_ext;`method`tol!(m;0f)];2];
+  .tst.assert_equal["matrix_rank (1e300,1e-307) tol=1e-310(",string[m],")";.la.matrix_rank[A_ms_ext;`method`tol!(m;1e-310)];2];
  } each `qr`svd`ip;
+.tst.assert_equal["matrix_rank H4_p tol=1e308(qr)";.la.matrix_rank[H4_p;`method`tol!(`qr;1e308)];4];
+.tst.assert_equal["matrix_rank H4_p tol=1e308(svd)";.la.matrix_rank[H4_p;`method`tol!(`svd;1e308)];4];
+.tst.assert_equal["matrix_rank H4_p tol=1e-20(qr)";.la.matrix_rank[H4_p;`method`tol!(`qr;1e-20)];4];
+.tst.assert_equal["matrix_rank H4_p tol=1e-20(svd)";.la.matrix_rank[H4_p;`method`tol!(`svd;1e-20)];4];
 .tst.assert_equal["matrix_rank multiscale tol=1e-100(qr)";.la.matrix_rank[A_ms_r;`method`tol!(`qr;1e-100)];1];
 .tst.assert_equal["matrix_rank multiscale tol=1e-100(svd)";.la.matrix_rank[A_ms_r;`method`tol!(`svd;1e-100)];1];
 .tst.assert_equal["matrix_rank multiscale tol=1e-100(ip)";.la.matrix_rank[A_ms_r;`method`tol!(`ip;1e-100)];2];
@@ -361,7 +402,15 @@ fr_lo:.la.fullrank[1e-308*.la.eye 2;()!()];
 .tst.assert_equal["isestimable zero contrast on zero design";.la.isestimable[0 0f;(0 0f;0 0f)];1b];
 .tst.assert_equal["isestimable nonzero contrast on zero design";.la.isestimable[1 0f;(0 0f;0 0f)];0b];
 .tst.assert_equal["isestimable int inputs";.la.isestimable[1 -1 0;(1 0 1;0 1 1;1 0 1)];1b];
-.tst.assert_equal["isestimable 1D equals 1xP 2D";.la.isestimable[1 0 0;(1 0 1;0 1 1)];.la.isestimable[enlist 1 0 0;(1 0 1;0 1 1)]];
+.tst.assert_equal["isestimable 1D non-estimable = 0b";.la.isestimable[1 0 0;(1 0 1;0 1 1)];0b];
+.tst.assert_equal["isestimable 1xP 2D non-estimable = 0b";.la.isestimable[enlist 1 0 0;(1 0 1;0 1 1)];0b];
+D8:(1 0f;0f,6e-16);
+.tst.assert_equal["isestimable D8 row 0";.la.isestimable[1 0f;D8];1b];
+.tst.assert_equal["isestimable D8 row 1";.la.isestimable[0 1f;D8];1b];
+D8b:(1 0f;0f,1e-14);
+.tst.assert_equal["isestimable D8b 20 rows";.la.isestimable[20#enlist 1 0f;D8b];1b];
+.tst.assert_equal["isestimable multi-row mixed-scale non-estimable";.la.isestimable[(1 0f;0 1e-20);(1 0f;0 0f)];0b];
+.tst.assert_equal["isestimable zero contrast row on nonzero D";.la.isestimable[(0 0f;1 0f);.la.eye 2];1b];
 / Contrast/design scale mismatch and uniform extreme scales
 .tst.assert_equal["isestimable 1e20 contrast on eye(2)";.la.isestimable[1e20*1 0f;.la.eye 2];1b];
 .tst.assert_equal["isestimable 1e-20 non-estimable contrast on rank-1 D";.la.isestimable[1e-20*0 1f;(1 0f;0 0f)];0b];

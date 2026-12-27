@@ -95,6 +95,7 @@
  };
 
 .la._EPS:2.220446049250313e-16;
+.la._DBL_MIN:2.2250738585072014e-308;
 
 / True iff v is a 1-D numeric vector (typed 5h..9h or general list of numeric atoms, incl. empty).
 .la._is_num_vec:{[v]
@@ -599,10 +600,13 @@
   n:count M;
   d0:.la.diag M;
   .la.validate[all 0f<d0;"matrix is not positive definite"];
+  .la.validate[.la._is_sym_rel[M;1e-10];"matrix must be symmetric"];
+  if[not M~flip M; M:(0.5*M)+0.5*flip M];
   d:sqrt d0;
-  Ms:(M%d)%\:d;
-  .la.validate[.la._is_sym_rel[Ms;1e-10];"matrix must be symmetric"];
-  Ms:0.5*Ms+flip Ms;
+  / Scale symmetrically via M/(d*d') when normal; fall back to min/max d division below DBL_MIN.
+  p:d*\:d;
+  Ms:$[all raze (p>=.la._DBL_MIN) and p<0w; M%p; (M%d &\: d)%d |\: d];
+  .la.validate[not any (null raze Ms) or 0w=abs raze Ms;"matrix is not positive definite"];
   Lcols:();
   j:0;
   while[j<n;
@@ -670,7 +674,9 @@
     cs:Af[;0]%mxp;
     ns:.la._norm2 cs;
     :`u`s`v`scale!($[want_vecs; enlist each cs%ns; ()]; enlist ns; $[want_vecs; enlist enlist 1f; ()]; mxp)];
-  sc:$[((mxp>1e290) and mnp>1e-100) or mxp<1e-290; mxp; 1f];
+  / Downscale only when column norms could overflow DBL_MAX (~1.797e308); use 2*sqrt(m)
+  / on wide dynamic range so small columns avoid underflow while ||As[;j]||_2 <= 0.5*DBL_MAX.
+  sc:$[mxp<1e-290; mxp; 1f<(mxp%1e307)*sqrt "f"$m; $[mnp>1e10; mxp; 2f*sqrt "f"$m]; 1f];
   As:$[1f=sc; Af; Af%sc];
   qr:.la._qr_householder[As;0b;want_vecs];
   Q:qr`q; R:qr`r;
@@ -698,7 +704,9 @@
           ac:abs cpq;
           if[ac>tol;
             mn:np&nq; mx:np|nq; qr0:mn%mx;
-            if[(mn>1e-320) or qr0>1e-16;
+            / Subnormal norms lose mantissa bits below DBL_MIN; scale pair tolerance to avoid oscillation.
+            ptol:tol*1f|.la._DBL_MIN%mn;
+            if[ac>ptol;
               cs:$[qr0<1e-150;
                 [tt:cpq*qr0*$[nq>=np;1f;-1f]; cc:1f%sqrt 1f+tt*tt; (tt; cc; tt*cc)];
                 [iq:mx%mn; .la._jacobi_cs ($[nq>=np;iq-qr0;qr0-iq])%2f*cpq]];
@@ -745,10 +753,10 @@
 .la._lstsq_div:{[u;s;bs;sc]
   if[0f=u; :0f];
   den:s*sc;
-  if[(1f=bs) and (den>0f) and den<0w; :u%den];
+  if[(1f=bs) and (den>=.la._DBL_MIN) and den<0w; :u%den];
   ratio:bs%sc;
   us:u%s;
-  if[(ratio>0f) and (ratio<0w) and (0w>abs us) and 0f<>us; :us*ratio];
+  if[(ratio>=.la._DBL_MIN) and (ratio<0w) and (0w>abs us) and .la._DBL_MIN<=abs us; :us*ratio];
   (signum u)*exp ((log abs u)+log bs)-(log s)+log sc
  };
 
@@ -804,9 +812,12 @@
   uk:(rk#) each r`u; vk:(rk#) each r`v; sk:rk#r`s;
   ut:{[sc;row;s]
     den:s*sc;
-    $[(den>0f) and den<0w; row%den; .la._lstsq_div[;s;1f;sc] each row]
+    $[(den>=.la._DBL_MIN) and den<0w; row%den; .la._lstsq_div[;s;1f;sc] each row]
    }[sc]'[flip uk;sk];
-  vk mmu ut
+  .la.validate[not any (null r0) or 0w=abs r0:raze ut;"pseudoinverse overflowed"];
+  res:vk mmu ut;
+  .la.validate[not any (null r1) or 0w=abs r1:raze res;"pseudoinverse overflowed"];
+  res
  };
 
 / @desc Moore-Penrose pseudoinverse via thin SVD (cutoff max(m,n)*eps*max sv)
@@ -861,11 +872,24 @@
   if[cs;
     s:max abs raze M;
     .la.validate[$[0f=s; 1b; [Ms:M%s; all raze 0f>=(abs Ms-flip Ms)-tol]];"A must be symmetric"];
-    M:(0.5*M)+0.5*flip M];
+    if[not M~flip M; M:(0.5*M)+0.5*flip M]];
   if[not cs;
-    / Mirror lower triangle so Cholesky factors lower triangle without rejecting upper-triangle asymmetry.
-    M:{[M;i] ((i+1)#M i),(i+1)_M[;i]}[M;] each til count M];
+    / Mirror lower triangle via single transpose so Cholesky factors lower triangle.
+    M:{[r;c;i] ((i+1)#r),(i+1)_c}'[M;flip M;til count M]];
   .la.logdet M
+ };
+
+/ Exact-order comparison of v * sc against finite tv >= 0 without overflow or subnormal truncation.
+.la._cmp_scaled:{[v;sc;tv]
+  if[0f=v; :$[0f=tv; 0; -1]];
+  if[0f=tv; :1];
+  if[1f=sc; :$[0f<v-tv; 1; 0f<tv-v; -1; 0]];
+  p:v*sc;
+  if[(p>=.la._DBL_MIN) and p<0w; :$[0f<p-tv; 1; 0f<tv-p; -1; 0]];
+  q:tv%sc;
+  if[(q>=.la._DBL_MIN) and q<0w; :$[0f<v-q; 1; 0f<q-v; -1; 0]];
+  d:((log v)+log sc)-log tv;
+  $[0f<d; 1; 0f>d; -1; 0]
  };
 
 / @desc Matrix square root (or inverse square root) via SVD (statsmodels tools.linalg.matrix_sqrt)
@@ -880,16 +904,40 @@
   full_f:.la._check_bool[o`full;"full"];
   ns_f:.la._check_bool[o`nullspace;"nullspace"];
   thr:.la._check_nonneg[o`threshold;"threshold";0b;0f];
-  sd:.la.svd M;
-  svals:sd`s;
-  mask:$[ns_f; where 0f<thr-svals; where 0f<svals-thr];
+  r:.la._svd_raw[M;1b];
+  sc:r`scale; svals:r`s;
+  if[0f=sc;
+    if[(not ns_f) or 0f=thr; :$[full_f; n#enlist n#0f; ()]];
+    .la.validate[not inv_f;"cannot invert zero singular value in nullspace"];
+    :n#enlist n#0f];
+  cmp:.la._cmp_scaled[;sc;thr] each svals;
+  mask:$[ns_f; where 0>cmp; where 0<cmp];
   if[0=count mask; :$[full_f; n#enlist n#0f; ()]];
   if[ns_f and inv_f;
     .la.validate[all 0f<svals mask;"cannot invert zero singular value in nullspace"]];
-  sq:sqrt svals mask;
-  if[inv_f; sq:1f%sq];
-  vt:((flip sd`v) mask)*sq;
-  $[full_f; (sd`u)[;mask] mmu vt; vt]
+  sq:$[inv_f; (1f%sqrt sc)%sqrt svals mask; (sqrt sc)*sqrt svals mask];
+  vt:((flip r`v) mask)*sq;
+  $[full_f; (r`u)[;mask] mmu vt; vt]
+ };
+
+/ Durbin-Levinson core for validated n>1 Toeplitz solve T(rf) x = bf (1-D or 2-D).
+.la._stationary_solve_core:{[rf;bf;is2d]
+  n:count bf;
+  db:enlist rf 0;
+  x:enlist bf 0;
+  j:1;
+  while[j<n;
+    rrev:reverse j#rf;
+    drev:reverse db;
+    denom:1f-rrev mmu drev;
+    .la.validate[(not null denom) and (0w>abs denom) and 0f<(abs denom)-n*.la._EPS;"Toeplitz matrix is singular"];
+    a:(bf[j]-rrev mmu x)%denom;
+    x:$[is2d; (x-drev*\:a),enlist a; (x-a*drev),a];
+    if[j<n-1;
+      a2:(rf[j]-rrev mmu db)%denom;
+      db:(db-a2*drev),a2];
+    j+:1];
+  x
  };
 
 / @desc Solve unit-diagonal symmetric Toeplitz linear system T(r) x = b via Durbin-Levinson
@@ -907,32 +955,32 @@
   n:count bf;
   .la.validate[(count rf)>=n-1;"r must have length at least (count b) - 1"];
   if[n=1; :bf];
-  bs:max abs raze bf;
-  scale_b:(bs>1e150) or (bs>0f) and bs<1e-150;
-  if[scale_b; bf%:bs];
-  db:enlist rf 0;
-  x:enlist bf 0;
-  j:1;
-  while[j<n;
-    rrev:reverse j#rf;
-    drev:reverse db;
-    denom:1f-rrev mmu drev;
-    .la.validate[(not null denom) and (0w>abs denom) and 0f<(abs denom)-n*.la._EPS;"Toeplitz matrix is singular"];
-    a:(bf[j]-rrev mmu x)%denom;
-    x:$[is2d; (x-drev*\:a),enlist a; (x-a*drev),a];
-    if[j<n-1;
-      a2:(rf[j]-rrev mmu db)%denom;
-      db:(db-a2*drev),a2];
-    j+:1];
-  if[scale_b; x*:bs];
-  xr:$[is2d; raze x; x];
+  if[not is2d;
+    bs:max abs bf;
+    sc:$[(bs>1e290) or (bs>0f) and bs<1e-290; bs; 1f];
+    x:$[1f=sc; .la._stationary_solve_core[rf;bf;0b]; sc*.la._stationary_solve_core[rf;bf%sc;0b]];
+    if[(1f=sc) and (bs>0f) and any (null x) or 0w=abs x;
+      x:bs*.la._stationary_solve_core[rf;bf%bs;0b]];
+    .la.validate[not any (null x) or 0w=abs x;"solution overflowed"];
+    :x];
+  cs:max abs bf;
+  sc:?[(cs>1e290) or (cs>0f) and cs<1e-290; cs; 1f];
+  scaled:any 1f<>sc;
+  x:.la._stationary_solve_core[rf;$[scaled; bf%\:sc; bf];1b];
+  if[scaled; x:x*\:sc];
+  bad:where (1f=sc) and (cs>0f) and any (null x) or 0w=abs x;
+  if[0<count bad;
+    bt:flip bf; xt:flip x;
+    xt[bad]:{[rf;col;c] c*.la._stationary_solve_core[rf;col%c;0b]}[rf]'[bt bad;cs bad];
+    x:flip xt];
+  xr:raze x;
   .la.validate[not any (null xr) or 0w=abs xr;"solution overflowed"];
   x
  };
 
-/ @desc Null-space transformation matrix for linear constraints C * beta = 0 via full QR
+/ @desc Orthonormal matrix T satisfying C T = 0 and T' T = I via full QR (full null-space basis when rank(C) = m)
 / @param C:float[][] — non-empty 2-D finite numeric constraint matrix (m x p)
-/ @return float[][] — p x max(0, p-m) orthonormal null-space basis matrix
+/ @return float[][] — p x max(0, p-m) orthonormal matrix (p empty float rows when m >= p)
 .la.transf_constraints:{[C]
   Cf:.la._check_rect_finite[C;"C must be a non-empty 2-D finite numeric matrix"];
   m:count Cf;
@@ -959,28 +1007,26 @@
   pos:ra where ra>0f;
   if[0=count pos; :`rdiag`scale!(`float$(); 0f)];
   mxp:max pos; mnp:min pos;
-  sc:$[mxp<1e-290; mxp; mxp>1e290; $[mnp>1e10; mxp; 1e20]; 1f];
+  / Downscale only when column norms could overflow DBL_MAX (~1.797e308); use 2*sqrt(m)
+  / on wide dynamic range so small columns avoid underflow while ||As[;j]||_2 <= 0.5*DBL_MAX.
+  sc:$[mxp<1e-290; mxp; 1f<(mxp%1e307)*sqrt "f"$m; $[mnp>1e10; mxp; 2f*sqrt "f"$m]; 1f];
   C:flip $[1f=sc; Af; Af%sc];
   rdiag:`float$();
   k:0;
   done:0b;
   while[(k<kmax) and not done;
-    cnorms:.la._norm2 each k _' k _ C;
+    cnorms:.la._norm2 each C;
     best:first idesc cnorms;
     bnorm:cnorms best;
     if[0f=bnorm; done:1b];
     if[not done;
-      if[best>0;
-        j:k+best;
-        tmp:C k; C[k]:C j; C[j]:tmp];
-      h:.la._hh_vec k _ C k;
+      h:.la._hh_vec C best;
       v:h 0; tau:h 1; d:h 2;
       rdiag,:abs d;
-      if[(tau>0f) and k<n-1;
-        rem:(k+1)_C;
-        sub:k _' rem;
-        w:tau*sub mmu v;
-        C:((k+1)#C),((k#') rem),'sub-w*\:v];
+      if[k<kmax-1;
+        rem:$[best=0; 1_C; (best#C),(best+1)_C];
+        if[tau>0f; rem-:(tau*rem mmu v)*\:v];
+        C:1_'rem];
       k+:1]];
   `rdiag`scale!(rdiag; sc)
  };
@@ -989,14 +1035,7 @@
 .la._count_gt_scaled:{[vals;sc;tv]
   if[1f=sc; :`long$sum 0f<vals-tv];
   if[0f=tv; :`long$sum 0f<vals];
-  `long$sum {[sc;tv;v]
-    if[0f=v; :0b];
-    p:v*sc;
-    if[(p>0f) and p<0w; :0f<p-tv];
-    q:tv%sc;
-    if[(q>0f) and q<0w; :0f<v-q];
-    0f<((log v)+log sc)-log tv
-   }[sc;tv;] each vals
+  `long$sum 0<.la._cmp_scaled[;sc;tv] each vals
  };
 
 / @desc Numerical matrix rank via pivoted QR, SVD, or normalized Gram eigenvalues
@@ -1028,17 +1067,17 @@
   cn:.la._norm2 each As;
   Cn:As%cn;
   G:Cn mmu flip Cn;
-  evals:abs (.la.eigh G)`values;
+  evals:0f|first .la._jacobi_sym[G;0b;"invalid_arg";"eigh"];
   em:max evals;
   if[0f=em; :0];
   cthr:$[null tv; (em*count nz)*.la._EPS; tv];
   `long$sum 0f<evals-cthr
  };
 
-/ @desc Orthonormal column-space basis via top r left singular vectors (statsmodels tools.tools.fullrank)
+/ @desc Orthonormal m x r basis from top r left singular vectors (spans col(A) when r = rank(A))
 / @param A:float[][] — non-empty 2-D finite numeric matrix (m x n)
 / @param opts:dict — options: r (0N for automatic numerical rank, or integer in [0, min(m, n)])
-/ @return float[][] — m x r orthonormal column-space basis
+/ @return float[][] — m x r orthonormal basis (m empty float rows when effective r = 0)
 .la.fullrank:{[A;opts]
   Af:.la._check_rect_finite[A;"A must be a non-empty 2-D finite numeric matrix"];
   m:count Af; n:count first Af; k:m&n;
@@ -1060,7 +1099,7 @@
 / @desc Test whether linear contrast C is estimable on design matrix D (statsmodels tools.tools.isestimable)
 / @param C:float[]|float[][] — 1-D vector (length p) or 2-D matrix (q x p) contrast
 / @param D:float[][] — non-empty 2-D finite numeric design matrix (n x p)
-/ @return boolean — 1b if rank(C stacked on D) = rank(D), else 0b
+/ @return boolean — 1b if rowspace(C) is contained in rowspace(D), else 0b
 .la.isestimable:{[C;D]
   Df:.la._check_rect_finite[D;"D must be a non-empty 2-D finite numeric matrix"];
   p:count first Df;
@@ -1070,9 +1109,17 @@
     [cm:.la._check_rect_finite[C;"C must be a 1-D vector or 2-D matrix matching columns of D"];
      .la.validate[p=count first cm;"C must have the same number of columns as D"];
      cm]];
-  dscale:max abs raze Df;
-  if[0f=dscale; :0f=max abs raze Cf];
-  / Equilibrate each contrast row to D's scale so stacking does not shift the SVD cutoff.
-  Cs:{[ds;r] rm:max abs r; $[0f=rm; r; (r%rm)*ds]}[dscale;] each Cf;
-  (.la.rank Cs,Df)=.la.rank Df
+  r:.la._svd_raw[Df;1b];
+  if[0f=r`scale; :0f=max abs raze Cf];
+  tol:((count Df)|p)*.la._EPS;
+  rk:.la._eff_rank[r`s;tol];
+  if[0=rk; :0f=max abs raze Cf];
+  Vrt:flip (rk#) each r`v;
+  all {[Vrt;tol;c]
+    cm:max abs c;
+    if[0f=cm; :1b];
+    u:c%cm;
+    u%:.la._norm2 u;
+    0f>=(.la._norm2 .la._cgs_orth[Vrt;u;2])-tol
+   }[Vrt;tol;] each Cf
  };

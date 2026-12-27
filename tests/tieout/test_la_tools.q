@@ -93,6 +93,7 @@ R_sm_ns:.la.matrix_sqrt[A_sm;`nullspace`threshold!(1b;thr_sm)];
 R_sm_nsf:.la.matrix_sqrt[A_sm;`nullspace`full`threshold!(1b;1b;thr_sm)];
 .tst.assert_equal["matrix_sqrt(small_sv) nullspace+full shape";.tst._shape R_sm_nsf;`long$(ms_sm`nullspace_full)`shape];
 .tst.assert_approx["matrix_sqrt(small_sv) nullspace+full symmetric";.tst._max_err[R_sm_nsf;flip R_sm_nsf];0f;1e-10];
+.tst.assert_approx["matrix_sqrt(small_sv) nullspace+full R'R=S_lo";.tst._max_err[(flip R_sm_nsf) mmu R_sm_nsf;ms_sm`S_lo];0f;1e-10];
 .tst.assert_approx["matrix_sqrt(small_sv) nullspace+full vs sm";.tst._max_err[R_sm_nsf;(ms_sm`nullspace_full)`R];0f;1e-10];
 
 R_sm_nsi:.la.matrix_sqrt[A_sm;`nullspace`inverse`threshold!(1b;1b;thr_sm)];
