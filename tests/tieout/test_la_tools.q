@@ -128,9 +128,11 @@ R_sm_nsfi:.la.matrix_sqrt[A_sm;`nullspace`inverse`full`threshold!(1b;1b;1b;thr_s
   nm:c`name; C:c`C; sh:`long$c`shape;
   T:.la.transf_constraints C;
   .tst.assert_equal["transf_constraints(",nm,") shape";.tst._shape T;sh];
-  .tst.assert_approx["transf_constraints(",nm,") C*T=0";.tst._max_err[C mmu T;(count C)#enlist (sh 1)#0f];0f;1e-12];
-  .tst.assert_approx["transf_constraints(",nm,") T'T=I";.tst._max_err[(flip T) mmu T;.la.eye sh 1];0f;1e-12];
-  .tst.assert_approx["transf_constraints(",nm,") TT'=proj";.tst._max_err[T mmu flip T;c`proj];0f;1e-10];
+  $[0=sh 1;
+    .tst.assert_equal["transf_constraints(",nm,") empty rows";T;(sh 0)#enlist `float$()];
+    [.tst.assert_approx["transf_constraints(",nm,") C*T=0";.tst._max_err[C mmu T;(count C)#enlist (sh 1)#0f];0f;1e-12];
+     .tst.assert_approx["transf_constraints(",nm,") T'T=I";.tst._max_err[(flip T) mmu T;.la.eye sh 1];0f;1e-12];
+     .tst.assert_approx["transf_constraints(",nm,") TT'=proj";.tst._max_err[T mmu flip T;c`proj];0f;1e-10]]];
  } each ref_lt`transf_constraints;
 
 /=============================================================================

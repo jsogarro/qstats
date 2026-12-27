@@ -1924,19 +1924,12 @@ def gen_la_core():
 def _gen_la_tools_linalg(rng, sla, sml):
     def make_spd(n):
         G = rng.standard_normal((n, n))
-        return G @ G.T + 0.5 * np.eye(n)
+        M = G @ G.T + 0.5 * np.eye(n)
+        return 0.5 * (M + M.T)
 
     H6 = sla.hilbert(6)
-    logdet_symm_cases = [
-        {"name": nm, "A": M.tolist(), "logdet": float(sml.logdet_symm(M, check_symm=True))}
-        for nm, M in [
-            ("spd_3x3", make_spd(3)),
-            ("spd_8x8", make_spd(8)),
-            ("hilbert_6x6", H6),
-            ("diag_wide", np.diag([1e10, 1.0, 1e-10])),
-        ]
-    ]
-
+    M_spd3 = make_spd(3)
+    M_spd8 = make_spd(8)
     S4 = make_spd(4)
     Q4, _ = np.linalg.qr(rng.standard_normal((4, 4)))
     S_rdef = Q4 @ np.diag([4.0, 1.5, 0.0, 0.0]) @ Q4.T
@@ -1945,13 +1938,33 @@ def _gen_la_tools_linalg(rng, sla, sml):
     Q4b, _ = np.linalg.qr(rng.standard_normal((4, 4)))
     S_small = Q4b @ np.diag([4.0, 1.0, 1e-6, 1e-8]) @ Q4b.T
     S_small = 0.5 * (S_small + S_small.T)
-    S_small_hi = Q4b[:, :2] @ np.diag([4.0, 1.0]) @ Q4b[:, :2].T
-    S_small_lo = Q4b[:, 2:] @ np.diag([1e-6, 1e-8]) @ Q4b[:, 2:].T
-    S_small_lo_inv = Q4b[:, 2:] @ np.diag([1e6, 1e8]) @ Q4b[:, 2:].T
+    logdet_symm_cases = [
+        {"name": nm, "A": M.tolist(), "logdet": float(sml.logdet_symm(M, check_symm=True))}
+        for nm, M in [
+            ("spd_1x1", np.array([[2.5]])),
+            ("spd_3x3", M_spd3),
+            ("spd_8x8", M_spd8),
+            ("hilbert_6x6", H6),
+            ("diag_wide", np.diag([1e10, 1.0, 1e-10])),
+            ("spd_huge_1e100", 1e100 * make_spd(4)),
+            ("spd_tiny_1e_100", 1e-100 * make_spd(4)),
+        ]
+    ]
 
     def msqrt_rec(M, **kw):
-        R = sml.matrix_sqrt(M, **kw)
-        return {"R": R.tolist(), "shape": list(R.shape)}
+        R = sml.matrix_sqrt(M, **kw).copy()
+        if not kw.get("full", False):
+            for i in range(R.shape[0]):
+                j = int(np.argmax(np.abs(R[i])))
+                if R[i, j] < 0.0:
+                    R[i] = -R[i]
+        RtR = R.T @ R
+        RtR = 0.5 * (RtR + RtR.T)
+        return {"R": R.tolist(), "RtR": RtR.tolist(), "shape": list(R.shape)}
+
+    ms_small_def = msqrt_rec(S_small, threshold=1e-4)
+    ms_small_ns = msqrt_rec(S_small, nullspace=True, threshold=1e-4)
+    ms_small_nsi = msqrt_rec(S_small, nullspace=True, inverse=True, threshold=1e-4)
 
     matrix_sqrt_cases = {
         "spd_4x4": {
@@ -1973,13 +1986,13 @@ def _gen_la_tools_linalg(rng, sla, sml):
         "psd_small_sv_4x4": {
             "A": S_small.tolist(),
             "threshold": 1e-4,
-            "S_hi": S_small_hi.tolist(),
-            "S_lo": S_small_lo.tolist(),
-            "S_lo_inv": S_small_lo_inv.tolist(),
-            "default": msqrt_rec(S_small, threshold=1e-4),
-            "nullspace": msqrt_rec(S_small, nullspace=True, threshold=1e-4),
+            "S_hi": ms_small_def["RtR"],
+            "S_lo": ms_small_ns["RtR"],
+            "S_lo_inv": ms_small_nsi["RtR"],
+            "default": ms_small_def,
+            "nullspace": ms_small_ns,
             "nullspace_full": msqrt_rec(S_small, nullspace=True, full=True, threshold=1e-4),
-            "nullspace_inverse": msqrt_rec(S_small, nullspace=True, inverse=True, threshold=1e-4),
+            "nullspace_inverse": ms_small_nsi,
             "nullspace_full_inverse": msqrt_rec(
                 S_small, nullspace=True, full=True, inverse=True, threshold=1e-4
             ),
@@ -1994,6 +2007,7 @@ def _gen_la_tools_linalg(rng, sla, sml):
     b8 = rng.standard_normal(8)
     b12 = rng.standard_normal(12)
     B8 = rng.standard_normal((8, 3))
+    B8_1 = rng.standard_normal((8, 1))
     B6 = rng.standard_normal((6, 2))
     stationary_solve_cases = [
         {"name": nm, "r": r_v.tolist(), "b": b_v.tolist(),
@@ -2004,9 +2018,11 @@ def _gen_la_tools_linalg(rng, sla, sml):
             ("ar1_high_1d", r_ar1_hi, b12),
             ("ma2_1d", r_ma2, b8),
             ("ar1_2d", r_ar1_2d, B8),
+            ("ar1_2d_1col", r_ar1_2d, B8_1),
             ("ma2_extra_r_2d", r_ma2, B6),
             ("single_1d", np.array([], dtype=float), np.array([3.5])),
             ("single_2d", np.array([], dtype=float), np.array([[3.5, -1.25]])),
+            ("single_2d_1x1", np.array([], dtype=float), np.array([[3.5]])),
             ("n2_1d", np.array([0.5]), np.array([1.0, 2.0])),
         ]
     ]
@@ -2015,8 +2031,15 @@ def _gen_la_tools_linalg(rng, sla, sml):
     c_2x5 = np.array([[1.0, -1.0, 0.0, 0.0, 0.0], [0.0, 0.0, 1.0, 1.0, 1.0]])
     c_3x4 = np.array([[1.0, 0.0, 0.0, -1.0], [0.0, 1.0, 0.0, -1.0], [0.0, 0.0, 1.0, -1.0]])
     c_2x6 = rng.standard_normal((2, 6))
+    c_3x3 = np.eye(3)
     transf_constraints_cases = []
-    for nm, C in [("c_1x4", c_1x4), ("c_2x5", c_2x5), ("c_3x4", c_3x4), ("c_2x6_dense", c_2x6)]:
+    for nm, C in [
+        ("c_1x4", c_1x4),
+        ("c_2x5", c_2x5),
+        ("c_3x4", c_3x4),
+        ("c_2x6_dense", c_2x6),
+        ("c_3x3_full", c_3x3),
+    ]:
         T = sml.transf_constraints(C)
         transf_constraints_cases.append({
             "name": nm,
@@ -2062,19 +2085,28 @@ def _gen_la_tools_tools(rng, smt):
     A_wprop = np.array([[1.0, 2.0, 3.0, 4.0], [2.0, 4.0, 5.0, 6.0]])
     A_dtol = np.diag([10.0, 1.0, 1e-4, 0.0])
     A_corr = np.array([[1.0, 1.0 + 1e-3], [0.0, 1e-3], [1.0, 1.0]])
+    A_col_ip = np.array([[1.0, 1.0], [0.0, 1e-10]])
+    Q10, _ = np.linalg.qr(rng.standard_normal((10, 2)))
+    V10, _ = np.linalg.qr(rng.standard_normal((2, 2)))
+    A_t10 = Q10 @ np.diag([1.0, 1e-15]) @ V10.T
 
     matrix_rank_cases = [
         {
             "name": nm, "A": M.tolist(),
             "qr": int(smt.matrix_rank(M, method="qr")),
             "svd": int(smt.matrix_rank(M, method="svd")),
-            "ip": int(smt.matrix_rank(M, method="ip")),
+            # why: statsmodels' method="ip" drops all-zero columns and raises ValueError on an
+            # empty Gram matrix, whereas qstats returns exact rank 0.
+            "ip": 0 if not np.any(M) else int(smt.matrix_rank(M, method="ip")),
         }
         for nm, M in [
             ("full_6x4", A_full),
             ("collinear_8x4", A_r2),
             ("zero_col0_5x3", A_zcol0),
             ("wide_3x6", A_wide),
+            ("zero_3x2", A_zero),
+            ("collinear_1e10", A_col_ip),
+            ("tall_10x2_1e15", A_t10),
         ]
     ]
     matrix_rank_tol_cases = [
@@ -2114,6 +2146,8 @@ def _gen_la_tools_tools(rng, smt):
         ("collinear_8x4_r1", A_r2, 1),
         ("wide_3x6", A_wide, None),
         ("rank1_4x3", A_r1, None),
+        ("diag_1_7e16", A_ns, None),
+        ("tall_10x2_1e15", A_t10, None),
     ]:
         U = smt.fullrank(M, r=r_arg)
         fullrank_cases.append({
@@ -2129,6 +2163,10 @@ def _gen_la_tools_tools(rng, smt):
     D_full = rng.standard_normal((8, 3))
     X_e2 = rng.standard_normal((10, 2))
     D_r2 = np.column_stack([X_e2, X_e2[:, 0] + X_e2[:, 1], 2.0 * X_e2[:, 0] - X_e2[:, 1]])
+    D_wide = np.array([[1.0, 0.0, 1.0, 0.0], [0.0, 1.0, 0.0, 1.0]])
+    U_ill, _ = np.linalg.qr(rng.standard_normal((4, 3)))
+    V_ill, _ = np.linalg.qr(rng.standard_normal((3, 3)))
+    D_ill = U_ill[:, :2] @ np.diag([1.0, 1e-8]) @ V_ill[:, :2].T
     isestimable_cases = [
         {"name": nm, "C": C_v.tolist(), "D": D_v.tolist(),
          "expected": bool(smt.isestimable(C_v, D_v))}
@@ -2143,6 +2181,10 @@ def _gen_la_tools_tools(rng, smt):
             ("full_2d_true", np.array([[1.0, 0.0, 0.0], [0.0, 1.0, -1.0]]), D_full),
             ("rdef4_1d_true", np.array([1.0, 1.0, 2.0, 1.0]), D_r2),
             ("rdef4_1d_false", np.array([0.0, 0.0, 1.0, 0.0]), D_r2),
+            ("wide_2x4_true", np.array([1.0, 1.0, 1.0, 1.0]), D_wide),
+            ("wide_2x4_false", np.array([1.0, 0.0, 0.0, 0.0]), D_wide),
+            ("ill_rdef_true", V_ill[:, 1], D_ill),
+            ("ill_rdef_false", V_ill[:, 2], D_ill),
         ]
     ]
     return (
