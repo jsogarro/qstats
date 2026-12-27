@@ -15,9 +15,11 @@
   da:$[d~enlist "/";"";d];
   a:$[("/"=first d) or d like "./*";da;"./",da];
   if[count m:where not -11h=type each key each hsym `$a,/:"/",/:ms;'(da,"/",ms first m),". OS reports: No such file or directory"];
-  if[not any d in " \t\n\r";:ld a,/:"/",/:ms];
+  pq:99h=type @[value;".z.v";0];
+  if[(not any d in "\t\n\r") and (not " " in d) or pq and not (d,"/") like "* /*";:ld a,/:"/",/:ms];
   o:system "cd";
   if[any (d,o) in "\t\n\r";'($[any d in "\t\n\r";d;o])," (control whitespace in path)"];
+  if[pq and ((d,"/.") like "* /*") or (o,"/.") like "* /*";'($[(d,"/.") like "* /*";d;o])," (trailing space in path)"];
   cd:{system "cd ",($["/"=first x;"";"./"]),($[x~enlist "/";"";x]),"/."};
   cd d;
   r:@[{x y;`ok}[ld];ms;{x}];

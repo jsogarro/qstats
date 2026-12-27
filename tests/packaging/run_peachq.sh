@@ -42,7 +42,7 @@ check_val(){
 tab_mod=$(printf '%s/mod\ttab' "$T")
 tab_cwd=$(printf '%s/caller\ttab' "$T")
 mkdir -p "$T/mod/qstats" "$T/mod sp/qstats" "$tab_mod/qstats" \
-  "$T/broken/qstats" "$T/broken sp/qstats" "$T/missing/qstats" "$T/other" "$tab_cwd" || exit 1
+  "$T/broken/qstats" "$T/broken sp/qstats" "$T/missing/qstats" "$T/other" "$T/trail " "$tab_cwd" || exit 1
 for d in "$T/mod/qstats" "$T/mod sp/qstats" "$tab_mod/qstats" "$T/broken/qstats" "$T/broken sp/qstats"; do
   cp -R "$W/src" "$d/" || exit 1
   cp "$W/init.q" "$d/" || exit 1
@@ -77,6 +77,11 @@ check_exact "use\`qstats preserves pre-existing QSTATS_QUIET=yes" "$T/other" "US
 
 check_exact "use\`qstats works with space in QPATH and preserves cwd" "$T/other" "USE SMOKE OK" \
   env QPATH="$T/mod sp" "$PQ" "$T/use_smoke.q"
+
+check_exact "use\`qstats works with space in QPATH from trailing-space cwd and preserves cwd" "$T/trail " "USE SMOKE OK" \
+  env QPATH="$T/mod sp" "$PQ" "$T/use_smoke.q"
+pq_ghost=OK; [ -e "$T/trail" ] && pq_ghost="FAIL ghost=$T/trail exists"
+check_val "use\`qstats from trailing-space cwd creates no ghost directory" "^OK$" "$pq_ghost"
 
 # Trailing-space QPATH entries (e.g. "$T/mod_trail ") fail inside PeachQ 0.94's
 # built-in .Q.i.load before init.q runs because `system "l .../mod_trail /qstats/init.q"`
@@ -124,13 +129,19 @@ check_exact "use\`qstats rejects tab in QPATH and preserves cwd and QSTATS_QUIET
 check_exact "use\`qstats from caller cwd with tab succeeds with space-free QPATH" "$tab_cwd" "USE SMOKE OK" \
   env QPATH="$T/mod" "$PQ" "$T/use_smoke.q"
 
-check_exact "use\`qstats from caller cwd with tab rejects space-containing QPATH and preserves cwd and QSTATS_QUIET" "$tab_cwd" "TAB OK" \
-  env QSTATS_QUIET=0 QPATH="$T/mod sp" "$PQ" "$T/tab_use.q"
+check_exact "use\`qstats from caller cwd with tab succeeds with space-containing QPATH and preserves cwd" "$tab_cwd" "USE SMOKE OK" \
+  env QSTATS_QUIET=0 QPATH="$T/mod sp" "$PQ" "$T/use_smoke.q"
 
 echo "== PeachQ src/load.q quiet load"
 printf '.t.cwd:system "cd";\n.t.ns0:key `;\n\\l %s/mod/qstats/src/load.q\n\\l %s\n' "$T" "$T/smoke.q" > "$T/pq_load.q"
 check_exact "PeachQ src/load.q from unrelated dir with QSTATS_QUIET=1 prints no banner" "$T/other" "SMOKE OK" \
   env QSTATS_QUIET=1 "$PQ" "$T/pq_load.q"
+
+printf '.t.cwd:system "cd";\n.t.ns0:key `;\n\\l %s/mod sp/qstats/src/load.q\n\\l %s\n' "$T" "$T/smoke.q" > "$T/pq_load_sp.q"
+check_exact "PeachQ src/load.q from space path with trailing-space cwd preserves cwd" "$T/trail " "SMOKE OK" \
+  env QSTATS_QUIET=1 "$PQ" "$T/pq_load_sp.q"
+pq_load_ghost=OK; [ -e "$T/trail" ] && pq_load_ghost="FAIL ghost=$T/trail exists"
+check_val "PeachQ src/load.q from trailing-space cwd creates no ghost directory" "^OK$" "$pq_load_ghost"
 
 banner_out=$(cd "$T/other" && "$PQ" "$T/pq_load.q" </dev/null 2>&1); banner_rc=$?
 banner_ok="FAIL rc=$banner_rc"

@@ -8,7 +8,7 @@
   s:da,"/src";
   f:s,"/load.q";
   / Stat before \l so a missing file fails instead of falling back to QHOME.
-  if[not -11h=type key hsym `$f;'(s,"/load.q"),". OS reports: No such file or directory"];
+  if[not -11h=type key hsym `$f;'f,". OS reports: No such file or directory"];
   / Inside .m / .m.*, src/load.q suppresses the banner itself so OS environ is
   / untouched; outside a module context, scope QSTATS_QUIET strictly around \l.
   ld:{[t]
@@ -20,10 +20,12 @@
     if[mut;setenv[`QSTATS_QUIET;q0]];
     r
    };
-  r:$[not any s in " \t\n\r";
+  pq:99h=type @[value;".z.v";0];
+  r:$[(not any s in "\t\n\r") and (not " " in s) or pq and not s like "* /*";
     ld f;
     [o:system "cd";
      if[any (s,o) in "\t\n\r";'($[any s in "\t\n\r";s;o])," (control whitespace in path)"];
+     if[pq and ((s,"/.") like "* /*") or (o,"/.") like "* /*";'($[(s,"/.") like "* /*";s;o])," (trailing space in path)"];
      / Trailing /. stops \cd from trimming trailing spaces and creating a ghost dir.
      cd:{system "cd ",($["/"=first x;"";"./"]),($[x~enlist "/";"";x]),"/."};
      cd s;
