@@ -4,6 +4,17 @@ All notable changes to qstats are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `src/optimize.q` (namespace `.opt`, registered in `src/load.q` and included in the single-file bundle):
+  - Numerical differentiation (`statsmodels.tools.numdiff` parity): `.opt.approx_fprime[f; x; opts]`, `.opt.grad[f; x]`, `.opt.approx_hess1[f; x; opts]`, `.opt.approx_hess2[f; x; opts]`, `.opt.approx_hess3[f; x; opts]`, `.opt.hess[f; x]`.
+  - 1D root-finding and bounded minimisation (`scipy.optimize` / `statsmodels.tools.rootfinding` parity): `.opt.brent[f; lo; hi; opts]`, `.opt.brentq_expanding[f; opts]`, `.opt.min1[f; lo; hi; opts]`.
+- `.special.erf`, `.special.erfc`, `.special.erfinv`, and `.special.erfcinv`: Cody (1969) piecewise rational Chebyshev error functions (sharing one core implementation with `.dist.pnorm`) and Halley / log-`erfcx`-refined inverse error functions; tightened `.special.gammainc_series` and `.special.gammainc_cf` convergence tolerance to `1e-15`.
+- `.dist.qnorm` refined via `.special.erfcinv` with strict finite-scalar `mu`/`sigma` and `(0, 1)` `p` validation (matching `scipy.stats.norm.ppf` within `1e-12` relative error across `(0, 1)`, including `p = 0.025` and extreme tails down to `1e-300`, and returning `` `float$() `` on empty input).
+- `.la.qr`, `.la.qr_full`, `.la.solve_tri`, `.la.solve_tri_lower`, `.la.chol`, `.la.logdet`, `.la.eigh`, `.la.svd`, `.la.lstsq`, `.la.lstsq_rcond`, `.la.pinv`, and `.la.rank`: scale-normalized thin/full Householder QR, 1-D/2-D triangular solvers, symmetry-validated Cholesky factorization and log-determinant, symmetric eigendecomposition (sharing cyclic Jacobi core with `.la.eigen_jacobi`), QR-preconditioned one-sided Jacobi thin SVD (with `.la.cond` delegating to `.la.svd`), rank-aware minimum-norm least squares (default `max(m, n) * eps` and explicit `rcond` cutoffs), Moore-Penrose pseudoinverse, and numerical matrix rank.
+
 ## [1.1.1] — 2026-12-25
 
 ### Fixed

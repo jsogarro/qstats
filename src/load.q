@@ -10,7 +10,7 @@
 / directly when the path has no whitespace, and use anchored \cd only when
 / spaces are present.
 {[p]
-  ms:("linalg.q";"special.q";"distributions.q";"descriptive.q";"tests.q";"diagnostics.q"); ld:{system each "l ",/:x};
+  ms:("linalg.q";"special.q";"distributions.q";"descriptive.q";"tests.q";"diagnostics.q";"optimize.q"); ld:{system each "l ",/:x};
   d:$[(10h=type p) and 0<count p;{$[count x;x;enlist "/"]} 1_string first ` vs hsym `$$["/"=first p;p;"./",p];"src"];
   da:$[d~enlist "/";"";d];
   a:$[("/"=first d) or d like "./*";da;"./",da];
@@ -27,11 +27,12 @@
 
 if[not {(0<count x) and not x~enlist "0"} getenv `QSTATS_QUIET;
   -1 "";
-  -1 "qstats loaded. Namespaces: .special .dist .la .desc .htest .lm .diag";
+  -1 "qstats loaded. Namespaces: .special .dist .la .desc .htest .lm .diag .opt";
   -1 "  Special functions:";
   -1 "    .special.lgamma[z]          — log-gamma function";
   -1 "    .special.betainc[x;a;b]     — regularized incomplete beta";
   -1 "    .special.gammainc[a;x]      — regularized incomplete gamma";
+  -1 "    .special.{erf,erfc,erfinv,erfcinv}";
   -1 "  Distributions (PDF/PMF, CDF, quantile, random):";
   -1 "    .dist.{d|p|q|r}norm         — normal distribution";
   -1 "    .dist.{d|p|q|r}chisq        — chi-squared distribution";
@@ -46,7 +47,9 @@ if[not {(0<count x) and not x~enlist "0"} getenv `QSTATS_QUIET;
   -1 "  Linear algebra:";
   -1 "    .la.{diag,diag_matrix,trace,det,solve}";
   -1 "    .la.{crossprod,outer,eye,is_symmetric}";
-  -1 "    .la.{cond,power_iter,eigen_jacobi}";
+  -1 "    .la.{cond,power_iter,eigen_jacobi,eigh}";
+  -1 "    .la.{qr,qr_full,solve_tri,solve_tri_lower,chol,logdet}";
+  -1 "    .la.{svd,lstsq,lstsq_rcond,pinv,rank}";
   -1 "  Descriptive statistics:";
   -1 "    .desc.{mean,median,mode,trimmed_mean}";
   -1 "    .desc.{var,sd,iqr,mad,cv}";
@@ -67,4 +70,7 @@ if[not {(0<count x) and not x~enlist "0"} getenv `QSTATS_QUIET;
   -1 "    .diag.{durbin_watson,durbin_watson_alt} (default alt: greater)";
   -1 "    .diag.{breusch_pagan,white_test,jarque_bera}";
   -1 "    .diag.{rsquared,aic,bic,residual_data}";
+  -1 "  Optimisation & numerical differentiation:";
+  -1 "    .opt.{approx_fprime,grad,approx_hess1,approx_hess2,approx_hess3,hess}";
+  -1 "    .opt.{brent,brentq_expanding,min1}";
   -1 ""];

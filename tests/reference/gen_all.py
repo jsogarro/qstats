@@ -1381,6 +1381,546 @@ def gen_dist_extra():
     print(f"  dist_extra.json: {n_groups} groups across {n_dists} distributions")
 
 
+def _numdiff_scalar_bundle(nd, fn, x_list, eps_custom=None):
+    xv = np.array(x_list, dtype=float)
+    h1, g1 = nd.approx_hess1(xv, fn, return_grad=True)
+    h2, g2 = nd.approx_hess2(xv, fn, return_grad=True)
+    h3 = nd.approx_hess3(xv, fn)
+    entry = {
+        "x": x_list,
+        "fprime_fwd": np.atleast_1d(nd.approx_fprime(xv, fn, centered=False)).ravel().tolist(),
+        "fprime_ctr": np.atleast_1d(nd.approx_fprime(xv, fn, centered=True)).ravel().tolist(),
+        "hess1": h1.tolist(),
+        "hess1_grad": g1.tolist(),
+        "hess2": h2.tolist(),
+        "hess2_grad": g2.tolist(),
+        "hess3": h3.tolist(),
+    }
+    if eps_custom is not None:
+        entry["eps_custom"] = eps_custom
+        entry["fprime_fwd_eps"] = np.atleast_1d(
+            nd.approx_fprime(xv, fn, epsilon=eps_custom, centered=False)
+        ).ravel().tolist()
+        entry["fprime_ctr_eps"] = np.atleast_1d(
+            nd.approx_fprime(xv, fn, epsilon=eps_custom, centered=True)
+        ).ravel().tolist()
+        entry["hess1_eps"] = nd.approx_hess1(xv, fn, epsilon=eps_custom).tolist()
+        entry["hess2_eps"] = nd.approx_hess2(xv, fn, epsilon=eps_custom).tolist()
+        entry["hess3_eps"] = nd.approx_hess3(xv, fn, epsilon=eps_custom).tolist()
+    return entry
+
+
+def _make_logit_fixture():
+    logit_X_rows = [
+        [1.0, math.sin(i * 0.45), math.cos(i * 0.30) - 0.25]
+        for i in range(1, 21)
+    ]
+    logit_X = np.array(logit_X_rows, dtype=float)
+    logit_y_list = [
+        1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0,
+        0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0,
+    ]
+    logit_y = np.array(logit_y_list, dtype=float)
+
+    def f_logit(beta):
+        eta = logit_X @ np.asarray(beta, dtype=float)
+        return float(np.sum(np.log(1.0 + np.exp(eta)) - logit_y * eta))
+
+    def logit_exact(beta):
+        eta = logit_X @ np.asarray(beta, dtype=float)
+        p = 1.0 / (1.0 + np.exp(-eta))
+        grad = logit_X.T @ (p - logit_y)
+        hess = (logit_X.T * (p * (1.0 - p))) @ logit_X
+        return grad.tolist(), hess.tolist()
+
+    return logit_X, logit_y, f_logit, logit_exact
+
+
+def _gen_numdiff_cases():
+    import statsmodels.tools.numdiff as nd
+
+    quad_A = np.array([[4.0, 1.0, -2.0], [1.0, 3.0, 0.5], [-2.0, 0.5, 5.0]])
+    quad_b = np.array([1.0, -2.0, 3.0])
+    quad_c = 7.0
+
+    def f_quad(x):
+        xv = [float(v) for v in x]
+        s = sum(
+            xv[i] * sum(float(quad_A[i, j]) * xv[j] for j in range(3))
+            for i in range(3)
+        )
+        bx = sum(float(quad_b[i]) * xv[i] for i in range(3))
+        return float((0.5 * s - bx) + quad_c)
+
+    def f_rosen(x):
+        xv = np.asarray(x, dtype=float)
+        return float((1.0 - xv[0]) ** 2 + 100.0 * (xv[1] - xv[0] ** 2) ** 2)
+
+    logit_X, logit_y, f_logit, _logit_exact = _make_logit_fixture()
+
+    def f_vec(x):
+        xv = np.asarray(x, dtype=float)
+        return np.array([
+            xv[0] ** 2 + xv[1] * xv[2],
+            math.sin(xv[0]) * math.exp(xv[1]) - xv[2],
+            xv[0] * (xv[1] ** 2) + math.cos(xv[2]),
+            xv[0] - 2.0 * xv[1] + 3.0 * xv[2],
+        ])
+
+    def f_vec_poly(x):
+        xv = np.asarray(x, dtype=float)
+        return np.array([
+            xv[0] ** 2 + xv[1] * xv[2],
+            xv[0] * xv[1] - 2.0 * xv[2] ** 2,
+            xv[0] * (xv[1] ** 2) + xv[2] ** 3,
+            xv[0] - 2.0 * xv[1] + 3.0 * xv[2],
+        ])
+
+    def f_vec_2x4(x):
+        xv = [float(v) for v in x]
+        return np.array([
+            xv[0] ** 2 + 2.0 * xv[1] * xv[2] - xv[3],
+            xv[0] * xv[3] - xv[1] ** 2 + 3.0 * xv[2] * xv[3],
+        ])
+
+    def f_vec1(x):
+        x0 = float(np.asarray(x, dtype=float)[0])
+        return np.array([x0 ** 2, math.sin(x0), math.exp(x0)])
+
+    def f_scalar1(x):
+        x0 = float(np.asarray(x, dtype=float)[0])
+        return float(x0 ** 3 - 2.0 * x0)
+
+    g_pt, h_pt = _logit_exact([0.1, -0.3, 0.5])
+    g_zero, h_zero = _logit_exact([0.0, 0.0, 0.0])
+    g_large, h_large = _logit_exact([1.2, -1.5, 2.0])
+    jx = np.array([0.7, -0.4, 1.2])
+    jx4 = np.array([0.5, -1.2, 0.3, 2.0])
+    eps4 = [1e-4, 2e-4, 5e-5, 1e-3]
+    return {
+        "quad_params": {"A": quad_A.tolist(), "b": quad_b.tolist(), "c": quad_c},
+        "logit_data": {"X": logit_X.tolist(), "y": logit_y.tolist()},
+        "quad_pt": _numdiff_scalar_bundle(nd, f_quad, [1.5, -0.5, 2.0], eps_custom=1e-4),
+        "quad_zero": _numdiff_scalar_bundle(
+            nd, f_quad, [0.0, 0.0, 0.0], eps_custom=[1e-4, 2e-4, 5e-5]
+        ),
+        "quad_small_x": _numdiff_scalar_bundle(nd, f_quad, [0.02, -0.03, 0.5], eps_custom=1e-4),
+        "rosen_off": _numdiff_scalar_bundle(nd, f_rosen, [-1.2, 1.0]),
+        "rosen_min": _numdiff_scalar_bundle(nd, f_rosen, [1.0, 1.0]),
+        "logit_pt": {
+            **_numdiff_scalar_bundle(nd, f_logit, [0.1, -0.3, 0.5], eps_custom=1e-3),
+            "grad_exact": g_pt,
+            "hess_exact": h_pt,
+        },
+        "logit_zero": {
+            **_numdiff_scalar_bundle(nd, f_logit, [0.0, 0.0, 0.0], eps_custom=1e-3),
+            "grad_exact": g_zero,
+            "hess_exact": h_zero,
+        },
+        "logit_large": {
+            **_numdiff_scalar_bundle(nd, f_logit, [1.2, -1.5, 2.0], eps_custom=1e-3),
+            "grad_exact": g_large,
+            "hess_exact": h_large,
+        },
+        "scalar_1d": _numdiff_scalar_bundle(nd, f_scalar1, [1.5], eps_custom=1e-3),
+        "jacobian_poly": {
+            "x": [0.7, -0.4, 1.2],
+            "fwd": nd.approx_fprime(jx, f_vec_poly, centered=False).tolist(),
+            "ctr": nd.approx_fprime(jx, f_vec_poly, centered=True).tolist(),
+        },
+        "jacobian_4x3": {
+            "x": [0.7, -0.4, 1.2],
+            "fwd": nd.approx_fprime(jx, f_vec, centered=False).tolist(),
+            "ctr": nd.approx_fprime(jx, f_vec, centered=True).tolist(),
+            "eps": 1e-5,
+            "fwd_eps": nd.approx_fprime(jx, f_vec, epsilon=1e-5, centered=False).tolist(),
+            "ctr_eps": nd.approx_fprime(jx, f_vec, epsilon=1e-5, centered=True).tolist(),
+        },
+        "jacobian_2x4": {
+            "x": jx4.tolist(),
+            "fwd": nd.approx_fprime(jx4, f_vec_2x4, centered=False).tolist(),
+            "ctr": nd.approx_fprime(jx4, f_vec_2x4, centered=True).tolist(),
+            "eps": eps4,
+            "fwd_eps": nd.approx_fprime(jx4, f_vec_2x4, epsilon=eps4, centered=False).tolist(),
+            "ctr_eps": nd.approx_fprime(jx4, f_vec_2x4, epsilon=eps4, centered=True).tolist(),
+        },
+        "jacobian_3x1": {
+            "x": [0.8],
+            "fwd": nd.approx_fprime(np.array([0.8]), f_vec1, centered=False).tolist(),
+            "ctr": nd.approx_fprime(np.array([0.8]), f_vec1, centered=True).tolist(),
+            "eps": 1e-4,
+            "fwd_eps": nd.approx_fprime(np.array([0.8]), f_vec1, epsilon=1e-4, centered=False).tolist(),
+            "ctr_eps": nd.approx_fprime(np.array([0.8]), f_vec1, epsilon=1e-4, centered=True).tolist(),
+        },
+    }
+
+
+def _gen_brent_cases():
+    import scipy.optimize as opt
+
+    brent_specs = [
+        ("cubic", lambda x: x ** 3 - x - 2.0, 1.0, 2.0),
+        ("trig", lambda x: math.cos(x) - x, 0.0, 1.0),
+        ("exp_shift", lambda x: math.exp(x) - 5.0, 0.0, 3.0),
+        ("reversed_bracket", lambda x: 3.0 - x ** 2, 3.0, 1.0),
+        ("endpoint_lo", lambda x: x - 2.0, 2.0, 5.0),
+        ("endpoint_hi", lambda x: x - 2.0, 0.0, 2.0),
+        ("near_zero", lambda x: math.sin(x) + 0.5 * x - 1e-7, -1.0, 1.0),
+        ("large_root", lambda x: x - 12345.6789, 0.0, 20000.0),
+        ("steep_exp", lambda x: math.exp(10.0 * x) - 100.0, 0.0, 1.0),
+    ]
+    cases = []
+    for name, fn, lo, hi in brent_specs:
+        root, res = opt.brentq(fn, lo, hi, xtol=1e-12, maxiter=100, full_output=True)
+        cases.append({
+            "name": name,
+            "lo": lo,
+            "hi": hi,
+            "x": float(root),
+            "fval": float(fn(root)),
+            "converged": bool(res.converged),
+            "iterations": int(res.iterations),
+        })
+    return cases
+
+
+def _gen_brentq_expanding_cases():
+    import statsmodels.tools.rootfinding as rf
+
+    bqe_specs = [
+        ("inc_pos", lambda x: x - 25.5, {}),
+        ("inc_neg", lambda x: x + 42.75, {}),
+        ("dec_pos", lambda x: 18.25 - x, {}),
+        ("dec_neg", lambda x: -33.5 - x, {}),
+        ("fixed_low_log", lambda x: math.log(x) - 3.5, {"low": 0.1, "start_upp": 2.0}),
+        ("fixed_upp_exp", lambda x: math.exp(x) - 0.001, {"upp": 0.0, "start_low": -1.0}),
+        ("explicit_dec", lambda x: 100.0 - x ** 3, {"increasing": False, "xtol": 1e-8}),
+        ("symmetric_zero", lambda x: x ** 2 - 9.0, {}),
+        ("custom_factor", lambda x: x - 500.25, {"factor": 2.0, "xtol": 1e-10}),
+        ("both_bounds", lambda x: x ** 3 - 8.0, {"low": 0.0, "upp": 5.0, "xtol": 1e-10}),
+    ]
+    cases = []
+    for name, fn, kwargs in bqe_specs:
+        val, info = rf.brentq_expanding(fn, full_output=True, **kwargs)
+        cases.append({
+            "name": name,
+            "opts": kwargs,
+            "x": float(val),
+            "fval": float(fn(val)),
+            "converged": bool(info.converged),
+            "iterations_expand": int(info.iterations_expand),
+            "start_bounds": [float(info.start_bounds[0]), float(info.start_bounds[1])],
+            "brentq_bounds": [float(info.brentq_bounds[0]), float(info.brentq_bounds[1])],
+            "increasing": None if info.increasing is None else bool(info.increasing),
+        })
+    return cases
+
+
+def _gen_min1_cases():
+    import scipy.optimize as opt
+
+    min1_specs = [
+        ("quad_interior", lambda x: (x - 2.3) ** 2 + 1.0, 0.0, 5.0),
+        ("trig_unimodal", lambda x: -math.sin(x), 0.0, math.pi),
+        ("skewed_exp", lambda x: math.exp(x) - 3.0 * x, -2.0, 4.0),
+        ("skewed_log", lambda x: x * math.log(x) - x, 0.05, 5.0),
+        ("boundary_left", lambda x: (x + 2.0) ** 2, 0.0, 5.0),
+        ("boundary_right", lambda x: (x - 10.0) ** 2, 0.0, 5.0),
+        ("steep_asym", lambda x: (x - 1.7) ** 2 + 0.1 * math.exp(2.0 * x), -1.0, 3.0),
+        ("narrow_sym", lambda x: math.cos(x) + 0.5 * x ** 2, -0.5, 0.5),
+    ]
+    cases = []
+    for name, fn, lo, hi in min1_specs:
+        res = opt.minimize_scalar(
+            fn, bounds=(lo, hi), method="bounded", options={"xatol": 1e-8, "maxiter": 500}
+        )
+        cases.append({
+            "name": name,
+            "lo": lo,
+            "hi": hi,
+            "x": float(res.x),
+            "fval": float(res.fun),
+            "converged": bool(res.success),
+            "iterations": int(res.nit),
+        })
+    return cases
+
+
+def gen_numdiff_root():
+    """Generate reference values for numerical differentiation and 1D root/min."""
+    nd_cases = _gen_numdiff_cases()
+    n_nd = sum(1 for k in nd_cases if k not in ("quad_params", "logit_data"))
+    brent_cases = _gen_brent_cases()
+    bqe_cases = _gen_brentq_expanding_cases()
+    min1_cases = _gen_min1_cases()
+    data = {
+        "numdiff": nd_cases,
+        "brent": brent_cases,
+        "brentq_expanding": bqe_cases,
+        "min1": min1_cases,
+    }
+    _write_json("numdiff_root.json", data)
+    sys.stdout.write(
+        f"  numdiff_root.json: {len(brent_cases)} brent, "
+        f"{len(bqe_cases)} brentq_expanding, {len(min1_cases)} min1, {n_nd} numdiff cases\n"
+    )
+
+
+def _erfcinv_ref(v):
+    # SciPy's erfcinv computes ndtri(0.5*v), which underflows/rounds subnormal v (< DBL_MIN).
+    if 0.0 < v < np.finfo(float).tiny:
+        import scipy.optimize as opt
+        ly = float(np.log(v))
+        return float(opt.brentq(lambda x: float(np.log(sp.erfcx(x))) - x * x - ly, 25.0, 28.0, xtol=1e-15, rtol=1e-15))
+    return float(sp.erfcinv(v))
+
+
+def _gen_la_core_special():
+    x_grid = np.linspace(-8.0, 8.0, 33).tolist()
+    x_seams = [-26.0, -10.0, -5.0, -4.0001, -3.9999, -0.4688, -0.4687,
+               -1e-6, 0.0, 1e-6, 0.4687, 0.4688, 3.9999, 4.0001, 5.0, 10.0, 26.0]
+    y_erfinv = [-1.0 + 2.0**-53, -1.0 + 1e-15, -0.9999999999, -0.9999, -0.99, -0.95151, -0.95149,
+                -0.9, -0.7501, -0.75, -0.7499, -0.5, -0.1, -1e-6, 0.0, 1e-6,
+                0.1, 0.5, 0.7499, 0.75, 0.7501, 0.9, 0.95149, 0.95151, 0.99,
+                0.9999, 0.9999999999, 1.0 - 1e-15, 1.0 - 2.0**-53]
+    y_erfcinv = [5e-324, 1e-323, 1e-315, 1e-300, 1e-100, 1e-30, 1e-15, 1e-8, 1e-4, 0.01,
+                 0.04849, 0.04851, 0.05, 0.1, 0.2499, 0.25, 0.2501, 0.5, 0.75,
+                 1.0, 1.25, 1.5, 1.7499, 1.75, 1.7501, 1.9, 1.95, 1.95149,
+                 1.95151, 1.99, 1.9999, 2.0 - 1e-8, 2.0 - 1e-12, 2.0 - 1e-15, 2.0 - 2.0**-52]
+    p_qnorm = [5e-324, 1e-320, 1e-300, 1e-100, 1e-15, 1e-12, 1e-8, 1e-4, 0.001, 0.01,
+               0.02424, 0.02426, 0.025, 0.05, 0.25, 0.5 - 2.0**-53, 0.5, 0.5 + 2.0**-53,
+               0.75, 0.95, 0.975, 0.97574, 0.97576, 0.99, 0.999, 1.0 - 1e-4,
+               1.0 - 1e-8, 1.0 - 1e-12, 1.0 - 1e-15, 1.0 - 2.0**-53]
+    return {
+        "grid_33": {
+            "x": x_grid,
+            "erf": [float(sp.erf(v)) for v in x_grid],
+            "erfc": [float(sp.erfc(v)) for v in x_grid],
+            "pnorm": [float(st.norm.cdf(v)) for v in x_grid],
+        },
+        "pnorm_z14757": {
+            "z": 1.4757,
+            "cdf": float(st.norm.cdf(1.4757)),
+            "two_sided": float(2.0 * st.norm.sf(1.4757)),
+        },
+        "seams": {
+            "x": x_seams,
+            "erf": [float(sp.erf(v)) for v in x_seams],
+            "erfc": [float(sp.erfc(v)) for v in x_seams],
+        },
+        "erfinv": {"y": y_erfinv, "x": [float(sp.erfinv(v)) for v in y_erfinv]},
+        "erfcinv": {"y": y_erfcinv, "x": [_erfcinv_ref(v) for v in y_erfcinv]},
+        "qnorm_refined": {"p": p_qnorm, "z": [float(st.norm.ppf(p)) for p in p_qnorm]},
+    }
+
+
+def _gen_la_core_qr_tri(rng, ctx):
+    X_long, H6, b6, sla = ctx["X_long"], ctx["H6"], ctx["b6"], ctx["sla"]
+    A_tall = rng.standard_normal((8, 4))
+    A_sq = rng.standard_normal((5, 5))
+    A_wide = rng.standard_normal((4, 7))
+    A_rdef = rng.standard_normal((6, 3))
+    A_rdef = np.column_stack([A_rdef, A_rdef[:, 0] + 2.0 * A_rdef[:, 1]])
+    qr_cases = [
+        {"name": nm, "A": M.tolist(), "m": int(M.shape[0]), "n": int(M.shape[1])}
+        for nm, M in [
+            ("tall_8x4", A_tall),
+            ("square_5x5", A_sq),
+            ("wide_4x7", A_wide),
+            ("longley_16x7", X_long),
+            ("rank_def_6x4", A_rdef),
+        ]
+    ]
+    R5 = np.triu(rng.standard_normal((5, 5)))
+    np.fill_diagonal(R5, np.sign(np.diag(R5) + 1e-3) * (1.0 + np.abs(np.diag(R5))))
+    L5 = R5.T.copy()
+    b5 = rng.standard_normal(5)
+    B5 = rng.standard_normal((5, 3))
+    LH6 = np.linalg.cholesky(H6)
+    RH6 = LH6.T.copy()
+    solve_tri_cases = {
+        "upper_5x5_vec": {
+            "R": R5.tolist(), "b": b5.tolist(),
+            "x": sla.solve_triangular(R5, b5, lower=False).tolist(),
+        },
+        "upper_5x5_mat": {
+            "R": R5.tolist(), "B": B5.tolist(),
+            "X": sla.solve_triangular(R5, B5, lower=False).tolist(),
+        },
+        "lower_5x5_vec": {
+            "L": L5.tolist(), "b": b5.tolist(),
+            "x": sla.solve_triangular(L5, b5, lower=True).tolist(),
+        },
+        "lower_5x5_mat": {
+            "L": L5.tolist(), "B": B5.tolist(),
+            "X": sla.solve_triangular(L5, B5, lower=True).tolist(),
+        },
+        "hilbert6_lower": {
+            "L": LH6.tolist(), "b": b6.tolist(),
+            "x": sla.solve_triangular(LH6, b6, lower=True).tolist(),
+        },
+        "hilbert6_upper": {
+            "R": RH6.tolist(), "b": b6.tolist(),
+            "x": sla.solve_triangular(RH6, b6, lower=False).tolist(),
+        },
+    }
+    return A_tall, qr_cases, solve_tri_cases
+
+
+def _gen_la_core_spd(rng, H6):
+    def make_spd(n):
+        G = rng.standard_normal((n, n))
+        return G @ G.T + 0.5 * np.eye(n)
+
+    spd_cases = [
+        {
+            "name": nm,
+            "A": M.tolist(),
+            "chol": np.linalg.cholesky(M).tolist(),
+            "logdet": float(np.linalg.slogdet(M)[1]),
+            "eigh_values": np.linalg.eigvalsh(M).tolist(),
+            "det": float(np.linalg.det(M)),
+            "cond": float(np.linalg.cond(M)),
+        }
+        for nm, M in [
+            ("spd_4x4", make_spd(4)),
+            ("spd_8x8", make_spd(8)),
+            ("spd_20x20", make_spd(20)),
+            ("hilbert_6x6", H6),
+        ]
+    ]
+    G6 = rng.standard_normal((6, 6))
+    S6_indef = 0.5 * (G6 + G6.T)
+    Q6, _ = np.linalg.qr(rng.standard_normal((6, 6)))
+    S6_rep = Q6 @ np.diag([-3.0, -3.0, 0.0, 2.0, 2.0, 5.0]) @ Q6.T
+    S6_rep = 0.5 * (S6_rep + S6_rep.T)
+    eigh_extra = [
+        {"name": nm, "A": M.tolist(), "values": np.linalg.eigvalsh(M).tolist()}
+        for nm, M in [("indef_6x6", S6_indef), ("repeated_6x6", S6_rep)]
+    ]
+    return spd_cases, eigh_extra
+
+
+def _gen_la_core_svd_lstsq(rng, ctx):
+    X_long, y_long, H6, b6 = ctx["X_long"], ctx["y_long"], ctx["H6"], ctx["b6"]
+    A_tall, sm = ctx["A_tall"], ctx["sm"]
+    def lstsq_case(name, A, b):
+        x, _, rk, sv = np.linalg.lstsq(A, b, rcond=None)
+        rc = max(A.shape) * np.finfo(float).eps
+        return {
+            "name": name,
+            "A": A.tolist(),
+            "b": b.tolist(),
+            "x": x.tolist(),
+            "rank": int(rk),
+            "sv": sv.tolist(),
+            "pinv": np.linalg.pinv(A, rcond=rc).tolist(),
+            "matrix_rank": int(np.linalg.matrix_rank(A)),
+        }
+
+    X_c = rng.standard_normal((20, 3))
+    A_col = np.column_stack([X_c, 2.0 * X_c[:, 0] - X_c[:, 1]])
+    b_col = rng.standard_normal(20)
+    X_z = rng.standard_normal((12, 2))
+    A_zcol = np.column_stack([X_z[:, 0], np.zeros(12), X_z[:, 1]])
+    b_zcol = rng.standard_normal(12)
+    A_w58 = rng.standard_normal((5, 8))
+    b_w58 = rng.standard_normal(5)
+    A_r1 = np.outer([1.0, -2.0, 3.0, 0.5], [2.0, -1.0, 4.0])
+    b_r1 = np.array([1.0, 2.0, -1.0, 0.5])
+
+    lstsq_cases = [
+        lstsq_case("longley_16x7", X_long, y_long),
+        lstsq_case("collinear_20x4", A_col, b_col),
+        lstsq_case("zero_col_12x3", A_zcol, b_zcol),
+        lstsq_case("wide_5x8", A_w58, b_w58),
+        lstsq_case("rank1_4x3", A_r1, b_r1),
+        lstsq_case("hilbert_6x6", H6, b6),
+    ]
+
+    B_tall = rng.standard_normal((8, 2))
+    X_tall, _, rk_tall, sv_tall = np.linalg.lstsq(A_tall, B_tall, rcond=None)
+    lstsq_2d = {
+        "A": A_tall.tolist(),
+        "B": B_tall.tolist(),
+        "X": X_tall.tolist(),
+        "rank": int(rk_tall),
+        "sv": sv_tall.tolist(),
+    }
+
+    A_ns = np.diag([1.0, 7e-16])
+    b_ns = np.array([1.0, 1.0])
+    x_ns_np, _, rk_ns_np, sv_ns = np.linalg.lstsq(A_ns, b_ns, rcond=None)
+    x_ns_sm, _, rk_ns_sm, _ = np.linalg.lstsq(A_ns, b_ns, rcond=1e-15)
+    ols_ns = sm.OLS(b_ns, A_ns).fit()
+
+    U_ns, _ = np.linalg.qr(rng.standard_normal((4, 3)))
+    V_ns, _ = np.linalg.qr(rng.standard_normal((3, 3)))
+    A_ns_rot = U_ns @ np.diag([1.0, 0.5, 5e-11]) @ V_ns.T
+    b_ns_rot = rng.standard_normal(4)
+    x_rot_none, _, rk_rot_none, sv_rot = np.linalg.lstsq(A_ns_rot, b_ns_rot, rcond=None)
+    x_rot_1e10, _, rk_rot_1e10, _ = np.linalg.lstsq(A_ns_rot, b_ns_rot, rcond=1e-10)
+    x_rot_1e12, _, rk_rot_1e12, _ = np.linalg.lstsq(A_ns_rot, b_ns_rot, rcond=1e-12)
+
+    near_singular = {
+        "diag_1_7e16": {
+            "A": A_ns.tolist(),
+            "b": b_ns.tolist(),
+            "sv": sv_ns.tolist(),
+            "matrix_rank": int(np.linalg.matrix_rank(A_ns)),
+            "pinv": np.linalg.pinv(A_ns, rcond=max(A_ns.shape) * np.finfo(float).eps).tolist(),
+            "rcond_none": {"x": x_ns_np.tolist(), "rank": int(rk_ns_np)},
+            "rcond_1e15": {"x": x_ns_sm.tolist(), "rank": int(rk_ns_sm)},
+            "sm_ols_params": ols_ns.params.tolist(),
+        },
+        "rotated_4x3": {
+            "A": A_ns_rot.tolist(),
+            "b": b_ns_rot.tolist(),
+            "sv": sv_rot.tolist(),
+            "matrix_rank": int(np.linalg.matrix_rank(A_ns_rot)),
+            "rcond_none": {"x": x_rot_none.tolist(), "rank": int(rk_rot_none)},
+            "rcond_1e10": {"x": x_rot_1e10.tolist(), "rank": int(rk_rot_1e10)},
+            "rcond_1e12": {"x": x_rot_1e12.tolist(), "rank": int(rk_rot_1e12)},
+        },
+    }
+    return lstsq_cases, lstsq_2d, near_singular
+
+
+def gen_la_core():
+    """Generate reference values for parity Wave 1: .la core and .special erf/erfc substrate."""
+    import scipy.linalg as sla
+    import statsmodels.api as sm
+
+    rng = np.random.default_rng(202601)
+    longley = sm.datasets.longley.load()
+    X_long = sm.add_constant(np.asarray(longley.exog, dtype=float))
+    y_long = np.asarray(longley.endog, dtype=float)
+    H6 = sla.hilbert(6)
+    b6 = np.array([1.0, -2.0, 3.0, -1.0, 0.5, 2.0])
+
+    ctx = {"X_long": X_long, "y_long": y_long, "H6": H6, "b6": b6, "sla": sla, "sm": sm}
+    special_erf = _gen_la_core_special()
+    A_tall, qr_cases, solve_tri_cases = _gen_la_core_qr_tri(rng, ctx)
+    ctx["A_tall"] = A_tall
+    spd_cases, eigh_extra = _gen_la_core_spd(rng, H6)
+    lstsq_cases, lstsq_2d, near_singular = _gen_la_core_svd_lstsq(rng, ctx)
+    data = {
+        "special_erf": special_erf,
+        "qr_cases": qr_cases,
+        "solve_tri_cases": solve_tri_cases,
+        "spd_cases": spd_cases,
+        "eigh_extra": eigh_extra,
+        "lstsq_cases": lstsq_cases,
+        "lstsq_2d": lstsq_2d,
+        "near_singular": near_singular,
+    }
+    _write_json("la_core.json", data)
+    sys.stdout.write(
+        f"  la_core.json: special_erf + {len(qr_cases)} qr + {len(spd_cases)} spd"
+        f" + {len(lstsq_cases)} lstsq + near_singular\n"
+    )
+
+
 if __name__ == "__main__":
     print("Generating qstats reference values...")
     with tempfile.TemporaryDirectory(dir=OUT_DIR) as tmp:
@@ -1395,6 +1935,8 @@ if __name__ == "__main__":
             gen_nonparam()
             gen_diagnostics()
             gen_dist_extra()
+            gen_la_core()
+            gen_numdiff_root()
         finally:
             _ACTIVE_DIR = OUT_DIR
         for staged in sorted(stage.glob("*.json")):
