@@ -4,9 +4,9 @@ Statistical testing and diagnostics library for Q/kdb+. Pure q, zero dependencie
 
 ## Why qstats?
 
-The kdb+ ecosystem has no lightweight statistics library. Everyone bridges to Python or writes ad-hoc functions. qstats provides production-quality implementations of the functions you need most — **135 functions across 7 namespaces** covering distributions, linear algebra, descriptive statistics, hypothesis tests, regression diagnostics, and special functions — all in pure q.
+The kdb+ ecosystem has no lightweight statistics library. Everyone bridges to Python or writes ad-hoc functions. qstats provides production-quality implementations of the functions you need most — **144 functions across 8 namespaces** covering distributions, linear algebra, descriptive statistics, hypothesis tests, regression diagnostics, numerical differentiation, 1D root-finding/minimisation, and special functions — all in pure q.
 
-Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests (**3200 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
+Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests (**3938 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
 
 ## Quick Start
 
@@ -163,7 +163,7 @@ cd tests/reference && python gen_all.py && cd ../..
 
 # Run the full tie-out + unit suite
 q tests/run_all.q
-# Expected: 3200 passed, 0 failed
+# Expected: 3938 passed, 0 failed
 ```
 
 ### Random-Variate Generators
@@ -181,6 +181,7 @@ qstats uses a different PRNG than scipy / R, so deterministic tie-out tests are 
 | `.htest` | `src/tests.q` | 15 hypothesis tests, 10 `_alt` one-sided siblings, and 2 Hodges-Lehmann estimators (`hl_shift`, `hl_pseudomedian`): t-tests (1-sample, 2-sample, Welch, paired), F-test (variance), χ² (GoF + independence w/ Yates), one-way ANOVA, Pearson correlation, proportion z-test, KS (2-sample), Mann-Whitney U and Wilcoxon signed-rank (with Hodges-Lehmann CI), Shapiro-Wilk, Jarque-Bera |
 | `.lm` | `src/diagnostics.q` | `.lm.fit[X; y]` — minimal OLS, returns model dictionary consumed by `.diag.*` |
 | `.diag` | `src/diagnostics.q` | Regression diagnostics: VIF, Cook's distance, leverage, DFBETAS, DFFITS, Durbin-Watson (p-value via beta approximation, any alternative), Breusch-Pagan (Koenker), White's test, Jarque-Bera (residuals), R² / adjusted R², AIC, BIC, residual-plot data |
+| `.opt` | `src/optimize.q` | Numerical differentiation (`approx_fprime`, `grad`, `approx_hess1`, `approx_hess2`, `approx_hess3`, `hess`) and 1D solvers (`brent`, `brentq_expanding`, `min1`) |
 
 Every hypothesis-test function in `.htest` returns the same dictionary shape (`.htest.hl_shift` and `.htest.hl_pseudomedian` return scalar float estimates):
 
@@ -207,6 +208,7 @@ qstats is validated via automated reference comparisons against SciPy, NumPy, st
 | Parametric tests (statistic + p-value + CI) | 1e-10 statistics and two-sided p-values; 1e-9 CIs and one-sided p-values | Two-sided and one-sided `proptest` / `proptest_alt` p-values asserted at 1e-10 |
 | Nonparametric tests | 1e-10 statistic; 1e-10 (`jarque_bera`, `mannwhitney`, `wilcoxon`), 1e-9 (`ks_alt`), 5e-6 (`ks`) p-value; Hodges-Lehmann CI and estimate 1e-9 on committed R `wilcox.test` fixtures | Shapiro-Wilk (`4 ≤ n ≤ 5000`) W at 3e-4 (`n = 4`) and 1e-4 (`n ≥ 5`); p-value at 5e-3 (`n = 4..11` fixtures) and 1e-2 (`n = 15, 30, 50, 100` fixtures) |
 | Regression diagnostics | 1e-12 to 1e-7 | `1e-12` (`rsquared`), `1e-10` (fit, influence, LM/JB tests), `1e-8` (`rss`, `tss`, `aic`, `bic`, and ill-conditioned Longley), `1e-7` (`cond(X) ~ 2e8` near-collinear fixture); Durbin-Watson p-value at `2e-3` on the `n = 30, p = 4` fixture and `1e-6` on `n = 1000`, doubled for two-sided |
+| Numerical differentiation & 1D solvers (`.opt`) | 1e-10 (`brent`); 1e-9 (algebraic `approx_fprime`/`approx_hess{1,2,3}`); 1e-6 (`brentq_expanding`, `min1`) | Transcendental `logit`/`jacobian` default-step finite differences reflect cross-platform 1-ULP `libm` amplification by `1/h` and `1/h²` (`2e-6`–`1e-9` gradients, `5e-6` / `1e-7` `approx_hess3`, `1e-2` / `1e-4` `approx_hess{1,2}` on `logit_pt`/`logit_zero` vs `logit_large`); analytical logit gradients match to `1e-8` and Hessians to `1e-5` |
 
 ### Known limitations
 

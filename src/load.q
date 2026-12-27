@@ -10,7 +10,7 @@
 / directly when the path has no whitespace, and use anchored \cd only when
 / spaces are present.
 {[p]
-  ms:("linalg.q";"special.q";"distributions.q";"descriptive.q";"tests.q";"diagnostics.q"); ld:{system each "l ",/:x};
+  ms:("linalg.q";"special.q";"distributions.q";"descriptive.q";"tests.q";"diagnostics.q";"optimize.q"); ld:{system each "l ",/:x};
   d:$[(10h=type p) and 0<count p;{$[count x;x;enlist "/"]} 1_string first ` vs hsym `$$["/"=first p;p;"./",p];"src"];
   da:$[d~enlist "/";"";d];
   a:$[("/"=first d) or d like "./*";da;"./",da];
@@ -26,7 +26,7 @@
  }[{(reverse value x) 2}{}];
 
 -1 "";
--1 "qstats loaded. Namespaces: .special .dist .la .desc .htest .lm .diag";
+-1 "qstats loaded. Namespaces: .special .dist .la .desc .htest .lm .diag .opt";
 -1 "  Special functions:";
 -1 "    .special.lgamma[z]          — log-gamma function";
 -1 "    .special.betainc[x;a;b]     — regularized incomplete beta";
@@ -69,4 +69,7 @@
 -1 "    .diag.{durbin_watson,durbin_watson_alt} (default alt: greater)";
 -1 "    .diag.{breusch_pagan,white_test,jarque_bera}";
 -1 "    .diag.{rsquared,aic,bic,residual_data}";
+-1 "  Optimisation & numerical differentiation:";
+-1 "    .opt.{approx_fprime,grad,approx_hess1,approx_hess2,approx_hess3,hess}";
+-1 "    .opt.{brent,brentq_expanding,min1}";
 -1 "";

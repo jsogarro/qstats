@@ -1,6 +1,6 @@
 # qstats API Reference
 
-Complete public-function index for qstats. **135 functions across 7 namespaces.**
+Complete public-function index for qstats. **144 functions across 8 namespaces.**
 
 Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests — see [Numerical Accuracy](../README.md#numerical-accuracy) for per-class tolerances.
 
@@ -248,6 +248,31 @@ Source: `src/diagnostics.q`. All accept a model dict returned by `.lm.fit`.
 | Function | Signature | Returns |
 |---|---|---|
 | `residual_data` | `[model]` | Table `(fitted, residuals, std_residuals, leverage, cooks_d)` ready for plotting |
+
+---
+
+## `.opt` — Numerical differentiation and 1D solvers
+
+Source: `src/optimize.q`. Trailing `opts` dictionaries accept `()!()` (or `` (`$())!() ``) for defaults and signal `'invalid_arg` on non-symbol, duplicate, or unknown keys, or invalid option types. Callables are invoked as `f x` (use q projections to close over data).
+
+### Numerical differentiation
+
+| Function | Signature | Description |
+|---|---|---|
+| `approx_fprime` | `[f; x; opts]` | Finite-difference derivative, gradient (scalar `f`), or `m × n` Jacobian (vector `f`) matching `statsmodels.tools.numdiff.approx_fprime`. Scalar `x` returns a float scalar (scalar `f`) or 1-D float vector (vector `f`). `opts`: `epsilon` (`0n` for default `eps^(1/2) * max(\|x\|, 0.1)` forward or `eps^(1/3) * max(\|x\|, 0.1)` centered, halved to `epsilon / 2` in centered mode; scalar or vector matching `x`), `centered` (`0b`) |
+| `grad` | `[f; x]` | Centered finite-difference derivative, gradient, or Jacobian (calls ``.opt.approx_fprime[f; x; enlist[`centered]!enlist 1b]``; scalar `x` returns a float scalar or 1-D float vector) |
+| `approx_hess1` | `[f; x; opts]` | Forward finite-difference `n × n` symmetric Hessian matching `statsmodels.tools.numdiff.approx_hess1` (default step `eps^(1/3) * max(\|x\|, 0.1)`). Scalar `x` returns a `1 × 1` matrix (`0h` of `9h`) and a forward-difference float scalar `grad`. `opts`: `epsilon` (`0n`), `return_grad` (`0b`; when `1b`, returns `` `hess`grad `` dictionary) |
+| `approx_hess2` | `[f; x; opts]` | Symmetric forward/backward finite-difference `n × n` Hessian matching `statsmodels.tools.numdiff.approx_hess2` (default step `eps^(1/3) * max(\|x\|, 0.1)`). Scalar `x` returns a `1 × 1` matrix (`0h` of `9h`) and a forward-difference float scalar `grad`. `opts`: `epsilon` (`0n`), `return_grad` (`0b`; when `1b`, returns `` `hess`grad `` dictionary) |
+| `approx_hess3` | `[f; x; opts]` | Centered 4-point finite-difference `n × n` symmetric Hessian matching `statsmodels.tools.numdiff.approx_hess3` (default step `eps^(1/4) * max(\|x\|, 0.1)`). Scalar `x` returns a `1 × 1` matrix (`0h` of `9h`). `opts`: `epsilon` (`0n`) |
+| `hess` | `[f; x]` | Symmetric finite-difference Hessian (calls `.opt.approx_hess3[f; x; ()!()]`; scalar `x` returns a `1 × 1` matrix) |
+
+### 1D root-finding and minimisation
+
+| Function | Signature | Description |
+|---|---|---|
+| `brent` | `[f; lo; hi; opts]` | Brent-Dekker scalar root finder on bracket `[lo; hi]` (`lo > hi` allowed) with opposite-sign endpoints (`f[lo]` or `f[hi]` equal to `0f` returns immediately with `iterations = 0`). Signed float infinities (`±0w`) are accepted at endpoints and interior evaluations; `0n`, integer infinities, and non-numeric outputs signal `'invalid_arg` at endpoints, while interior `0n`/integer infinities return `converged: 0b` (`fval: 0n`) and interior non-numeric/vector outputs signal `'invalid_arg`. `opts`: `xtol` (`1e-12`, `> 0`), `rtol` (`4 * eps`, `>= 4 * eps`), `maxiter` (`100`, `>= 0`). Returns `` `x`fval`converged`iterations`message `` |
+| `brentq_expanding` | `[f; opts]` | Expanding-bracket Brent root finder for monotonic scalar functions matching `statsmodels.tools.rootfinding.brentq_expanding`. Accepts `±0w` during probing, expansion, and root finding; signals `'invalid_arg` on non-numeric outputs, invalid bounds (`low <= upp`, `sl < su`, `start_low <= 0`, `start_upp >= 0`), invalid options (`xtol > 0`, `factor > 1`, `max_it >= 0`, `maxiter_bq >= 1`), failed bracketing, or non-convergence when `full_output: 0b`. `opts`: `low` (`0n`), `upp` (`0n`), `xtol` (`1e-5`), `start_low` (`0n`), `start_upp` (`0n`), `increasing` (`0N`), `max_it` (`100`), `maxiter_bq` (`100`), `factor` (`10f`), `full_output` (`0b`). Returns scalar root float, or full dictionary `` `x`fval`converged`iterations`message`iterations_expand`start_bounds`brentq_bounds`increasing `` (`increasing` is `0N` when unprobed) when `full_output: 1b` |
+| `min1` | `[f; lo; hi; opts]` | Bounded scalar minimiser via Brent's parabolic/golden-section method on `[lo; hi]` (`lo ≤ hi`) matching `scipy.optimize.minimize_scalar(method="bounded")`. Returns `converged: 0b` when `maxiter` function evaluations are exhausted or a non-finite numeric value (`0n`, `±0w`, integer infinity) is encountered; signals `'invalid_arg` on non-numeric or vector outputs. `opts`: `xatol` (`1e-8`, `> 0`), `maxiter` (`500`, `>= 1`). Returns `` `x`fval`converged`iterations`message `` |
 
 ---
 
