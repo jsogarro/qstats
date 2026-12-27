@@ -325,11 +325,13 @@
     if[(0w>abs spre) and (all 0w>abs (fpre;fcur;fblk)) and .opt._lt[delta;abs spre] and .opt._lt[abs fcur;abs fpre];
       fs:max abs (fpre;fcur;fblk);
       fp:fpre%fs; fc:fcur%fs; fb:fblk%fs;
+      dxp:(0.5*xpre)-0.5*xcur;
       stry:$[.opt._eq[xpre;xblk];
-        neg fc*(xcur-xpre)%fc-fp;
-        [dpre:(fp-fc)%xpre-xcur;
-         dblk:(fb-fc)%xblk-xcur;
-         neg fc*((fb*dblk)-fp*dpre)%(dblk*dpre)*fb-fp]];
+        2f*dxp*fc%fc-fp;
+        [xs:(abs dxp)|abs sbis;
+         dpre:(fp-fc)%dxp%xs;
+         dblk:(fb-fc)%sbis%xs;
+         2f*xs*neg fc*((fb*dblk)-fp*dpre)%(dblk*dpre)*fb-fp]];
       ok_bnd:$[(1e307<abs sbis) or 1e307<abs spre;
         .opt._lt[0.5*abs stry;(0.25*abs spre)&(0.75*abs sbis)-0.25*delta];
         .opt._lt[2f*abs stry;(abs spre)&(3f*abs sbis)-delta]];
@@ -347,12 +349,14 @@
  };
 
 / Probe three interior fractions when an initial endpoint returns NaN
-.opt._probe_non_nan:{[f;base;delta]
+.opt._probe_non_nan:{[f;sl;su;at_upp]
   fr:0.25 0.5 0.75;
   ii:0;
   val:0n;
   while[(ii<3) and null val;
-    val:.opt._try_eval[f;base+delta*fr ii];
+    w:fr ii;
+    pt:$[at_upp;(su+w*su)-w*sl;((1f-w)*sl)+w*su];
+    if[0w>abs pt; val:.opt._try_eval[f;pt]];
     ii+:1];
   val
  };
@@ -388,10 +392,13 @@
   lf:$[has_low;low_o;0n];
   rt:$[has_upp;upp_o;0n];
   su:$[has_upp;upp_o;has_su;su_o;1f];
-  sl:$[has_low;low_o;has_sl;sl_o;-1f&su-1f];
-  if[not has_upp; su:su|sl+1f];
+  d_su:$[.opt._eq[su-1f;su];16f*.opt._EPS*abs su;1f];
+  sl:$[has_low;low_o;has_sl;sl_o;-1f&su-d_su];
+  if[not has_upp;
+    d_sl:$[.opt._eq[sl+1f;sl];16f*.opt._EPS*abs sl;1f];
+    su:su|sl+d_sl];
   if[(not has_low) or not has_upp;
-    .opt.validate[.opt._lt[sl;su];"start_low must be < start_upp"]];
+    .opt.validate[(0w>abs sl) and (0w>abs su) and .opt._lt[sl;su];"start_low must be < start_upp"]];
   inc:$[has_inc;inc_o;0b];
   if[((not has_low) or not has_upp) and not has_inc;
     f_low:.opt._try_eval[f;sl];
@@ -400,12 +407,11 @@
     if[(not null f_low) and (not null f_upp) and (0w>abs f_low) and (0w>abs f_upp) and (1e-15>abs f_upp-f_low) and .opt._eq[sl;-1f] and .opt._eq[su;1f];
       sl:1e-8;
       f_low:.opt._try_eval[f;sl]];
-    delta:su-sl;
     if[null f_low;
-      f_low:.opt._probe_non_nan[f;sl;delta];
+      f_low:.opt._probe_non_nan[f;sl;su;0b];
       .opt.validate[not null f_low;"could not determine whether function is increasing"]];
     if[null f_upp;
-      f_upp:.opt._probe_non_nan[f;su;delta];
+      f_upp:.opt._probe_non_nan[f;sl;su;1b];
       .opt.validate[not null f_upp;"could not determine whether function is increasing"]];
     .opt.validate[not (0w=abs f_low) and .opt._eq[f_low;f_upp];"could not determine whether function is increasing"];
     inc:.opt._lt[f_low;f_upp];
@@ -414,22 +420,24 @@
     tmp:sl; sl:su; su:tmp;
     tmp:lf; lf:rt; rt:tmp];
   nit:0;
-  if[(null lf) and sl<>0f;
+  if[null lf;
     lf:sl;
-    go:1b;
-    while[go;
-      fl:.opt._try_eval[f;lf];
-      $[(not null fl) and fl>0f;
-        [rt:lf; lf*:factor; $[(0w=abs lf) or nit>=max_it;go:0b;nit+:1]];
-        go:0b]]];
-  if[(null rt) and su<>0f;
+    if[sl<>0f;
+      go:1b;
+      while[go;
+        fl:.opt._try_eval[f;lf];
+        $[(not null fl) and fl>0f;
+          [rt:lf; lf*:factor; $[(0w=abs lf) or nit>=max_it;go:0b;nit+:1]];
+          go:0b]]]];
+  if[null rt;
     rt:su;
-    go:1b;
-    while[go;
-      fu:.opt._try_eval[f;rt];
-      $[(not null fu) and fu<0f;
-        [lf:rt; rt*:factor; $[(0w=abs rt) or nit>=max_it;go:0b;nit+:1]];
-        go:0b]]];
+    if[su<>0f;
+      go:1b;
+      while[go;
+        fu:.opt._try_eval[f;rt];
+        $[(not null fu) and fu<0f;
+          [lf:rt; rt*:factor; $[(0w=abs rt) or nit>=max_it;go:0b;nit+:1]];
+          go:0b]]]];
   if[nit>=max_it;
     .opt.validate[not (null .opt._try_eval[f;sl]) and null .opt._try_eval[f;su];
       "max_it reached with NaN function values at both bounds"]];
@@ -473,6 +481,7 @@
   tol2:2f*tol1;
   flag:0;
   go:.dist._is_finite_scalar fx;
+  if[go and (num>=maxit) and .opt._lt[tol2-halfw;abs xf-xm]; flag:1; go:0b];
   while[go and .opt._lt[tol2-halfw;abs xf-xm];
     gld:1b;
     if[.opt._lt[tol1;abs ee];
