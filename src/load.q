@@ -25,7 +25,7 @@
   if[not r~`ok;'r];
  }[{(reverse value x) 2}{}];
 
-if[not {(0<count x) and not x~enlist "0"} getenv `QSTATS_QUIET;
+if[not (((system "d")=`.m) or (string system "d") like ".m.*") or {(0<count x) and not x~enlist "0"} getenv `QSTATS_QUIET;
   -1 "";
   -1 "qstats loaded. Namespaces: .special .dist .la .desc .htest .lm .diag .opt";
   -1 "  Special functions:";
