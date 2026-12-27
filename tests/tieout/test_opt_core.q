@@ -93,12 +93,12 @@ lg_m:lg`methods;
 f_lg:{[X;y;b] eta:X mmu b; sum (.tst._log1pexp eta)-y*eta}[lgX;lgy;];
 g_lg:{[X;y;b]
   eta:X mmu b;
-  p:{$[x>=0f;1f%1f+exp neg x;e:exp x;e%1f+e]} each eta;
+  p:{$[x>=0f;1f%1f+exp neg x;[e:exp x;e%1f+e]]} each eta;
   (flip X) mmu p-y
  }[lgX;lgy;];
 h_lg:{[X;b]
   eta:X mmu b;
-  p:{$[x>=0f;1f%1f+exp neg x;e:exp x;e%1f+e]} each eta;
+  p:{$[x>=0f;1f%1f+exp neg x;[e:exp x;e%1f+e]]} each eta;
   w:p*1f-p;
   (flip X) mmu X*w
  }[lgX;];
