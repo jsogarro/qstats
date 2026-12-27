@@ -98,6 +98,7 @@ R_thr0:.la.matrix_sqrt[(1 0f;0 1e-20);enlist[`threshold]!enlist 0f];
 .tst.assert_approx["matrix_sqrt threshold=0 R'R=A";(flip R_thr0) mmu R_thr0;(1 0f;0 1e-20);1e-15];
 
 / Exact IEEE-754 threshold boundary (must not use q's 2^-43 tolerant comparison)
+.tst.assert_equal["matrix_sqrt default threshold=1e-15";count .la.matrix_sqrt[.la.diag_matrix 1 2e-15 5e-16;()!()];2];
 R_fz_hi:.la.matrix_sqrt[(1f,0f;0f,1f+1e-14);enlist[`threshold]!enlist 1f];
 .tst.assert_equal["matrix_sqrt fuzzy boundary retains 1+1e-14 only";.tst._shape R_fz_hi;1 2];
 R_fz_lo:.la.matrix_sqrt[(1f,0f;0f,1f-1e-14);`nullspace`threshold!(1b;1f)];
@@ -107,15 +108,15 @@ R_fz_lo:.la.matrix_sqrt[(1f,0f;0f,1f-1e-14);`nullspace`threshold!(1b;1f)];
 .tst.assert_equal["_cmp_scaled normal sc<1 exact eq sqrt(3)*1e-300";.la._cmp_scaled[sqrt 3f;1e-300;(sqrt 3f)*1e-300];0];
 .tst.assert_equal["matrix_sqrt 1e-300 exact threshold excluded from nullspace";count .la.matrix_sqrt[1e-300*(1 0 0f;1 0 0f;1 0 0f);`nullspace`threshold!(1b;(sqrt 3f)*1e-300)];2];
 
-/ Extreme 1e308 / 1e-308 scaling
+/ Extreme 1e308 / 3e-308 (low-normal > DBL_MIN) scaling
 R_hi_sq:.la.matrix_sqrt[1e308*.la.eye 2;()!()];
 .tst.assert_approx["matrix_sqrt 1e308 scale";abs R_hi_sq;1e154*.la.eye 2;1e140];
 R_hi_inv:.la.matrix_sqrt[1e308*.la.eye 2;enlist[`inverse]!enlist 1b];
 .tst.assert_approx["matrix_sqrt 1e308 inverse";abs R_hi_inv;1e-154*.la.eye 2;1e-167];
-R_lo_sq:.la.matrix_sqrt[1e-308*.la.eye 2;enlist[`threshold]!enlist 0f];
-.tst.assert_approx["matrix_sqrt 1e-308 scale";abs R_lo_sq;1e-154*.la.eye 2;1e-167];
-R_lo_inv:.la.matrix_sqrt[1e-308*.la.eye 2;`inverse`threshold!(1b;0f)];
-.tst.assert_approx["matrix_sqrt 1e-308 inverse";abs R_lo_inv;1e154*.la.eye 2;1e140];
+R_lo_sq:.la.matrix_sqrt[3e-308*.la.eye 2;enlist[`threshold]!enlist 0f];
+.tst.assert_approx["matrix_sqrt 3e-308 scale";abs R_lo_sq;(sqrt 3e-308)*.la.eye 2;1e-167];
+R_lo_inv:.la.matrix_sqrt[3e-308*.la.eye 2;`inverse`threshold!(1b;0f)];
+.tst.assert_approx["matrix_sqrt 3e-308 inverse";abs R_lo_inv;(1f%sqrt 3e-308)*.la.eye 2;1e140];
 H4:(1 1 1 1f;1 1 -1 -1f;1 -1 1 -1f;1 -1 -1 1f);
 R_h4_hi:.la.matrix_sqrt[1e308*H4;()!()];
 .tst.assert["matrix_sqrt 1e308*H4 finite";not any (null raze R_h4_hi) or 0w=abs raze R_h4_hi];
@@ -168,6 +169,10 @@ x_res1:.la.stationary_solve[enlist 100f;1e307 1e307f];
 X_res2:.la.stationary_solve[enlist 100f;flip (1e307 1e307f;1 2f)];
 .tst.assert_approx["stationary_solve 2D overflow rescue col 0";X_res2[;0]%(1e307%101f);1 1f;1e-13];
 .tst.assert_approx["stationary_solve 2D overflow rescue col 1";X_res2[;1];199 98f%9999f;1e-13];
+x_res_s2:.la.stationary_solve[0 1e40;1e305 1e305 0f];
+.tst.assert_approx["stationary_solve Stage-2 rescue x[1]=1e305";x_res_s2[1]%1e305;1f;1e-13];
+.tst.assert_approx["stationary_solve Stage-2 rescue x[2]=1e265";x_res_s2[2]%1e265;1f;1e-13];
+.tst.assert_approx["stationary_solve Stage-2 rescue T*x=b";(1 0 1e40;0 1 0f;1e40 0 1f) mmu x_res_s2%1e305;1 1 0f;1e-12];
 x_hi_sm:.la.stationary_solve[enlist 0f;1e308 1e-20];
 .tst.assert_approx["stationary_solve 1D [1e308,1e-20] preserves 1e-20";x_hi_sm[1]%1e-20;1f;1e-14];
 X_hi_sm:.la.stationary_solve[enlist 0f;flip (1e308 1e-20;1 2f)];
@@ -182,13 +187,13 @@ x_indef:.la.stationary_solve[enlist 2f;3 5f];
 T_3:(1 0.5 0.25;0.5 1 0.5;0.25 0.5 1f);
 x_hi_1d:.la.stationary_solve[0.5 0.25;1e308*0.2 0.2 0.2f];
 .tst.assert_approx["stationary_solve 1e308 1D RHS";T_3 mmu x_hi_1d%1e308;0.2 0.2 0.2f;1e-13];
-x_lo_1d:.la.stationary_solve[0.5 0.25;1e-308*1 2 3f];
-.tst.assert_approx["stationary_solve 1e-308 1D RHS";T_3 mmu x_lo_1d%1e-308;1 2 3f;1e-13];
+x_lo_1d:.la.stationary_solve[0.5 0.25;3e-308*1 2 3f];
+.tst.assert_approx["stationary_solve 3e-308 1D RHS";T_3 mmu x_lo_1d%3e-308;1 2 3f;1e-13];
 B_sc:(0.2 0.1;0.2 -0.1;0.2 0.2f);
 X_hi_2d:.la.stationary_solve[0.5 0.25;1e308*B_sc];
 .tst.assert_approx["stationary_solve 1e308 2D RHS";T_3 mmu X_hi_2d%1e308;B_sc;1e-13];
-X_lo_2d:.la.stationary_solve[0.5 0.25;1e-308*B_sc];
-.tst.assert_approx["stationary_solve 1e-308 2D RHS";T_3 mmu X_lo_2d%1e-308;B_sc;1e-13];
+X_lo_2d:.la.stationary_solve[0.5 0.25;3e-308*B_sc];
+.tst.assert_approx["stationary_solve 3e-308 2D RHS";T_3 mmu X_lo_2d%3e-308;B_sc;1e-13];
 B_mix:flip (0.2e308*1 1 1f;1e-20*1 2 3f);
 X_mix:.la.stationary_solve[0.5 0.25;B_mix];
 .tst.assert_approx["stationary_solve 2D mixed-scale small col";.tst._max_rel[X_mix[;1];.la.stationary_solve[0.5 0.25;1e-20*1 2 3f]];0f;1e-12];
@@ -240,9 +245,9 @@ T_rdef:.la.transf_constraints C_rdef;
 T_hi_c:.la.transf_constraints enlist 1e308*1 1 1f;
 .tst.assert_approx["transf_constraints 1e308 T'T=I";(flip T_hi_c) mmu T_hi_c;.la.eye 2;1e-14];
 .tst.assert_approx["transf_constraints 1e308 C*T=0";(enlist 1 1 1f) mmu T_hi_c;enlist 0 0f;1e-14];
-T_lo_c:.la.transf_constraints enlist 1e-308*1 1 1f;
-.tst.assert_approx["transf_constraints 1e-308 T'T=I";(flip T_lo_c) mmu T_lo_c;.la.eye 2;1e-14];
-.tst.assert_approx["transf_constraints 1e-308 C*T=0";(enlist 1 1 1f) mmu T_lo_c;enlist 0 0f;1e-14];
+T_lo_c:.la.transf_constraints enlist 3e-308*1 1 1f;
+.tst.assert_approx["transf_constraints 3e-308 T'T=I";(flip T_lo_c) mmu T_lo_c;.la.eye 2;1e-14];
+.tst.assert_approx["transf_constraints 3e-308 C*T=0";(enlist 1 1 1f) mmu T_lo_c;enlist 0 0f;1e-14];
 
 / Validation
 .tst.assert_throws["transf_constraints empty throws";{.la.transf_constraints ()}];
@@ -289,15 +294,16 @@ pe_int:.la.pinv_ext[(2 0;0 4);0];
 
 / Extreme scale & multiscale
 H4_p:1e308*H4;
-pe_hi:.la.pinv_ext[H4_p;0n];
-.tst.assert_approx["pinv_ext 1e308 Hadamard A*A+=I";H4_p mmu pe_hi`pinv;.la.eye 4;1e-12];
-.tst.assert_equal["pinv_ext 1e308 Hadamard sv=4#0w";pe_hi`sv;4#0w];
-pe_h5:.la.pinv_ext[0.5e308*H4;0n];
-.tst.assert_approx["pinv_ext 0.5e308 Hadamard A*A+=I";(0.5e308*H4) mmu pe_h5`pinv;.la.eye 4;1e-12];
-.tst.assert_approx["pinv_ext 0.5e308 Hadamard sv";.tst._max_rel[pe_h5`sv;4#1e308];0f;1e-12];
-pe_lo:.la.pinv_ext[1e-308*H4;0n];
-.tst.assert_approx["pinv_ext 1e-308 Hadamard A*A+=I";(1e-308*H4) mmu pe_lo`pinv;.la.eye 4;1e-12];
-.tst.assert_approx["pinv_ext 1e-308 Hadamard sv";.tst._max_rel[pe_lo`sv;4#2e-308];0f;1e-12];
+if[0f<5e-324;
+  pe_hi:.la.pinv_ext[H4_p;0n];
+  .tst.assert_approx["pinv_ext 1e308 Hadamard A*A+=I";H4_p mmu pe_hi`pinv;.la.eye 4;1e-12];
+  .tst.assert_equal["pinv_ext 1e308 Hadamard sv=4#0w";pe_hi`sv;4#0w];
+  pe_h5:.la.pinv_ext[0.5e308*H4;0n];
+  .tst.assert_approx["pinv_ext 0.5e308 Hadamard A*A+=I";(0.5e308*H4) mmu pe_h5`pinv;.la.eye 4;1e-12];
+  .tst.assert_approx["pinv_ext 0.5e308 Hadamard sv";.tst._max_rel[pe_h5`sv;4#1e308];0f;1e-12]];
+pe_lo:.la.pinv_ext[3e-308*H4;0n];
+.tst.assert_approx["pinv_ext 3e-308 Hadamard A*A+=I";(3e-308*H4) mmu pe_lo`pinv;.la.eye 4;1e-12];
+.tst.assert_approx["pinv_ext 3e-308 Hadamard sv";.tst._max_rel[pe_lo`sv;4#6e-308];0f;1e-12];
 pe_ms:.la.pinv_ext[(1e295 0f;0 1e-20);0f];
 .tst.assert_approx["pinv_ext multiscale (1e295,1e-20) pinv[0;0]";(pe_ms`pinv)[0;0]%1e-295;1f;1e-12];
 .tst.assert_approx["pinv_ext multiscale (1e295,1e-20) pinv[1;1]";(pe_ms`pinv)[1;1]%1e20;1f;1e-8];
@@ -310,9 +316,10 @@ pe_msh4:.la.pinv_ext[A_ms_h4;0n];
 .tst.assert["pinv_ext multiscale 1e308/1e-110 finite pinv";not any (null raze pe_msh4`pinv) or 0w=abs raze pe_msh4`pinv];
 .tst.assert_approx["pinv_ext multiscale 1e308/1e-110 tiny sv";(pe_msh4`sv)[3]%1e-110;0.5;1e-10];
 .tst.assert_throws["pinv_ext reciprocal overflow throws";{.la.pinv_ext[1e-305*(1 0 0f;0 1 1f;0f,1f,1f+1e-10);0n]}];
-s2_pmo:sqrt 0.5; Q2_pmo:((s2_pmo;neg s2_pmo);(s2_pmo;s2_pmo));
-A_pmo:(Q2_pmo mmu .la.diag_matrix 0.5e-308 0.505e-308) mmu flip Q2_pmo;
-.tst.assert_throws["pinv_ext post-matmul vk mmu ut overflow throws";{.la.pinv_ext[A_pmo;0n]}];
+if[0f<5e-324;
+  s2_pmo:sqrt 0.5; Q2_pmo:((s2_pmo;neg s2_pmo);(s2_pmo;s2_pmo));
+  A_pmo:(Q2_pmo mmu .la.diag_matrix 0.5e-308 0.505e-308) mmu flip Q2_pmo;
+  .tst.assert_throws["pinv_ext post-matmul vk mmu ut overflow throws";{.la.pinv_ext[A_pmo;0n]}]];
 
 / Validation
 .tst.assert_throws["pinv_ext empty throws";{.la.pinv_ext[();0n]}];
@@ -343,8 +350,8 @@ A_pmo:(Q2_pmo mmu .la.diag_matrix 0.5e-308 0.505e-308) mmu flip Q2_pmo;
   .tst.assert_equal["matrix_rank (1 0;0 0) tol=1(",string[m],")=0";.la.matrix_rank[(1 0f;0 0f);`method`tol!(m;1f)];0];
  } each `qr`svd`ip;
 {[m]
-  .tst.assert_equal["matrix_rank 1e-308*(1 0;0 0) tol=0(",string[m],")=1";.la.matrix_rank[1e-308*(1 0f;0 0f);`method`tol!(m;0f)];1];
-  .tst.assert_equal["matrix_rank 1e-308*(1 0;0 0) tol=1e-308(",string[m],")=0";.la.matrix_rank[1e-308*(1 0f;0 0f);`method`tol!(m;1e-308)];0];
+  .tst.assert_equal["matrix_rank 3e-308*(1 0;0 0) tol=0(",string[m],")=1";.la.matrix_rank[3e-308*(1 0f;0 0f);`method`tol!(m;0f)];1];
+  .tst.assert_equal["matrix_rank 3e-308*(1 0;0 0) tol=3e-308(",string[m],")=0";.la.matrix_rank[3e-308*(1 0f;0 0f);`method`tol!(m;3e-308)];0];
   .tst.assert_equal["matrix_rank 1e308*(1 0;0 0.5) tol=0.5e308(",string[m],")=1";.la.matrix_rank[1e308*(1 0f;0 0.5f);`method`tol!(m;0.5e308)];1];
  } each `qr`svd;
 
@@ -368,9 +375,10 @@ A_zcol_noise:(0 1 2f;0 2 4f;0f,3f,6f+1e-15);
   .tst.assert_equal["matrix_rank 1e-200(",string[m],")";.la.matrix_rank[1e-200*.la.eye 3;enlist[`method]!enlist m];3];
   .tst.assert_equal["matrix_rank 1e308*H4(",string[m],")";.la.matrix_rank[H4_p;enlist[`method]!enlist m];4];
   .tst.assert_equal["matrix_rank 5e-324*I2(",string[m],")";.la.matrix_rank[5e-324*.la.eye 2;enlist[`method]!enlist m];$[0f<5e-324;2;0]];
-  .tst.assert_equal["matrix_rank 1e-308*I2 auto(",string[m],")";.la.matrix_rank[1e-308*.la.eye 2;enlist[`method]!enlist m];2];
+  .tst.assert_equal["matrix_rank 3e-308*I2 auto(",string[m],")";.la.matrix_rank[3e-308*.la.eye 2;enlist[`method]!enlist m];2];
   .tst.assert_equal["matrix_rank multiscale 1e308/1e-110 tol=0(",string[m],")";.la.matrix_rank[A_ms_h4;`method`tol!(m;0f)];4];
  } each `qr`svd`ip;
+.tst.assert_equal["matrix_rank default method=qr vs ip (A_ms_h4)";.la.matrix_rank[A_ms_h4;()!()];3];
 .tst.assert_equal["matrix_rank multiscale 1e308/1e-110 auto(qr)";.la.matrix_rank[A_ms_h4;enlist[`method]!enlist `qr];3];
 .tst.assert_equal["matrix_rank multiscale 1e308/1e-110 auto(svd)";.la.matrix_rank[A_ms_h4;enlist[`method]!enlist `svd];3];
 .tst.assert_equal["matrix_rank multiscale 1e308/1e-110 auto(ip)";.la.matrix_rank[A_ms_h4;enlist[`method]!enlist `ip];4];
@@ -391,9 +399,9 @@ A_ms_ext:(1e300 0f;0 1e-307);
 .tst.assert_equal["matrix_rank multiscale tol=1e-100(qr)";.la.matrix_rank[A_ms_r;`method`tol!(`qr;1e-100)];1];
 .tst.assert_equal["matrix_rank multiscale tol=1e-100(svd)";.la.matrix_rank[A_ms_r;`method`tol!(`svd;1e-100)];1];
 .tst.assert_equal["matrix_rank multiscale tol=1e-100(ip)";.la.matrix_rank[A_ms_r;`method`tol!(`ip;1e-100)];2];
-.tst.assert_equal["matrix_rank 1e-308*I2 tol=1e-300(qr)";.la.matrix_rank[1e-308*.la.eye 2;`method`tol!(`qr;1e-300)];0];
-.tst.assert_equal["matrix_rank 1e-308*I2 tol=1e-300(svd)";.la.matrix_rank[1e-308*.la.eye 2;`method`tol!(`svd;1e-300)];0];
-.tst.assert_equal["matrix_rank 1e-308*I2 tol=1e-300(ip)";.la.matrix_rank[1e-308*.la.eye 2;`method`tol!(`ip;1e-300)];2];
+.tst.assert_equal["matrix_rank 3e-308*I2 tol=1e-300(qr)";.la.matrix_rank[3e-308*.la.eye 2;`method`tol!(`qr;1e-300)];0];
+.tst.assert_equal["matrix_rank 3e-308*I2 tol=1e-300(svd)";.la.matrix_rank[3e-308*.la.eye 2;`method`tol!(`svd;1e-300)];0];
+.tst.assert_equal["matrix_rank 3e-308*I2 tol=1e-300(ip)";.la.matrix_rank[3e-308*.la.eye 2;`method`tol!(`ip;1e-300)];2];
 
 / _parse_opts hardening (duplicate keys, empty table-valued dict, typed empty keys, attrs, null sym key)
 .tst.assert_throws["opts duplicate keys invalid trailing throws";{.la.matrix_rank[.la.eye 2;`method`method!(`qr;`bogus)]}];
@@ -417,20 +425,21 @@ if[0f<5e-324;
   .tst.assert_equal["matrix_rank H4a subnormal eq(qr)=3";.la.matrix_rank[A_h4a;`method`tol!(`qr;tv_h4a)];3];
   .tst.assert_equal["matrix_rank H4a subnormal eq(svd)=3";.la.matrix_rank[A_h4a;`method`tol!(`svd;tv_h4a)];3];
   .tst.assert_equal["matrix_sqrt H4a subnormal eq rows=3";count .la.matrix_sqrt[A_h4a;enlist[`threshold]!enlist tv_h4a];3];
-  .tst.assert_equal["matrix_sqrt H4a subnormal eq nullspace rows=0";count .la.matrix_sqrt[A_h4a;`nullspace`threshold!(1b;tv_h4a)];0]];
-.tst.assert_equal["_cmp_scaled subnormal strict gt 6*1e-310";.la._cmp_scaled[1e-310;6f;5.99999999999983e-310];1];
+  .tst.assert_equal["matrix_sqrt H4a subnormal eq nullspace rows=0";count .la.matrix_sqrt[A_h4a;`nullspace`threshold!(1b;tv_h4a)];0];
+  .tst.assert_equal["_cmp_scaled subnormal strict gt 6*1e-310";.la._cmp_scaled[1e-310;6f;5.99999999999983e-310];1];
+  tv_h4b:5.99999999999983e-310;
+  A_h4b:.la.diag_matrix (8#1e308),6e-310;
+  .tst.assert_equal["matrix_rank H4b subnormal gt(qr)=9";.la.matrix_rank[A_h4b;`method`tol!(`qr;tv_h4b)];9];
+  .tst.assert_equal["matrix_rank H4b subnormal gt(svd)=9";.la.matrix_rank[A_h4b;`method`tol!(`svd;tv_h4b)];9];
+  .tst.assert_equal["matrix_sqrt H4b subnormal gt rows=9";count .la.matrix_sqrt[A_h4b;enlist[`threshold]!enlist tv_h4b];9];
+  .tst.assert_equal["matrix_sqrt H4b subnormal gt nullspace rows=0";count .la.matrix_sqrt[A_h4b;`nullspace`threshold!(1b;tv_h4b)];0]];
 .tst.assert_equal["matrix_rank 1x1 1+1e-14 svd tol=1 = 1";.la.matrix_rank[enlist enlist 1f+1e-14;`method`tol!(`svd;1f)];1];
 .tst.assert_equal["matrix_rank rank-1 (1e200,1e-130) tol=0 svd=1";.la.matrix_rank[(1e200 1e-130;0 0f);`method`tol!(`svd;0f)];1];
 .tst.assert_equal["matrix_rank rank-1 (1e200,1e-115) tol=0 svd=1";.la.matrix_rank[(1e200 1e-115;0 0f);`method`tol!(`svd;0f)];1];
 if[0f<5e-324;
   .tst.assert_equal["matrix_rank rank-1 (1,5e-324) tol=0 svd=1";.la.matrix_rank[(1f,5e-324;0 0f);`method`tol!(`svd;0f)];1]];
 .tst.assert_equal["matrix_rank tall (1,0;0,5e-16;0,0) qr=2 (n*eps)";.la.matrix_rank[(1 0f;0 5e-16;0 0f);enlist[`method]!enlist `qr];2];
-tv_h4b:5.99999999999983e-310;
-A_h4b:.la.diag_matrix (8#1e308),6e-310;
-.tst.assert_equal["matrix_rank H4b subnormal gt(qr)=9";.la.matrix_rank[A_h4b;`method`tol!(`qr;tv_h4b)];9];
-.tst.assert_equal["matrix_rank H4b subnormal gt(svd)=9";.la.matrix_rank[A_h4b;`method`tol!(`svd;tv_h4b)];9];
-.tst.assert_equal["matrix_sqrt H4b subnormal gt rows=9";count .la.matrix_sqrt[A_h4b;enlist[`threshold]!enlist tv_h4b];9];
-.tst.assert_equal["matrix_sqrt H4b subnormal gt nullspace rows=0";count .la.matrix_sqrt[A_h4b;`nullspace`threshold!(1b;tv_h4b)];0];
+.tst.assert_equal["matrix_rank default method=qr vs svd (tall 1,5e-16)";.la.matrix_rank[(1 0f;0 5e-16;0 0f);()!()];2];
 
 / Multiscale m>=7 near-DBL_MAX matrices (no Householder sub mmu v overflow)
 Af7:(6#enlist (6#1.7e308),0f),enlist 0 0 0 0 0 0 1f;
@@ -491,8 +500,8 @@ fr_over:.la.fullrank[(1 2;2 4;3 6);enlist[`r]!enlist 2];
 .tst.assert_equal["fullrank explicit r=0N auto";.tst._shape .la.fullrank[(1 2;2 4;3 6);enlist[`r]!enlist 0N];3 1];
 fr_hi:.la.fullrank[1e308*.la.eye 2;()!()];
 .tst.assert_approx["fullrank 1e308 U'U=I";(flip fr_hi) mmu fr_hi;.la.eye 2;1e-14];
-fr_lo:.la.fullrank[1e-308*.la.eye 2;()!()];
-.tst.assert_approx["fullrank 1e-308 U'U=I";(flip fr_lo) mmu fr_lo;.la.eye 2;1e-14];
+fr_lo:.la.fullrank[3e-308*.la.eye 2;()!()];
+.tst.assert_approx["fullrank 3e-308 U'U=I";(flip fr_lo) mmu fr_lo;.la.eye 2;1e-14];
 
 / Validation
 .tst.assert_throws["fullrank empty throws";{.la.fullrank[();()!()]}];
@@ -533,8 +542,8 @@ D8b:(1 0f;0f,1e-14);
 .tst.assert_equal["isestimable 1e-20 estimable contrast on eye(2)";.la.isestimable[1e-20*1 0f;.la.eye 2];1b];
 .tst.assert_equal["isestimable 1e308 uniform estimable";.la.isestimable[1e308*1 -1 0f;1e308*(1 0 1f;0 1 1f)];1b];
 .tst.assert_equal["isestimable 1e308 uniform non-estimable";.la.isestimable[1e308*1 0 0f;1e308*(1 0 1f;0 1 1f)];0b];
-.tst.assert_equal["isestimable 1e-308 uniform estimable";.la.isestimable[1e-308*1 -1 0f;1e-308*(1 0 1f;0 1 1f)];1b];
-.tst.assert_equal["isestimable 1e-308 uniform non-estimable";.la.isestimable[1e-308*1 0 0f;1e-308*(1 0 1f;0 1 1f)];0b];
+.tst.assert_equal["isestimable 3e-308 uniform estimable";.la.isestimable[3e-308*1 -1 0f;3e-308*(1 0 1f;0 1 1f)];1b];
+.tst.assert_equal["isestimable 3e-308 uniform non-estimable";.la.isestimable[3e-308*1 0 0f;3e-308*(1 0 1f;0 1 1f)];0b];
 
 / Ill-conditioned Longley+collinear (16x8, rank 7, cond ~ 6.74e9) and well-conditioned cutoffs
 X_lg:(
