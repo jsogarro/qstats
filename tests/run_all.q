@@ -113,7 +113,8 @@
 -1 "\n=== qstats Test Suite ===\n";
 
 / Check if reference files exist
-ref_exists:all {0<count key x} each `:tests/reference/special.json`:tests/reference/la_core.json`:tests/reference/la_tools.json`:tests/reference/numdiff_root.json;
+ref_files:`special`distributions`linalg`descriptive`htest`nonparam`diagnostics`dist_extra`la_core`la_tools`numdiff_root;
+ref_exists:all {-11h=type key ` sv `:tests/reference,`$(string x),".json"} each ref_files;
 if[not ref_exists; -2 "ERROR: Reference files not found. Run: python3 tests/reference/gen_all.py"; exit 1];
 
 / Load tie-out tests (system commands must be at top level, not in if)
