@@ -738,6 +738,11 @@
   (0b;0f;xv;fx;`float$())
  };
 
+.opt._ls_fallback:{[ctx;xv;fx;dv;dg0;a1]
+  ar:.opt._armijo_ls[ctx;xv;fx;dv;dg0;a1];
+  $[ar 0;ar;.opt._approx_wolfe_ls[ctx;xv;fx;dv;dg0;a1]]
+ };
+
 / Strong Wolfe line search (Nocedal & Wright Alg 3.5) with Armijo and approximate-Wolfe fallbacks.
 .opt._wolfe_ls:{[ctx;xv;fx;dv;dg0;a1]
   fn:ctx 0; gfn:ctx 1; nn:ctx 2; eps_o:ctx 3;
@@ -754,9 +759,7 @@
        if[.opt._le[ac-ap;1e-15*1f|ap]; kk:25]];
       [if[(.opt._lt[fx+1e-4*ac*dg0;ft]) or (kk>0) and .opt._le[fp;ft];
          zr:.opt._wolfe_zoom[ctx;xvd;ap;ac;fp;ft];
-         if[zr 0; :zr];
-         ar:.opt._armijo_ls[ctx;xv;fx;dv;dg0;a1];
-         :$[ar 0;ar;.opt._approx_wolfe_ls[ctx;xv;fx;dv;dg0;a1]]];
+         :$[zr 0;zr;.opt._ls_fallback[ctx;xv;fx;dv;dg0;a1]]];
        gt:.opt._try_eval_g[fn;gfn;xt;nn;eps_o];
        $[0=count gt;
          [amax:ac; hit_bad:1b;
@@ -766,14 +769,11 @@
           if[.opt._le[abs dgt;-0.9*dg0]; :(1b;ac;xt;ft;gt)];
           if[.opt._le[0f;dgt];
             zr:.opt._wolfe_zoom[ctx;xvd;ac;ap;ft;fp];
-            if[zr 0; :zr];
-            ar:.opt._armijo_ls[ctx;xv;fx;dv;dg0;a1];
-            :$[ar 0;ar;.opt._approx_wolfe_ls[ctx;xv;fx;dv;dg0;a1]]];
+            :$[zr 0;zr;.opt._ls_fallback[ctx;xv;fx;dv;dg0;a1]]];
           ap:ac; fp:ft;
           ac:$[hit_bad;0.5*ap+amax;amax&2f*ac]]]]];
     kk+:1];
-  ar:.opt._armijo_ls[ctx;xv;fx;dv;dg0;a1];
-  $[ar 0;ar;.opt._approx_wolfe_ls[ctx;xv;fx;dv;dg0;a1]]
+  .opt._ls_fallback[ctx;xv;fx;dv;dg0;a1]
  };
 
 / Damped Newton search direction: (H + ridge*I) d = -g via Cholesky, lstsq fallback if indefinite.

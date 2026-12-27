@@ -2236,8 +2236,9 @@ def gen_la_tools():
     )
 
 
-def _opt_core_run_methods(sm_opt, fn, grad, hess, x0, nm_maxiter=1000, run_nm=True):
+def _opt_core_run_methods(sm_opt, prob, *, nm_maxiter=1000, run_nm=True):
     """Run statsmodels _fit_{newton,bfgs,lbfgs,nm} at tight tolerances and record optima."""
+    fn, grad, hess, x0 = prob["fn"], prob["grad"], prob["hess"], prob["x0"]
     out = {}
     x_nw, rv_nw = sm_opt._fit_newton(
         fn, grad, x0, (), {"tol": 1e-10, "ridge_factor": 1e-10},
@@ -2286,7 +2287,7 @@ def _opt_core_run_methods(sm_opt, fn, grad, hess, x0, nm_maxiter=1000, run_nm=Tr
     return out
 
 
-def _gen_opt_core_problems(rng, sm, sm_opt):
+def _gen_opt_core_rosen(sm_opt):
     def f_rosen(x):
         return float((1.0 - x[0]) ** 2 + 100.0 * (x[1] - x[0] ** 2) ** 2)
 
@@ -2302,14 +2303,16 @@ def _gen_opt_core_problems(rng, sm, sm_opt):
             [-400.0 * x[0], 200.0],
         ], dtype=float)
 
-    rosen = {
+    prob = {"fn": f_rosen, "grad": g_rosen, "hess": h_rosen, "x0": np.array([-1.2, 1.0])}
+    return {
         "x0": [-1.2, 1.0],
         "x_exact": [1.0, 1.0],
         "fval_exact": 0.0,
-        "methods": _opt_core_run_methods(sm_opt, f_rosen, g_rosen, h_rosen, np.array([-1.2, 1.0])),
+        "methods": _opt_core_run_methods(sm_opt, prob),
     }
 
-    # 4D logistic NLL (n=30, p=4)
+
+def _gen_opt_core_logit(rng, sm, sm_opt):
     X_log = np.column_stack([np.ones(30), rng.standard_normal((30, 3))])
     p_true = 1.0 / (1.0 + np.exp(-(X_log @ np.array([-0.3, 0.8, -0.6, 0.5]))))
     y_log = (rng.uniform(size=30) < p_true).astype(float)
@@ -2329,19 +2332,19 @@ def _gen_opt_core_problems(rng, sm, sm_opt):
         return (X_log.T * (p * (1.0 - p))) @ X_log
 
     sm_logit = sm.Logit(y_log, X_log).fit(disp=False, method="newton", tol=1e-12)
-    logit_4d = {
+    prob = {"fn": f_logit, "grad": g_logit, "hess": h_logit, "x0": np.zeros(4)}
+    return {
         "X": X_log.tolist(),
         "y": y_log.tolist(),
         "x0": [0.0, 0.0, 0.0, 0.0],
         "sm_params": sm_logit.params.tolist(),
         "sm_nll": float(-sm_logit.llf),
         "hess_inv_opt": np.linalg.inv(h_logit(sm_logit.params)).tolist(),
-        "methods": _opt_core_run_methods(
-            sm_opt, f_logit, g_logit, h_logit, np.zeros(4), nm_maxiter=1500,
-        ),
+        "methods": _opt_core_run_methods(sm_opt, prob, nm_maxiter=1500),
     }
 
-    # 5D Poisson NLL (n=30, p=5)
+
+def _gen_opt_core_poisson(rng, sm, sm_opt):
     X_poi = np.column_stack([np.ones(30), rng.standard_normal((30, 4)) * 0.5])
     y_poi = rng.poisson(np.exp(X_poi @ np.array([0.6, 0.4, -0.3, 0.25, -0.2]))).astype(float)
     lgamma_yp1 = float(np.sum(sp.gammaln(y_poi + 1.0)))
@@ -2359,18 +2362,18 @@ def _gen_opt_core_problems(rng, sm, sm_opt):
         return (X_poi.T * np.exp(eta)) @ X_poi
 
     sm_pois = sm.Poisson(y_poi, X_poi).fit(disp=False, method="newton", tol=1e-12)
-    poisson_5d = {
+    prob = {"fn": f_pois, "grad": g_pois, "hess": h_pois, "x0": np.zeros(5)}
+    return {
         "X": X_poi.tolist(),
         "y": y_poi.tolist(),
         "x0": [0.0, 0.0, 0.0, 0.0, 0.0],
         "sm_params": sm_pois.params.tolist(),
         "sm_nll": float(-sm_pois.llf),
-        "methods": _opt_core_run_methods(
-            sm_opt, f_pois, g_pois, h_pois, np.zeros(5), nm_maxiter=2000,
-        ),
+        "methods": _opt_core_run_methods(sm_opt, prob, nm_maxiter=2000),
     }
 
-    # 10D ill-conditioned quadratic (cond = 1e3)
+
+def _gen_opt_core_quad10(rng, sm_opt):
     Q10, _ = np.linalg.qr(rng.standard_normal((10, 10)))
     A10 = Q10 @ np.diag(np.geomspace(1.0, 1e3, 10)) @ Q10.T
     A10 = 0.5 * (A10 + A10.T)
@@ -2388,18 +2391,16 @@ def _gen_opt_core_problems(rng, sm, sm_opt):
     def h_q10(_x):
         return A10
 
-    quad_10d = {
+    prob = {"fn": f_q10, "grad": g_q10, "hess": h_q10, "x0": np.zeros(10)}
+    return {
         "A": A10.tolist(),
         "b": b10.tolist(),
         "c": c10,
         "x0": [0.0] * 10,
         "x_exact": x_star10.tolist(),
         "fval_exact": float(f_q10(x_star10)),
-        "methods": _opt_core_run_methods(
-            sm_opt, f_q10, g_q10, h_q10, np.zeros(10), run_nm=False,
-        ),
+        "methods": _opt_core_run_methods(sm_opt, prob, run_nm=False),
     }
-    return rosen, logit_4d, poisson_5d, quad_10d
 
 
 def _gen_opt_core_box_quad(sm_opt):
@@ -2447,7 +2448,10 @@ def gen_opt_core():
     import statsmodels.base.optimizer as sm_opt
 
     rng = np.random.default_rng(202604)
-    rosen, logit_4d, poisson_5d, quad_10d = _gen_opt_core_problems(rng, sm, sm_opt)
+    rosen = _gen_opt_core_rosen(sm_opt)
+    logit_4d = _gen_opt_core_logit(rng, sm, sm_opt)
+    poisson_5d = _gen_opt_core_poisson(rng, sm, sm_opt)
+    quad_10d = _gen_opt_core_quad10(rng, sm_opt)
     box_quad_3d = _gen_opt_core_box_quad(sm_opt)
     data = {
         "rosenbrock": rosen,
