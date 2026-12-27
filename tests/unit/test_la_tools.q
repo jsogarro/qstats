@@ -82,10 +82,11 @@ R_thr0:.la.matrix_sqrt[(1 0f;0 1e-20);enlist[`threshold]!enlist 0f];
 / 3. .la.stationary_solve edge cases & validation
 /=============================================================================
 -1 "\nTesting .la.stationary_solve unit & validation:";
-/ 2D single-column (n x 1) preserves 2D shape
+/ 2D single-column (n x 1) and 1x1 preserve 2D shape
 x_s1:.la.stationary_solve[0.5 0.25;(enlist 1f;enlist 2f;enlist 3f)];
 .tst.assert_equal["stationary_solve n x 1 shape";.tst._shape x_s1;3 1];
 .tst.assert_approx["stationary_solve n x 1 matches 1D";raze x_s1;.la.stationary_solve[0.5 0.25;1 2 3f];1e-14];
+.tst.assert_equal["stationary_solve 1x1 2D";.la.stationary_solve[`float$();enlist enlist 4.5];enlist enlist 4.5];
 / Integer inputs
 .tst.assert_approx["stationary_solve int inputs";.la.stationary_solve[enlist 0;1 2];1 2f;1e-14];
 / Extra r elements beyond n-1 ignored
@@ -160,6 +161,7 @@ pe_hi:.la.pinv_ext[H4_p;0n];
 .tst.assert_throws["pinv_ext inf rcond throws";{.la.pinv_ext[.la.eye 2;0w]}];
 .tst.assert_throws["pinv_ext 0W rcond throws";{.la.pinv_ext[.la.eye 2;0W]}];
 .tst.assert_throws["pinv_ext 0N rcond throws";{.la.pinv_ext[.la.eye 2;0N]}];
+.tst.assert_throws["pinv_ext 0Ne rcond throws";{.la.pinv_ext[.la.eye 2;0Ne]}];
 .tst.assert_throws["pinv_ext vector rcond throws";{.la.pinv_ext[.la.eye 2;1e-15 1e-15]}];
 .tst.assert_throws["pinv_ext symbol rcond throws";{.la.pinv_ext[.la.eye 2;`auto]}];
 
@@ -193,10 +195,12 @@ A_zcol_noise:(0 1 2f;0 2 4f;0f,3f,6f+1e-15);
   .tst.assert_equal["matrix_rank 1e-200(",string[m],")";.la.matrix_rank[1e-200*.la.eye 3;enlist[`method]!enlist m];3];
  } each `qr`svd`ip;
 
-/ Explicit tol=0f retains tiny positive diagonal
+/ Explicit tol=0f retains tiny positive diagonal; explicit tol=0n selects default
 A_tiny_d:(1 0f;0 1e-20);
 .tst.assert_equal["matrix_rank tol=0 qr=2";.la.matrix_rank[A_tiny_d;`method`tol!(`qr;0f)];2];
 .tst.assert_equal["matrix_rank tol=0 svd=2";.la.matrix_rank[A_tiny_d;`method`tol!(`svd;0f)];2];
+.tst.assert_equal["matrix_rank explicit tol=0n qr=1";.la.matrix_rank[A_tiny_d;`method`tol!(`qr;0n)];1];
+.tst.assert_equal["matrix_rank explicit tol=0n svd=1";.la.matrix_rank[A_tiny_d;`method`tol!(`svd;0n)];1];
 
 / Validation
 .tst.assert_throws["matrix_rank empty throws";{.la.matrix_rank[();()!()]}];
@@ -225,6 +229,7 @@ fr_11:.la.fullrank[enlist enlist 5;()!()];
 fr_int:.la.fullrank[(1 2;2 4;3 6);enlist[`r]!enlist 1i];
 .tst.assert_equal["fullrank int A and int32 r=1i shape";.tst._shape fr_int;3 1];
 .tst.assert_approx["fullrank int A r=1i U'U=I";(flip fr_int) mmu fr_int;enlist enlist 1f;1e-14];
+.tst.assert_equal["fullrank explicit r=0N auto";.tst._shape .la.fullrank[(1 2;2 4;3 6);enlist[`r]!enlist 0N];3 1];
 
 / Validation
 .tst.assert_throws["fullrank empty throws";{.la.fullrank[();()!()]}];
@@ -236,6 +241,7 @@ fr_int:.la.fullrank[(1 2;2 4;3 6);enlist[`r]!enlist 1i];
 .tst.assert_throws["fullrank r > min(m,n) throws";{.la.fullrank[(1 2 3f;4 5 6f);enlist[`r]!enlist 3]}];
 .tst.assert_throws["fullrank float r throws";{.la.fullrank[.la.eye 2;enlist[`r]!enlist 1f]}];
 .tst.assert_throws["fullrank 0W r throws";{.la.fullrank[.la.eye 2;enlist[`r]!enlist 0W]}];
+.tst.assert_throws["fullrank 0Ni r throws";{.la.fullrank[.la.eye 2;enlist[`r]!enlist 0Ni]}];
 .tst.assert_throws["fullrank 0n r throws";{.la.fullrank[.la.eye 2;enlist[`r]!enlist 0n]}];
 
 /=============================================================================

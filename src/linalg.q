@@ -142,17 +142,31 @@
   .la._check_mat_finite[A;"invalid_arg";msg;1b;0b]
  };
 
+/ Validate 1-D finite numeric vector and cast to float.
+.la._check_vec_finite:{[v;msg]
+  .la.validate[.la._is_num_vec v;msg];
+  .la.validate[not .la._has_int_inf v;"non-finite input"];
+  vf:"f"$v;
+  .la.validate[not any (null vf) or 0w=abs vf;"non-finite input"];
+  vf
+ };
+
 / Validate 1-D vector or 2-D matrix RHS matching row count m; returns (is2d; float_rhs).
 .la._check_rhs:{[b;m;nm]
   if[.la._is_num_vec b;
     .la.validate[m=count b;"b length must match rows of ",nm];
-    .la.validate[not .la._has_int_inf b;"non-finite input"];
-    bf:"f"$b;
-    .la.validate[not any (null bf) or 0w=abs bf;"non-finite input"];
-    :(0b;bf)];
+    :(0b;.la._check_vec_finite[b;"b must be a 1-D vector"])];
   Bf:.la._check_rect_finite[b;"b must be a 1-D vector or 2-D matrix matching rows of ",nm];
   .la.validate[m=count Bf;"b rows must match rows of ",nm];
   (1b;Bf)
+ };
+
+/ Validate finite non-negative numeric scalar (accepts 0n -> def when allow_null=1b).
+.la._check_nonneg:{[v;nm;allow_null;def]
+  .la.validate[(0>type v) and (abs type v) within 5 9h;nm," must be a numeric scalar",$[allow_null;" or 0n";""]];
+  if[allow_null and v~0n; :def];
+  .la.validate[(not null v) and (not .la._has_int_inf v) and (v>=0f) and v<0w;nm," must be finite and non-negative"];
+  "f"$v
  };
 
 / @desc Validate that mat is a square finite numeric matrix and cast rows to float.
@@ -756,11 +770,7 @@
   m:count Af; n:count first Af;
   rhs:.la._check_rhs[b;m;"A"];
   is2d:rhs 0; bf:rhs 1;
-  .la.validate[(0>type rcond) and (abs type rcond) within 5 9h;"rcond must be a numeric scalar or 0n"];
-  rc:$[rcond~0n;
-    (m|n)*.la._EPS;
-    [.la.validate[(not null rcond) and (not .la._has_int_inf rcond) and (rcond>=0f) and rcond<0w;"rcond must be finite and non-negative"];
-     "f"$rcond]];
+  rc:.la._check_nonneg[rcond;"rcond";1b;(m|n)*.la._EPS];
   r:.la._svd_raw[Af;1b];
   sc:r`scale; s0:r`s;
   rk:$[0f=sc; 0; .la._eff_rank[s0;rc]];
@@ -827,14 +837,6 @@
   v
  };
 
-/ Validate finite non-negative numeric scalar (accepts 0n -> def when allow_null=1b).
-.la._check_nonneg:{[v;nm;allow_null;def]
-  .la.validate[(0>type v) and (abs type v) within 5 9h;nm," must be a numeric scalar",$[allow_null;" or 0n";""]];
-  if[allow_null and v~0n; :def];
-  .la.validate[(not null v) and (not .la._has_int_inf v) and (v>=0f) and v<0w;nm," must be finite and non-negative"];
-  "f"$v
- };
-
 / @desc Log-determinant of a symmetric positive-definite matrix (statsmodels tools.linalg.logdet_symm)
 / @param A:float[][] — non-empty symmetric positive-definite square finite numeric matrix
 / @param opts:dict — options: check_symm (0b), tol (1e-10)
@@ -877,17 +879,11 @@
 / @param b:float[]|float[][] — non-empty 1-D vector or 2-D matrix right-hand side
 / @return float[]|float[][] — solution x matching shape of b
 .la.stationary_solve:{[r;b]
-  .la.validate[.la._is_num_vec r;"r must be a 1-D finite numeric vector"];
-  .la.validate[not .la._has_int_inf r;"non-finite input"];
-  rf:"f"$r;
-  .la.validate[not any (null rf) or 0w=abs rf;"non-finite input"];
+  rf:.la._check_vec_finite[r;"r must be a 1-D finite numeric vector"];
   is2d:0b;
   bf:$[.la._is_num_vec b;
     [.la.validate[0<count b;"b must be non-empty"];
-     .la.validate[not .la._has_int_inf b;"non-finite input"];
-     v:"f"$b;
-     .la.validate[not any (null v) or 0w=abs v;"non-finite input"];
-     v];
+     .la._check_vec_finite[b;"b must be a 1-D finite numeric vector"]];
     [is2d:1b;
      .la._check_rect_finite[b;"b must be a non-empty 1-D vector or 2-D matrix"]]];
   n:count bf;
@@ -1025,10 +1021,7 @@
   p:count first Df;
   Cf:$[.la._is_num_vec C;
     [.la.validate[p=count C;"C must have the same number of columns as D"];
-     .la.validate[not .la._has_int_inf C;"non-finite input"];
-     cf:"f"$C;
-     .la.validate[not any (null cf) or 0w=abs cf;"non-finite input"];
-     enlist cf];
+     enlist .la._check_vec_finite[C;"C must be a 1-D finite numeric vector"]];
     [cm:.la._check_rect_finite[C;"C must be a 1-D vector or 2-D matrix matching columns of D"];
      .la.validate[p=count first cm;"C must have the same number of columns as D"];
      cm]];
