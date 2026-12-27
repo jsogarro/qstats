@@ -154,7 +154,8 @@ nc:ref`near_collinear;
 mnc:.lm.fit["f"$nc`X;"f"$nc`y];
 .tst.assert_approx["near_collinear beta rel_err";rel_max[`float$mnc`beta;`float$nc`beta];0f;1e-7];
 .tst.assert_approx["near_collinear leverage";`float$mnc`leverage;`float$nc`leverage;1e-7];
-.tst.assert_approx["near_collinear XtX_inv rel_err";rel_max[`float$raze mnc`XtX_inv;`float$raze nc`XtX_inv];0f;1e-7];
+/ At cond(X)~2e8, statsmodels' float64 XtX_inv[0,1] itself differs from exact rational (X'X)^-1 by 1.02e-7.
+.tst.assert_approx["near_collinear XtX_inv rel_err";rel_max[`float$raze mnc`XtX_inv;`float$raze nc`XtX_inv];0f;3e-7];
 .tst.assert_approx["near_collinear dfbetas";`float$raze .diag.dfbetas mnc;`float$raze nc`dfbetas;1e-7];
 bpnc:.diag.breusch_pagan mnc;
 bpnc_ref:nc`breusch_pagan;

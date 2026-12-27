@@ -82,9 +82,11 @@ chk_nd_bundle:{[nm;fn;c;tols]
 
 / Algebraic objectives match statsmodels to 1e-9 across every stencil and epsilon.
 tol_exact:6#1e-9;
-/ Transcendental logit NLL: 1-ULP libm diff between macOS and Linux amplifies by 1/h and 1/h^2.
-tol_logit:(2e-6;1e-8;1e-2;5e-9;5e-6;1e-8);
-tol_logit_large:(1e-7;1e-9;1e-4;1e-9;1e-7;5e-9);
+/ Transcendental logit NLL: 1-3 ULP libm and sum-order diffs amplify by 1/h and 1/h^2
+/ (reference itself differs from 50-digit exact FD by 6.9e-6 on logit_pt hess3,
+/ 1.03e-2 on logit_zero hess1/2, and 7.7e-9 on logit_large hess1_eps).
+tol_logit:(3e-6;1e-8;2e-2;5e-9;1e-5;1e-8);
+tol_logit_large:(1e-7;1e-9;1e-4;1e-9;1e-7;1e-8);
 
 chk_nd_bundle["quad_pt";f_quad;nd`quad_pt;tol_exact];
 chk_nd_bundle["quad_zero";f_quad;nd`quad_zero;tol_exact];
