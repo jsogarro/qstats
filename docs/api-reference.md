@@ -253,7 +253,7 @@ Source: `src/diagnostics.q`. All accept a model dict returned by `.lm.fit`.
 
 ## `.opt` — Numerical differentiation and 1D solvers
 
-Source: `src/optimize.q`. Trailing `opts` dictionaries accept `()!()` for defaults and signal `'invalid_arg` on unknown keys or invalid option types. Callables are invoked as `f x` (use q projections to close over data).
+Source: `src/optimize.q`. Trailing `opts` dictionaries accept `()!()` (or `` (`$())!() ``) for defaults and signal `'invalid_arg` on non-symbol, duplicate, or unknown keys, or invalid option types. Callables are invoked as `f x` (use q projections to close over data).
 
 ### Numerical differentiation
 

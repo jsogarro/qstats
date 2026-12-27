@@ -210,8 +210,8 @@ bqe_fns:(`inc_pos`inc_neg`dec_pos`dec_neg`fixed_low_log`fixed_upp_exp`explicit_d
   .tst.assert_approx["brentq_expanding(",nm,") scalar x";r_scalar;`float$c`x;1e-6];
   opts_full:opts,enlist[`full_output]!enlist 1b;
   res:.opt.brentq_expanding[fn;opts_full];
-  .tst.assert["brentq_expanding(",nm,") full keys";
-    all `x`fval`converged`iterations`message`iterations_expand`start_bounds`brentq_bounds`increasing in key res];
+  .tst.assert_equal["brentq_expanding(",nm,") full keys";
+    key res;`x`fval`converged`iterations`message`iterations_expand`start_bounds`brentq_bounds`increasing];
   .tst.assert_equal["brentq_expanding(",nm,") converged";res`converged;c`converged];
   .tst.assert_approx["brentq_expanding(",nm,") x";res`x;`float$c`x;1e-6];
   .tst.assert_approx["brentq_expanding(",nm,") fval";res`fval;`float$c`fval;1e-10];
