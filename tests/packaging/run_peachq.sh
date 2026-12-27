@@ -128,7 +128,7 @@ check_exact "use\`qstats from caller cwd with tab rejects space-containing QPATH
   env QSTATS_QUIET=0 QPATH="$T/mod sp" "$PQ" "$T/tab_use.q"
 
 echo "== PeachQ src/load.q quiet load"
-printf '.t.cwd:system "cd";\n\\l %s/mod/qstats/src/load.q\n\\l %s\n' "$T" "$T/smoke.q" > "$T/pq_load.q"
+printf '.t.cwd:system "cd";\n.t.ns0:key `;\n\\l %s/mod/qstats/src/load.q\n\\l %s\n' "$T" "$T/smoke.q" > "$T/pq_load.q"
 check_exact "PeachQ src/load.q from unrelated dir with QSTATS_QUIET=1 prints no banner" "$T/other" "SMOKE OK" \
   env QSTATS_QUIET=1 "$PQ" "$T/pq_load.q"
 
