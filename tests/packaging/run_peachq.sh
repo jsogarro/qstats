@@ -7,8 +7,16 @@ unset CDPATH QSTATS_QUIET QPATH
 PQ=${PEACHQ_Q:-${QCMD:-}}
 : "${PQ:?set PEACHQ_Q or QCMD to the PeachQ q binary}"
 case $PQ in
+  */*) ;;
+  *) _pq=$(command -v -- "$PQ" 2>/dev/null) && case $_pq in */*) PQ=$_pq ;; esac ;;
+esac
+case $PQ in
   /*) ;;
-  */*) PQ=$(cd "$(dirname "./$PQ")" && pwd -P)/$(basename "./$PQ") || exit 1 ;;
+  */*)
+    _pq_dir=$(cd "$(dirname "./$PQ")" && pwd -P) || exit 1
+    _pq_base=$(basename "./$PQ") || exit 1
+    PQ="${_pq_dir%/}/$_pq_base"
+    ;;
 esac
 W=$(cd "$(dirname "$0")/../.." && pwd -P) || exit 1
 T=$(mktemp -d) && T=$(cd "$T" && pwd -P) || exit 1

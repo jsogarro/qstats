@@ -11,8 +11,16 @@ unset CDPATH QSTATS_QUIET
 : "${QHOME:?set QHOME to your q home directory}"
 if [ -n "${PEACHQ_Q:-}" ]; then
   case $PEACHQ_Q in
+    */*) ;;
+    *) _pq=$(command -v -- "$PEACHQ_Q" 2>/dev/null) && case $_pq in */*) PEACHQ_Q=$_pq ;; esac ;;
+  esac
+  case $PEACHQ_Q in
     /*) ;;
-    */*) PEACHQ_Q=$(cd "$(dirname "./$PEACHQ_Q")" && pwd -P)/$(basename "./$PEACHQ_Q") || exit 1 ;;
+    */*)
+      _pq_dir=$(cd "$(dirname "./$PEACHQ_Q")" && pwd -P) || exit 1
+      _pq_base=$(basename "./$PEACHQ_Q") || exit 1
+      PEACHQ_Q="${_pq_dir%/}/$_pq_base"
+      ;;
   esac
 fi
 W=$(cd "$(dirname "$0")/../.." && pwd -P) || exit 1
@@ -728,7 +736,7 @@ if [ -n "${PEACHQ_Q:-}" ]; then
   else
     fail=$((fail+1)); echo "  FAIL: run_peachq.sh passes (rc=$pq_rc)"
     if printf '%s\n' "$pq_out" | grep -Eq '^(  FAIL:|PEACHQ PACKAGING:)'; then
-      printf '%s\n' "$pq_out" | grep -E '^(  FAIL:|PEACHQ PACKAGING:)' | sed 's/^/        /'
+      printf '%s\n' "$pq_out" | grep -E '^(  FAIL:|        |PEACHQ PACKAGING:)' | sed 's/^/        /'
     else
       printf '%s\n' "$pq_out" | sed 's/^/        /'
     fi
