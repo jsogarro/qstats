@@ -391,6 +391,16 @@ A_sub_c:(1e-310 1e-310;1e-310 1.0000000001e-310);
 .tst.assert_approx["cond subnormal 1e-310 cond~4e10 rel_err";(abs (.la.cond A_sub_c)-4e10)%4e10;0f;1e-3];
 s_sub_j:(.la.svd (1 0 0f;0 1e-318 1e-318;0 1e-318 2e-318))`s;
 .tst.assert_approx["svd subnormal 1e-318 Jacobi converges";s_sub_j%1f,1e-318,1e-318;1f,(0.5*3f+sqrt 5f),0.5*3f-sqrt 5f;1e-4];
+if[0f<5e-324;
+  s_sub_def:(.la.svd (5e-324 0.6;0 0.8f))`s;
+  .tst.assert_approx["svd mixed subnormal deflation converges s[0]=1";first s_sub_def;1f;1e-14];
+  .tst.assert_equal["svd mixed subnormal deflation s[1]=5e-324";last s_sub_def;5e-324];
+  s_sub_qr0:(.la.svd (5e-324 6e-21;0 8e-21))`s;
+  .tst.assert_approx["svd mixed subnormal small-qr0 converges s[0]=1e-20";(first s_sub_qr0)%1e-20;1f;1e-14];
+  .tst.assert_equal["svd mixed subnormal small-qr0 s[1]=5e-324";last s_sub_qr0;5e-324];
+  s_sub_jac:(.la.svd (5e-324 6e-181;0 8e-181))`s;
+  .tst.assert_approx["svd mixed subnormal jacobi_cs converges s[0]=1e-180";(first s_sub_jac)%1e-180;1f;1e-14];
+  .tst.assert_equal["svd mixed subnormal jacobi_cs s[1]=5e-324";last s_sub_jac;5e-324]];
 
 / lstsq_rcond 2D RHS: rank=0, rank=1, and m x 1 shape preservation
 ls_z2d:.la.lstsq_rcond[Z32;(1 2f;3 4f;5 6f);0n];
