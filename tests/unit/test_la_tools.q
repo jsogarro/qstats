@@ -36,6 +36,11 @@ A_mod:(2f,1f+1e-8;1f,2f);
 .tst.assert_throws["logdet_symm exact IEEE-754 tol boundary rejects";{.la.logdet_symm[(1f,0.25*1f+1e-14;0f,1f);`check_symm`tol!(1b;0.25)]}];
 A_ld_sub:(1f,1e-170;0f,5e-324);
 .tst.assert_approx["logdet_symm subnormal diag 5e-324 check_symm=1b";.la.logdet_symm[A_ld_sub;enlist[`check_symm]!enlist 1b];log 5e-324;1e-10];
+.tst.assert_throws["logdet_symm tol=0 rejects (1e308,1e-20;0,1)";{.la.logdet_symm[(1e308 1e-20;0 1f);`check_symm`tol!(1b;0f)]}];
+A_nsym:((1f;1f-1e-14);(1f+3e-14;1f));
+.tst.assert_throws["logdet_symm check_symm=1b symmetrizes 1e-14 asymm (not PD)";{.la.logdet_symm[A_nsym;enlist[`check_symm]!enlist 1b]}];
+B_nsym:(2f,1f+1e-14;1f,2f);
+.tst.assert_equal["logdet_symm check_symm=1b transpose-invariant at 1e-14";(.la.logdet_symm[B_nsym;enlist[`check_symm]!enlist 1b])-.la.logdet_symm[flip B_nsym;enlist[`check_symm]!enlist 1b];0f];
 
 / Validation
 .tst.assert_throws["logdet_symm non-PD throws";{.la.logdet_symm[(1 2f;2 1f);()!()]}];

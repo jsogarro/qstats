@@ -225,6 +225,7 @@ L_chol_sub:.la.chol A_chol_sub;
 .tst.assert_approx["chol asymmetric subnormal 5e-324 L[1;1]=sqrt(5e-324)";L_chol_sub[1;1]%sqrt 5e-324;1f;1e-12];
 .tst.assert_approx["chol asymmetric subnormal 5e-324 L[1;0]=1e-170";L_chol_sub[1;0]%1e-170;1f;1e-10];
 .tst.assert_equal["chol asymmetric subnormal 5e-324 L[0;1]=0";L_chol_sub[0;1];0f];
+.tst.assert_throws["chol symmetrizes 1e-14 asymm (not PD)";{.la.chol ((1f;1f-1e-14);(1f+3e-14;1f))}];
 .tst.assert_throws["chol asymmetric throws";{.la.chol (1 100f;0 1f)}];
 .tst.assert_throws["logdet asymmetric throws";{.la.logdet (1 100f;0 1f)}];
 .tst.assert_throws["chol pairwise asymmetric large diag throws";{.la.chol (1e15 0 0f;0 1 1f;0 0 1f)}];

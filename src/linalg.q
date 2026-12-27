@@ -601,7 +601,7 @@
   d0:.la.diag M;
   .la.validate[all 0f<d0;"matrix is not positive definite"];
   .la.validate[.la._is_sym_rel[M;1e-10];"matrix must be symmetric"];
-  if[not M~flip M; M:@'[(0.5*M)+0.5*flip M;til n;:;d0]];
+  if[not all raze 0f=M-flip M; M:@'[(0.5*M)+0.5*flip M;til n;:;d0]];
   d:sqrt d0;
   / Scale symmetrically via M/(d*d') when normal; fall back to min/max d division below DBL_MIN.
   p:d*\:d;
@@ -873,9 +873,9 @@
   cs:.la._check_bool[o`check_symm;"check_symm"];
   tol:.la._check_nonneg[o`tol;"tol";0b;0f];
   if[cs;
-    s:max abs raze M;
-    .la.validate[$[0f=s; 1b; [Ms:M%s; all raze 0f>=(abs Ms-flip Ms)-tol]];"A must be symmetric"];
-    if[not M~flip M; d0:.la.diag M; M:@'[(0.5*M)+0.5*flip M;til count M;:;d0]]];
+    .la.validate[$[0f=tol; all raze 0f=M-flip M;
+      [s:max abs raze M; $[0f=s; 1b; [Ms:M%s; all raze 0f>=(abs Ms-flip Ms)-tol]]]];"A must be symmetric"];
+    if[not all raze 0f=M-flip M; d0:.la.diag M; M:@'[(0.5*M)+0.5*flip M;til count M;:;d0]]];
   if[not cs;
     / Mirror lower triangle via single transpose so Cholesky factors lower triangle.
     M:{[r;c;i] ((i+1)#r),(i+1)_c}'[M;flip M;til count M]];
