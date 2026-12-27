@@ -97,8 +97,10 @@ if[not ref_exists; -2 "ERROR: Reference files not found. Run: python3 tests/refe
 \l tests/tieout/test_diagnostics.q
 \l tests/tieout/test_dist_extra.q
 \l tests/tieout/test_alt.q
+\l tests/tieout/test_la_core.q
 \l tests/tieout/test_numdiff_root.q
 \l tests/unit/test_linalg.q
+\l tests/unit/test_la_core.q
 \l tests/unit/test_validation.q
 \l tests/unit/test_random_variates.q
 \l tests/unit/test_random_moments.q
