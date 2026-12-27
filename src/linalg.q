@@ -142,20 +142,25 @@
   .la._check_mat_finite[A;"invalid_arg";msg;1b;0b]
  };
 
-/ Validate 1-D finite numeric vector and cast to float.
-.la._check_vec_finite:{[v;msg]
-  .la.validate[.la._is_num_vec v;msg];
+/ Cast an already-verified 1-D numeric vector to finite float.
+.la._cast_vec_finite:{[v]
   .la.validate[not .la._has_int_inf v;"non-finite input"];
   vf:"f"$v;
   .la.validate[not any (null vf) or 0w=abs vf;"non-finite input"];
   vf
  };
 
+/ Validate 1-D finite numeric vector and cast to float.
+.la._check_vec_finite:{[v;msg]
+  .la.validate[.la._is_num_vec v;msg];
+  .la._cast_vec_finite v
+ };
+
 / Validate 1-D vector or 2-D matrix RHS matching row count m; returns (is2d; float_rhs).
 .la._check_rhs:{[b;m;nm]
   if[.la._is_num_vec b;
     .la.validate[m=count b;"b length must match rows of ",nm];
-    :(0b;.la._check_vec_finite[b;"b must be a 1-D vector"])];
+    :(0b;.la._cast_vec_finite b)];
   Bf:.la._check_rect_finite[b;"b must be a 1-D vector or 2-D matrix matching rows of ",nm];
   .la.validate[m=count Bf;"b rows must match rows of ",nm];
   (1b;Bf)
@@ -165,7 +170,7 @@
 .la._check_nonneg:{[v;nm;allow_null;def]
   .la.validate[(0>type v) and (abs type v) within 5 9h;nm," must be a numeric scalar",$[allow_null;" or 0n";""]];
   if[allow_null and v~0n; :def];
-  .la.validate[(not null v) and (not .la._has_int_inf v) and (v>=0f) and v<0w;nm," must be finite and non-negative"];
+  .la.validate[(not null v) and (not .la._has_int_inf v) and (v>=0f) and v<0w;nm," must be finite and non-negative",$[allow_null;" (or float 0n for default)";""]];
   "f"$v
  };
 
@@ -693,21 +698,22 @@
           ac:abs cpq;
           if[ac>tol;
             mn:np&nq; mx:np|nq; qr0:mn%mx;
-            cs:$[qr0<1e-150;
-              [tt:cpq*qr0*$[nq>=np;1f;-1f]; cc:1f%sqrt 1f+tt*tt; (tt; cc; tt*cc)];
-              [iq:mx%mn; .la._jacobi_cs ($[nq>=np;iq-qr0;qr0-iq])%2f*cpq]];
-            tt:cs 0; cc:cs 1; sn:cs 2;
-            if[0f<>tt;
-              if[ac>maxc; maxc:ac];
-              rotated:1b;
-              B[pp]:(cc*bp)-sn*bq;
-              B[qq]:(sn*bp)+cc*bq;
-              if[want_vecs;
-                vp:Vt pp; vq:Vt qq;
-                Vt[pp]:(cc*vp)-sn*vq;
-                Vt[qq]:(sn*vp)+cc*vq];
-              nrms[pp]:.la._norm2 B pp;
-              nrms[qq]:.la._norm2 B qq]]];
+            if[(mn>1e-320) or qr0>1e-16;
+              cs:$[qr0<1e-150;
+                [tt:cpq*qr0*$[nq>=np;1f;-1f]; cc:1f%sqrt 1f+tt*tt; (tt; cc; tt*cc)];
+                [iq:mx%mn; .la._jacobi_cs ($[nq>=np;iq-qr0;qr0-iq])%2f*cpq]];
+              tt:cs 0; cc:cs 1; sn:cs 2;
+              if[0f<>tt;
+                if[ac>maxc; maxc:ac];
+                rotated:1b;
+                B[pp]:(cc*bp)-sn*bq;
+                B[qq]:(sn*bp)+cc*bq;
+                if[want_vecs;
+                  vp:Vt pp; vq:Vt qq;
+                  Vt[pp]:(cc*vp)-sn*vq;
+                  Vt[qq]:(sn*vp)+cc*vq];
+                nrms[pp]:.la._norm2 B pp;
+                nrms[qq]:.la._norm2 B qq]]]];
         qq+:1];
       pp+:1];
     if[(maxc<=tol) or not rotated; converged:1b];
@@ -791,11 +797,16 @@
 
 / Compute n x m pseudoinverse from _svd_raw result and relative cutoff rc.
 .la._pinv_from_svd:{[r;m;n;rc]
-  if[0f=r`scale; :n#enlist m#0f];
+  sc:r`scale;
+  if[0f=sc; :n#enlist m#0f];
   rk:.la._eff_rank[r`s;rc];
   if[0=rk; :n#enlist m#0f];
   uk:(rk#) each r`u; vk:(rk#) each r`v; sk:rk#r`s;
-  (vk mmu ((flip uk)%sk))%r`scale
+  ut:{[sc;row;s]
+    den:s*sc;
+    $[(den>0f) and den<0w; row%den; .la._lstsq_div[;s;1f;sc] each row]
+   }[sc]'[flip uk;sk];
+  vk mmu ut
  };
 
 / @desc Moore-Penrose pseudoinverse via thin SVD (cutoff max(m,n)*eps*max sv)
@@ -822,10 +833,11 @@
 
 / Parse and validate an options dictionary against defaults defs.
 .la._parse_opts:{[opts;defs]
-  .la.validate[$[99h=type opts; (0h=type key opts) or 11h=type key opts; 0b];"opts must be a dictionary"];
-  if[0=count opts; :defs];
+  .la.validate[$[99h=type opts; (98h<>type key opts) and 98h<>type value opts; 0b];"opts must be a dictionary"];
   ks:key opts;
-  .la.validate[11h=type ks;"opts keys must be symbols"];
+  .la.validate[$[0=count ks; (type ks) in 0 11h; 11h=type ks];"opts keys must be symbols"];
+  if[0=count ks; :defs];
+  .la.validate[(count ks)=count distinct ks;"duplicate option key(s)"];
   bad:ks where not ks in key defs;
   .la.validate[0=count bad;"unknown option: ",", " sv string bad];
   (key defs)!{[d;o;k] $[k in key o; o k; d k]}[defs;opts;] each key defs
@@ -847,8 +859,12 @@
   cs:.la._check_bool[o`check_symm;"check_symm"];
   tol:.la._check_nonneg[o`tol;"tol";0b;0f];
   if[cs;
-    .la.validate[.la.is_symmetric[M;tol];"A must be symmetric"];
+    s:max abs raze M;
+    .la.validate[$[0f=s; 1b; [Ms:M%s; all raze 0f>=(abs Ms-flip Ms)-tol]];"A must be symmetric"];
     M:(0.5*M)+0.5*flip M];
+  if[not cs;
+    / Mirror lower triangle so Cholesky factors lower triangle without rejecting upper-triangle asymmetry.
+    M:{[M;i] ((i+1)#M i),(i+1)_M[;i]}[M;] each til count M];
   .la.logdet M
  };
 
@@ -866,8 +882,10 @@
   thr:.la._check_nonneg[o`threshold;"threshold";0b;0f];
   sd:.la.svd M;
   svals:sd`s;
-  mask:$[ns_f; where svals<thr; where svals>thr];
+  mask:$[ns_f; where 0f<thr-svals; where 0f<svals-thr];
   if[0=count mask; :$[full_f; n#enlist n#0f; ()]];
+  if[ns_f and inv_f;
+    .la.validate[all 0f<svals mask;"cannot invert zero singular value in nullspace"]];
   sq:sqrt svals mask;
   if[inv_f; sq:1f%sq];
   vt:((flip sd`v) mask)*sq;
@@ -883,12 +901,15 @@
   is2d:0b;
   bf:$[.la._is_num_vec b;
     [.la.validate[0<count b;"b must be non-empty"];
-     .la._check_vec_finite[b;"b must be a 1-D finite numeric vector"]];
+     .la._cast_vec_finite b];
     [is2d:1b;
      .la._check_rect_finite[b;"b must be a non-empty 1-D vector or 2-D matrix"]]];
   n:count bf;
   .la.validate[(count rf)>=n-1;"r must have length at least (count b) - 1"];
   if[n=1; :bf];
+  bs:max abs raze bf;
+  scale_b:(bs>1e150) or (bs>0f) and bs<1e-150;
+  if[scale_b; bf%:bs];
   db:enlist rf 0;
   x:enlist bf 0;
   j:1;
@@ -896,13 +917,16 @@
     rrev:reverse j#rf;
     drev:reverse db;
     denom:1f-rrev mmu drev;
-    .la.validate[(not null denom) and (0f<>denom) and 0w>abs denom;"Toeplitz matrix is singular"];
+    .la.validate[(not null denom) and (0w>abs denom) and 0f<(abs denom)-n*.la._EPS;"Toeplitz matrix is singular"];
     a:(bf[j]-rrev mmu x)%denom;
     x:$[is2d; (x-drev*\:a),enlist a; (x-a*drev),a];
     if[j<n-1;
       a2:(rf[j]-rrev mmu db)%denom;
       db:(db-a2*drev),a2];
     j+:1];
+  if[scale_b; x*:bs];
+  xr:$[is2d; raze x; x];
+  .la.validate[not any (null xr) or 0w=abs xr;"solution overflowed"];
   x
  };
 
@@ -927,10 +951,16 @@
   `pinv`sv!(.la._pinv_from_svd[r;count Af;count first Af;rc]; (r`scale)*r`s)
  };
 
-/ Absolute R-diagonal magnitudes (scaled by 1/s_all) from column-pivoted Householder QR.
-.la._qr_piv_rdiag:{[Af;s_all]
+/ Column-pivoted Householder QR R-diagonal without column normalization (unlike _qr_piv,
+/ whose unit-norm columns alter R-diagonal magnitudes and rank cutoffs).
+.la._qr_piv_rdiag:{[Af]
   m:count Af; n:count first Af; kmax:m&n;
-  C:flip Af%s_all;
+  ra:abs raze Af;
+  pos:ra where ra>0f;
+  if[0=count pos; :`rdiag`scale!(`float$(); 0f)];
+  mxp:max pos; mnp:min pos;
+  sc:$[mxp<1e-290; mxp; mxp>1e290; $[mnp>1e10; mxp; 1e20]; 1f];
+  C:flip $[1f=sc; Af; Af%sc];
   rdiag:`float$();
   k:0;
   done:0b;
@@ -952,7 +982,21 @@
         w:tau*sub mmu v;
         C:((k+1)#C),((k#') rem),'sub-w*\:v];
       k+:1]];
-  rdiag
+  `rdiag`scale!(rdiag; sc)
+ };
+
+/ Count non-negative values satisfying vals * sc > tv without intermediate overflow/underflow.
+.la._count_gt_scaled:{[vals;sc;tv]
+  if[1f=sc; :`long$sum 0f<vals-tv];
+  if[0f=tv; :`long$sum 0f<vals];
+  `long$sum {[sc;tv;v]
+    if[0f=v; :0b];
+    p:v*sc;
+    if[(p>0f) and p<0w; :0f<p-tv];
+    q:tv%sc;
+    if[(q>0f) and q<0w; :0f<v-q];
+    0f<((log v)+log sc)-log tv
+   }[sc;tv;] each vals
  };
 
 / @desc Numerical matrix rank via pivoted QR, SVD, or normalized Gram eigenvalues
@@ -969,19 +1013,20 @@
     if[null tv; :.la.rank Af];
     r:.la._svd_raw[Af;0b];
     if[0f=r`scale; :0];
-    :`long$sum 0f<(r`s)-tv%r`scale];
+    :.la._count_gt_scaled[r`s;r`scale;tv]];
   if[meth=`qr;
-    s_all:max abs raze Af;
-    if[0f=s_all; :0];
-    rdiag:.la._qr_piv_rdiag[Af;s_all];
+    qr:.la._qr_piv_rdiag Af;
+    rdiag:qr`rdiag;
     if[0=count rdiag; :0];
-    cthr:$[null tv; (first rdiag)*((count Af)|count first Af)*.la._EPS; tv%s_all];
-    :`long$sum 0f<rdiag-cthr];
+    if[null tv; :`long$sum 0f<rdiag-(first rdiag)*((count Af)|count first Af)*.la._EPS];
+    :.la._count_gt_scaled[rdiag;qr`scale;tv]];
   At:flip Af;
-  cn:.la._norm2 each At;
-  nz:where cn>0f;
+  cm:max each abs At;
+  nz:where cm>0f;
   if[0=count nz; :0];
-  Cn:At[nz]%cn nz;
+  As:At[nz]%cm nz;
+  cn:.la._norm2 each As;
+  Cn:As%cn;
   G:Cn mmu flip Cn;
   evals:abs (.la.eigh G)`values;
   em:max evals;
@@ -1021,9 +1066,13 @@
   p:count first Df;
   Cf:$[.la._is_num_vec C;
     [.la.validate[p=count C;"C must have the same number of columns as D"];
-     enlist .la._check_vec_finite[C;"C must be a 1-D finite numeric vector"]];
+     enlist .la._cast_vec_finite C];
     [cm:.la._check_rect_finite[C;"C must be a 1-D vector or 2-D matrix matching columns of D"];
      .la.validate[p=count first cm;"C must have the same number of columns as D"];
      cm]];
-  (.la.rank Cf,Df)=.la.rank Df
+  dscale:max abs raze Df;
+  if[0f=dscale; :0f=max abs raze Cf];
+  / Equilibrate each contrast row to D's scale so stacking does not shift the SVD cutoff.
+  Cs:{[ds;r] rm:max abs r; $[0f=rm; r; (r%rm)*ds]}[dscale;] each Cf;
+  (.la.rank Cs,Df)=.la.rank Df
  };
