@@ -1939,8 +1939,8 @@ def _gen_la_tools_linalg(rng, sla, sml):
 
     S4 = make_spd(4)
     Q4, _ = np.linalg.qr(rng.standard_normal((4, 4)))
-    S_rdef = 0.5 * (Q4 @ np.diag([4.0, 1.5, 0.0, 0.0]) @ Q4.T)
-    S_rdef = S_rdef + S_rdef.T
+    S_rdef = Q4 @ np.diag([4.0, 1.5, 0.0, 0.0]) @ Q4.T
+    S_rdef = 0.5 * (S_rdef + S_rdef.T)
     S_rdef_pinv = np.linalg.pinv(S_rdef, rcond=1e-12)
     Q4b, _ = np.linalg.qr(rng.standard_normal((4, 4)))
     S_small = Q4b @ np.diag([4.0, 1.0, 1e-6, 1e-8]) @ Q4b.T
@@ -1980,6 +1980,9 @@ def _gen_la_tools_linalg(rng, sla, sml):
             "nullspace": msqrt_rec(S_small, nullspace=True, threshold=1e-4),
             "nullspace_full": msqrt_rec(S_small, nullspace=True, full=True, threshold=1e-4),
             "nullspace_inverse": msqrt_rec(S_small, nullspace=True, inverse=True, threshold=1e-4),
+            "nullspace_full_inverse": msqrt_rec(
+                S_small, nullspace=True, full=True, inverse=True, threshold=1e-4
+            ),
         },
     }
 
@@ -1993,7 +1996,7 @@ def _gen_la_tools_linalg(rng, sla, sml):
     B8 = rng.standard_normal((8, 3))
     B6 = rng.standard_normal((6, 2))
     stationary_solve_cases = [
-        {"name": nm, "r": r_v.tolist(), "b": b_v.tolist(), "is2d": bool(b_v.ndim == 2),
+        {"name": nm, "r": r_v.tolist(), "b": b_v.tolist(),
          "x": sml.stationary_solve(r_v, b_v).tolist()}
         for nm, r_v, b_v in [
             ("ar1_pos_1d", r_ar1_p, b8),
@@ -2075,31 +2078,25 @@ def _gen_la_tools_tools(rng, smt):
         ]
     ]
     matrix_rank_tol_cases = [
-        {"name": "diag_tol_none", "A": A_dtol.tolist(), "tol": None,
-         "qr": int(smt.matrix_rank(A_dtol, method="qr")),
-         "svd": int(smt.matrix_rank(A_dtol, method="svd")),
-         "ip": int(smt.matrix_rank(A_dtol, method="ip"))},
-        {"name": "diag_tol_1e3", "A": A_dtol.tolist(), "tol": 1e-3,
-         "qr": int(smt.matrix_rank(A_dtol, tol=1e-3, method="qr")),
-         "svd": int(smt.matrix_rank(A_dtol, tol=1e-3, method="svd")),
-         "ip": int(smt.matrix_rank(A_dtol, tol=1e-3, method="ip"))},
-        {"name": "diag_tol_2", "A": A_dtol.tolist(), "tol": 2.0,
-         "qr": int(smt.matrix_rank(A_dtol, tol=2.0, method="qr")),
-         "svd": int(smt.matrix_rank(A_dtol, tol=2.0, method="svd")),
-         "ip": int(smt.matrix_rank(A_dtol, tol=2.0, method="ip"))},
-        {"name": "corr_ip_none", "A": A_corr.tolist(), "tol": None,
-         "qr": int(smt.matrix_rank(A_corr, method="qr")),
-         "svd": int(smt.matrix_rank(A_corr, method="svd")),
-         "ip": int(smt.matrix_rank(A_corr, method="ip"))},
-        {"name": "corr_ip_1e5", "A": A_corr.tolist(), "tol": 1e-5,
-         "qr": int(smt.matrix_rank(A_corr, tol=1e-5, method="qr")),
-         "svd": int(smt.matrix_rank(A_corr, tol=1e-5, method="svd")),
-         "ip": int(smt.matrix_rank(A_corr, tol=1e-5, method="ip"))},
-        {"name": "corr_ip_1e7", "A": A_corr.tolist(), "tol": 1e-7,
-         "qr": int(smt.matrix_rank(A_corr, tol=1e-7, method="qr")),
-         "svd": int(smt.matrix_rank(A_corr, tol=1e-7, method="svd")),
-         "ip": int(smt.matrix_rank(A_corr, tol=1e-7, method="ip"))},
+        {
+            "name": nm,
+            "A": M.tolist(),
+            "tol": tv,
+            "qr": int(smt.matrix_rank(M, tol=tv, method="qr")),
+            "svd": int(smt.matrix_rank(M, tol=tv, method="svd")),
+            "ip": int(smt.matrix_rank(M, tol=tv, method="ip")),
+        }
+        for nm, M, tv in [
+            ("diag_tol_none", A_dtol, None),
+            ("diag_tol_1e3", A_dtol, 1e-3),
+            ("diag_tol_2", A_dtol, 2.0),
+            ("corr_ip_none", A_corr, None),
+            ("corr_ip_1e5", A_corr, 1e-5),
+            ("corr_ip_1e7", A_corr, 1e-7),
+        ]
     ]
+    # why: statsmodels' unpivoted QR sees a zero pivot on proportional col 1 of A_wprop and
+    # undercounts rank, whereas qstats uses column-pivoted QR and matches exact_rank.
     matrix_rank_pivoted_qr = {
         "name": "wide_prop_2x4",
         "A": A_wprop.tolist(),
@@ -2192,7 +2189,7 @@ def gen_la_tools():
     sys.stdout.write(
         f"  la_tools.json: {len(logdet_symm_cases)} logdet_symm + {len(matrix_sqrt_cases)} matrix_sqrt"
         f" + {len(stationary_solve_cases)} stationary_solve + {len(transf_constraints_cases)} transf_constraints"
-        f" + {len(pinv_ext_cases)} pinv_ext + {len(matrix_rank_cases) + len(matrix_rank_tol_cases)} matrix_rank"
+        f" + {len(pinv_ext_cases)} pinv_ext + {len(matrix_rank_cases) + len(matrix_rank_tol_cases) + 1} matrix_rank"
         f" + {len(fullrank_cases)} fullrank + {len(isestimable_cases)} isestimable\n"
     )
 

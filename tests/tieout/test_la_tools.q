@@ -33,10 +33,12 @@ A_spd:ms_spd`A; inv_spd:ms_spd`inv_A;
 R_spd_def:.la.matrix_sqrt[A_spd;()!()];
 .tst.assert_equal["matrix_sqrt(spd) default shape";.tst._shape R_spd_def;`long$(ms_spd`default)`shape];
 .tst.assert_approx["matrix_sqrt(spd) default R'R=A";.tst._max_err[(flip R_spd_def) mmu R_spd_def;A_spd];0f;1e-10];
+.tst.assert_approx["matrix_sqrt(spd) default |R| vs sm";.tst._max_err[abs R_spd_def;abs (ms_spd`default)`R];0f;1e-10];
 
 R_spd_inv:.la.matrix_sqrt[A_spd;enlist[`inverse]!enlist 1b];
 .tst.assert_equal["matrix_sqrt(spd) inverse shape";.tst._shape R_spd_inv;`long$(ms_spd`inverse)`shape];
 .tst.assert_approx["matrix_sqrt(spd) inverse R'R=inv(A)";.tst._max_err[(flip R_spd_inv) mmu R_spd_inv;inv_spd];0f;1e-10];
+.tst.assert_approx["matrix_sqrt(spd) inverse |R| vs sm";.tst._max_err[abs R_spd_inv;abs (ms_spd`inverse)`R];0f;1e-10];
 
 R_spd_full:.la.matrix_sqrt[A_spd;enlist[`full]!enlist 1b];
 .tst.assert_equal["matrix_sqrt(spd) full shape";.tst._shape R_spd_full;`long$(ms_spd`full)`shape];
@@ -56,10 +58,12 @@ A_rd:ms_rd`A; pinv_rd:ms_rd`pinv_A;
 R_rd_def:.la.matrix_sqrt[A_rd;()!()];
 .tst.assert_equal["matrix_sqrt(rdef) default shape";.tst._shape R_rd_def;`long$(ms_rd`default)`shape];
 .tst.assert_approx["matrix_sqrt(rdef) default R'R=A";.tst._max_err[(flip R_rd_def) mmu R_rd_def;A_rd];0f;1e-10];
+.tst.assert_approx["matrix_sqrt(rdef) default |R| vs sm";.tst._max_err[abs R_rd_def;abs (ms_rd`default)`R];0f;1e-10];
 
 R_rd_inv:.la.matrix_sqrt[A_rd;enlist[`inverse]!enlist 1b];
 .tst.assert_equal["matrix_sqrt(rdef) inverse shape";.tst._shape R_rd_inv;`long$(ms_rd`inverse)`shape];
 .tst.assert_approx["matrix_sqrt(rdef) inverse R'R=pinv(A)";.tst._max_err[(flip R_rd_inv) mmu R_rd_inv;pinv_rd];0f;1e-10];
+.tst.assert_approx["matrix_sqrt(rdef) inverse |R| vs sm";.tst._max_err[abs R_rd_inv;abs (ms_rd`inverse)`R];0f;1e-10];
 
 R_rd_full:.la.matrix_sqrt[A_rd;enlist[`full]!enlist 1b];
 .tst.assert_equal["matrix_sqrt(rdef) full shape";.tst._shape R_rd_full;`long$(ms_rd`full)`shape];
@@ -79,10 +83,12 @@ A_sm:ms_sm`A; thr_sm:`float$ms_sm`threshold;
 R_sm_def:.la.matrix_sqrt[A_sm;enlist[`threshold]!enlist thr_sm];
 .tst.assert_equal["matrix_sqrt(small_sv) default shape";.tst._shape R_sm_def;`long$(ms_sm`default)`shape];
 .tst.assert_approx["matrix_sqrt(small_sv) default R'R=S_hi";.tst._max_err[(flip R_sm_def) mmu R_sm_def;ms_sm`S_hi];0f;1e-10];
+.tst.assert_approx["matrix_sqrt(small_sv) default |R| vs sm";.tst._max_err[abs R_sm_def;abs (ms_sm`default)`R];0f;1e-10];
 
 R_sm_ns:.la.matrix_sqrt[A_sm;`nullspace`threshold!(1b;thr_sm)];
 .tst.assert_equal["matrix_sqrt(small_sv) nullspace shape";.tst._shape R_sm_ns;`long$(ms_sm`nullspace)`shape];
 .tst.assert_approx["matrix_sqrt(small_sv) nullspace R'R=S_lo";.tst._max_err[(flip R_sm_ns) mmu R_sm_ns;ms_sm`S_lo];0f;1e-10];
+.tst.assert_approx["matrix_sqrt(small_sv) nullspace |R| vs sm";.tst._max_err[abs R_sm_ns;abs (ms_sm`nullspace)`R];0f;1e-10];
 
 R_sm_nsf:.la.matrix_sqrt[A_sm;`nullspace`full`threshold!(1b;1b;thr_sm)];
 .tst.assert_equal["matrix_sqrt(small_sv) nullspace+full shape";.tst._shape R_sm_nsf;`long$(ms_sm`nullspace_full)`shape];
@@ -92,6 +98,13 @@ R_sm_nsf:.la.matrix_sqrt[A_sm;`nullspace`full`threshold!(1b;1b;thr_sm)];
 R_sm_nsi:.la.matrix_sqrt[A_sm;`nullspace`inverse`threshold!(1b;1b;thr_sm)];
 .tst.assert_equal["matrix_sqrt(small_sv) nullspace+inv shape";.tst._shape R_sm_nsi;`long$(ms_sm`nullspace_inverse)`shape];
 .tst.assert_approx["matrix_sqrt(small_sv) nullspace+inv R'R=S_lo_inv";.tst._max_rel[(flip R_sm_nsi) mmu R_sm_nsi;ms_sm`S_lo_inv];0f;1e-8];
+.tst.assert_approx["matrix_sqrt(small_sv) nullspace+inv |R| vs sm";.tst._max_rel[abs R_sm_nsi;abs (ms_sm`nullspace_inverse)`R];0f;1e-8];
+
+R_sm_nsfi:.la.matrix_sqrt[A_sm;`nullspace`inverse`full`threshold!(1b;1b;1b;thr_sm)];
+.tst.assert_equal["matrix_sqrt(small_sv) nullspace+inv+full shape";.tst._shape R_sm_nsfi;`long$(ms_sm`nullspace_full_inverse)`shape];
+.tst.assert_approx["matrix_sqrt(small_sv) nullspace+inv+full symmetric";.tst._max_rel[R_sm_nsfi;flip R_sm_nsfi];0f;1e-10];
+.tst.assert_approx["matrix_sqrt(small_sv) nullspace+inv+full R'R=S_lo_inv";.tst._max_rel[(flip R_sm_nsfi) mmu R_sm_nsfi;ms_sm`S_lo_inv];0f;1e-8];
+.tst.assert_approx["matrix_sqrt(small_sv) nullspace+inv+full vs sm";.tst._max_rel[R_sm_nsfi;(ms_sm`nullspace_full_inverse)`R];0f;1e-8];
 
 /=============================================================================
 / 3. .la.stationary_solve
@@ -130,7 +143,17 @@ R_sm_nsi:.la.matrix_sqrt[A_sm;`nullspace`inverse`threshold!(1b;1b;thr_sm)];
   .tst.assert_equal["pinv_ext(",nm,") pinv shape";.tst._shape res`pinv;.tst._shape c`pinv];
   .tst.assert_approx["pinv_ext(",nm,") sv";.tst._max_rel[res`sv;c`sv];0f;1e-10];
   tol_p:$[nm~"rotated_4x3_1e12"; 1e-5; 1e-10];
+  sv_e:c`sv; s0:first sv_e;
+  pos:$[0f=s0; `long$(); where 0f<(sv_e%s0)-rc];
+  if[0<count pos;
+    .tst.assert_approx["pinv_ext(",nm,") sv elem rel";max (abs (res`sv)[pos]-sv_e pos)%sv_e pos;0f;tol_p]];
   .tst.assert_approx["pinv_ext(",nm,") pinv";.tst._max_rel[res`pinv;c`pinv];0f;tol_p];
+  if[nm~"rotated_4x3_1e12";
+    Ap:res`pinv;
+    .tst.assert_approx["pinv_ext(rotated_4x3_1e12) A A+ A = A";.tst._max_rel[(A mmu Ap) mmu A;A];0f;1e-5];
+    .tst.assert_approx["pinv_ext(rotated_4x3_1e12) A+ A A+ = A+";.tst._max_rel[(Ap mmu A) mmu Ap;Ap];0f;1e-5];
+    .tst.assert_approx["pinv_ext(rotated_4x3_1e12) (A A+)' = A A+";.tst._max_rel[A mmu Ap;flip A mmu Ap];0f;1e-5];
+    .tst.assert_approx["pinv_ext(rotated_4x3_1e12) (A+ A)' = A+ A";.tst._max_rel[Ap mmu A;flip Ap mmu A];0f;1e-5]];
  } each ref_lt`pinv_ext;
 
 / Default rcond=0n matches rcond=1e-15
