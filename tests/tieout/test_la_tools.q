@@ -152,10 +152,10 @@ R_sm_nsfi:.la.matrix_sqrt[A_sm;`nullspace`inverse`full`threshold!(1b;1b;1b;thr_s
   .tst.assert_approx["pinv_ext(",nm,") pinv";.tst._max_rel[res`pinv;c`pinv];0f;tol_p];
   if[nm~"rotated_4x3_1e12";
     Ap:res`pinv;
-    .tst.assert_approx["pinv_ext(rotated_4x3_1e12) A A+ A = A";.tst._max_rel[(A mmu Ap) mmu A;A];0f;1e-5];
-    .tst.assert_approx["pinv_ext(rotated_4x3_1e12) A+ A A+ = A+";.tst._max_rel[(Ap mmu A) mmu Ap;Ap];0f;1e-5];
-    .tst.assert_approx["pinv_ext(rotated_4x3_1e12) (A A+)' = A A+";.tst._max_rel[A mmu Ap;flip A mmu Ap];0f;1e-5];
-    .tst.assert_approx["pinv_ext(rotated_4x3_1e12) (A+ A)' = A+ A";.tst._max_rel[Ap mmu A;flip Ap mmu A];0f;1e-5]];
+    .tst.assert_approx["pinv_ext(rotated_4x3_1e12) A A+ A = A";.tst._max_rel[(A mmu Ap) mmu A;A];0f;1e-6];
+    .tst.assert_approx["pinv_ext(rotated_4x3_1e12) A+ A A+ = A+";.tst._max_rel[(Ap mmu A) mmu Ap;Ap];0f;1e-6];
+    .tst.assert_approx["pinv_ext(rotated_4x3_1e12) (A A+)' = A A+";.tst._max_rel[A mmu Ap;flip A mmu Ap];0f;1e-6];
+    .tst.assert_approx["pinv_ext(rotated_4x3_1e12) (A+ A)' = A+ A";.tst._max_rel[Ap mmu A;flip Ap mmu A];0f;2e-6]];
  } each ref_lt`pinv_ext;
 
 / Default rcond=0n matches rcond=1e-15
