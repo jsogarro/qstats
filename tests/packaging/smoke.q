@@ -12,7 +12,7 @@
     chk[.diag.durbin_watson[m]`statistic;67%30];
     chk[.opt.brent[{x-2f};0f;5f;()!()]`x;2f];
     chk[.opt.grad[{x*x};3f];6f];
-    (asc (key `) except .t.ns0,`t)~asc `la`special`dist`desc`htest`diag`lm`opt;
+    (all .t.ns0 in key `) and (asc (key `) except .t.ns0,`t)~asc `la`special`dist`desc`htest`diag`lm`opt;
     0=count key `.;
     (asc ``cwd`ns0)~asc key `.t;
     .t.cwd~system "cd"
