@@ -777,16 +777,17 @@
 
 / Solve one 1-D RHS column bcol using thin SVD factors (uk, vk, sk, sc).
 .la._lstsq_col:{[uk;vk;sk;sc;bcol]
-  utb:(flip uk) mmu bcol;
-  bs:1f;
+  bm:max abs bcol;
+  if[0f=bm; :(count vk)#0f];
+  bs:$[bm<1e-290; bm; 1f];
+  utb:(flip uk) mmu $[bm<1e-290; bcol%bs; bcol];
   if[any (null utb) or 0w=abs utb;
-    bs:max abs bcol;
-    if[0f=bs; :(count vk)#0f];
+    bs:bm;
     utb:(flip uk) mmu bcol%bs];
   y:.la._lstsq_div[;;bs;sc]'[utb;sk];
   ym:max abs y;
   if[0f=ym; :(count vk)#0f];
-  $[ym>1e300; ym*vk mmu y%ym; vk mmu y]
+  $[(ym>1e300) or ym<1e-290; ym*vk mmu y%ym; vk mmu y]
  };
 
 / @desc Rank-aware minimum-norm least squares min ||A x - b||_2 with explicit rcond cutoff

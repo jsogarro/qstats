@@ -400,7 +400,12 @@ if[0f<5e-324;
   .tst.assert_equal["svd mixed subnormal small-qr0 s[1]=5e-324";last s_sub_qr0;5e-324];
   s_sub_jac:(.la.svd (5e-324 6e-181;0 8e-181))`s;
   .tst.assert_approx["svd mixed subnormal jacobi_cs converges s[0]=1e-180";(first s_sub_jac)%1e-180;1f;1e-14];
-  .tst.assert_equal["svd mixed subnormal jacobi_cs s[1]=5e-324";last s_sub_jac;5e-324]];
+  .tst.assert_equal["svd mixed subnormal jacobi_cs s[1]=5e-324";last s_sub_jac;5e-324];
+  H4_ls:(1 1 1 1f;1 -1 1 -1f;1 1 -1 -1f;1 -1 -1 1f);
+  .tst.assert_approx["lstsq subnormal RHS b upscaled";(.la.lstsq[5e-324*H4_ls;5e-324 0 0 0f])`x;0.25 0.25 0.25 0.25f;1e-12];
+  A_wy:1e290*0.5*(1 1 1 1f;1 1 -1 -1f);
+  x_wy:(.la.lstsq[A_wy;(1e290*5e-324)*1 1f])`x;
+  .tst.assert_equal["lstsq subnormal y vk*y upscaled";2#x_wy;2#5e-324]];
 
 / lstsq_rcond 2D RHS: rank=0, rank=1, and m x 1 shape preservation
 ls_z2d:.la.lstsq_rcond[Z32;(1 2f;3 4f;5 6f);0n];
