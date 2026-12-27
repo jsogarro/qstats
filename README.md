@@ -6,7 +6,7 @@ Statistical testing and diagnostics library for Q/kdb+. Pure q, zero dependencie
 
 The kdb+ ecosystem has no lightweight statistics library. Everyone bridges to Python or writes ad-hoc functions. qstats provides production-quality implementations of the functions you need most — **152 functions across 8 namespaces** covering distributions, linear algebra, descriptive statistics, hypothesis tests, regression diagnostics, numerical differentiation, 1D root-finding/minimisation, and special functions — all in pure q.
 
-Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests (**4332 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
+Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests (**4441 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
 
 ## Quick Start
 
@@ -163,7 +163,7 @@ cd tests/reference && python gen_all.py && cd ../..
 
 # Run the full tie-out + unit suite
 q tests/run_all.q
-# Expected: 4332 passed, 0 failed
+# Expected: 4441 passed, 0 failed
 ```
 
 ### Random-Variate Generators
@@ -213,7 +213,7 @@ qstats is validated via automated reference comparisons against SciPy, NumPy, st
 ### Known limitations
 
 - **`.htest.shapiro` domain and tolerances** — accepts `4 ≤ n ≤ 5000` (raises `'invalid_arg` otherwise); SciPy comparisons use W tolerances of `3e-4` at `n = 4` and `1e-4` for `n ≥ 5` (Royston weight polynomial approximation), and p-value tolerances of `5e-3` on `n = 4..11` fixtures and `1e-2` on `n = 15, 30, 50, 100` fixtures.
-- **Jacobi solver scaling (`.la.eigen_jacobi`, `.la.eigh`, `.la.svd`)** — Iterative cyclic Jacobi rotations in pure q, intended for small-to-moderate matrices (not used by `.diag.durbin_watson`, which computes exact moments in `O(n p²)`).
+- **Jacobi solver scaling (`.la.eigen_jacobi`, `.la.eigh`, `.la.svd`, and SVD/eigh-backed helpers such as `.la.matrix_sqrt`, `.la.pinv_ext`, `.la.matrix_rank` `` `svd ``/`` `ip ``, `.la.fullrank`, and `.la.isestimable`)** — Iterative cyclic Jacobi rotations in pure q, intended for small-to-moderate matrices (not used by `.diag.durbin_watson`, which computes exact moments in `O(n p²)`).
 
 ## License
 
