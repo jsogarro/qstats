@@ -755,7 +755,10 @@
 / Effective rank from descending unscaled singular values using exact zero comparison.
 .la._eff_rank:{[svals;rc]
   s0:first svals;
-  $[0f=s0; 0; 0f=rc; `long$sum 0f<svals; `long$sum 0f<(svals%s0)-rc]
+  if[0f=s0; :0];
+  if[0f=rc; :`long$sum 0f<svals];
+  ct:rc*s0;
+  $[(.la._DBL_MIN<=ct) and ct<0w; `long$sum 0f<svals-ct; `long$sum 0f<(svals%s0)-rc]
  };
 
 / Overflow/underflow-safe elementwise (u * bs) / (s * sc) for least-squares projection.
@@ -892,10 +895,10 @@
 .la._cmp_scaled:{[v;sc;tv]
   if[0f=v; :$[0f=tv; 0; -1]];
   if[0f=tv; :1];
-  if[1f~sc; :$[0f<v-tv; 1; 0f<tv-v; -1; 0]];
-  if[0f<sc-1f;
-    p:v*sc;
-    :$[0w=p; 1; 0f<p-tv; 1; 0f<tv-p; -1; 0]];
+  if[0f=sc-1f; :$[0f<v-tv; 1; 0f<tv-v; -1; 0]];
+  p:v*sc;
+  if[0w=p; :1];
+  if[(p>=.la._DBL_MIN) or 0f<sc-1f; :$[0f<p-tv; 1; 0f<tv-p; -1; 0]];
   q:tv%sc;
   $[0w=q; -1; 0f<v-q; 1; 0f<q-v; -1; 0]
  };
@@ -1039,7 +1042,7 @@
 
 / Count non-negative values satisfying vals * sc > tv without intermediate overflow/underflow.
 .la._count_gt_scaled:{[vals;sc;tv]
-  if[1f=sc; :`long$sum 0f<vals-tv];
+  if[0f=sc-1f; :`long$sum 0f<vals-tv];
   if[0f=tv; :`long$sum 0f<vals];
   `long$sum 0<.la._cmp_scaled[;sc;tv] each vals
  };

@@ -101,6 +101,10 @@ R_fz_hi:.la.matrix_sqrt[(1f,0f;0f,1f+1e-14);enlist[`threshold]!enlist 1f];
 .tst.assert_equal["matrix_sqrt fuzzy boundary retains 1+1e-14 only";.tst._shape R_fz_hi;1 2];
 R_fz_lo:.la.matrix_sqrt[(1f,0f;0f,1f-1e-14);`nullspace`threshold!(1b;1f)];
 .tst.assert_equal["matrix_sqrt fuzzy boundary nullspace retains 1-1e-14 only";.tst._shape R_fz_lo;1 2];
+.tst.assert_equal["matrix_sqrt 1x1 1+1e-14 thr=1 shape 1x1";.tst._shape .la.matrix_sqrt[enlist enlist 1f+1e-14;enlist[`threshold]!enlist 1f];1 1];
+.tst.assert_equal["matrix_sqrt 1x1 1-1e-14 nullspace thr=1 shape 1x1";.tst._shape .la.matrix_sqrt[enlist enlist 1f-1e-14;`nullspace`threshold!(1b;1f)];1 1];
+.tst.assert_equal["_cmp_scaled normal sc<1 exact eq sqrt(3)*1e-300";.la._cmp_scaled[sqrt 3f;1e-300;(sqrt 3f)*1e-300];0];
+.tst.assert_equal["matrix_sqrt 1e-300 exact threshold excluded from nullspace";count .la.matrix_sqrt[1e-300*(1 0 0f;1 0 0f;1 0 0f);`nullspace`threshold!(1b;(sqrt 3f)*1e-300)];2];
 
 / Extreme 1e308 / 1e-308 scaling
 R_hi_sq:.la.matrix_sqrt[1e308*.la.eye 2;()!()];
@@ -256,6 +260,8 @@ Ap2:pe2`pinv;
 / rcond boundary behavior: rcond=0f retains tiny sv; rcond=1f zeros all
 pe_r0:.la.pinv_ext[(1 0f;0 1e-20);0f];
 .tst.assert_approx["pinv_ext rcond=0 retains 1e-20";(pe_r0`pinv)[1;1]%1e20;1f;1e-12];
+pe_455:.la.pinv_ext[(455 0f;0f,455f*1e-15);1e-15];
+.tst.assert_equal["pinv_ext diag(455,455e-15) rcond=1e-15 zeros sv1";(pe_455`pinv)[1;1];0f];
 pe_r1:.la.pinv_ext[.la.eye 2;1f];
 .tst.assert_equal["pinv_ext rcond=1 returns zeros";pe_r1`pinv;(0 0f;0 0f)];
 .tst.assert_approx["pinv_ext rcond=1 preserves sv";pe_r1`sv;1 1f;1e-14];
@@ -406,6 +412,7 @@ A_h4a:.la.diag_matrix (1e308;1e308;1e308;tv_h4a);
 .tst.assert_equal["matrix_rank H4a subnormal eq(svd)=3";.la.matrix_rank[A_h4a;`method`tol!(`svd;tv_h4a)];3];
 .tst.assert_equal["matrix_sqrt H4a subnormal eq rows=3";count .la.matrix_sqrt[A_h4a;enlist[`threshold]!enlist tv_h4a];3];
 .tst.assert_equal["matrix_sqrt H4a subnormal eq nullspace rows=0";count .la.matrix_sqrt[A_h4a;`nullspace`threshold!(1b;tv_h4a)];0];
+.tst.assert_equal["matrix_rank 1x1 1+1e-14 svd tol=1 = 1";.la.matrix_rank[enlist enlist 1f+1e-14;`method`tol!(`svd;1f)];1];
 .tst.assert_equal["matrix_rank rank-1 (1e200,1e-130) tol=0 svd=1";.la.matrix_rank[(1e200 1e-130;0 0f);`method`tol!(`svd;0f)];1];
 .tst.assert_equal["matrix_rank rank-1 (1e200,1e-115) tol=0 svd=1";.la.matrix_rank[(1e200 1e-115;0 0f);`method`tol!(`svd;0f)];1];
 if[0f<5e-324;
