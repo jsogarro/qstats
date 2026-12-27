@@ -951,6 +951,15 @@
   x
  };
 
+/ Rescue 1-D Durbin-Levinson column on overflow: try power-of-2 downscale before full c.
+.la._stationary_solve_rescue:{[rf;col;c]
+  if[c>1e100;
+    s1:2f xexp 100;
+    x:s1*.la._stationary_solve_core[rf;col%s1;0b];
+    if[not any (null x) or 0w=abs x; :x]];
+  c*.la._stationary_solve_core[rf;col%c;0b]
+ };
+
 / @desc Solve unit-diagonal symmetric Toeplitz linear system T(r) x = b via Durbin-Levinson
 / @param r:float[] — 1-D finite numeric autocorrelation vector (length >= count[b] - 1)
 / @param b:float[]|float[][] — non-empty 1-D vector or 2-D matrix right-hand side
@@ -968,21 +977,20 @@
   if[n=1; :bf];
   if[not is2d;
     bs:max abs bf;
-    sc:$[(bs>1e290) or (bs>0f) and bs<1e-290; bs; 1f];
-    x:$[1f=sc; .la._stationary_solve_core[rf;bf;0b]; sc*.la._stationary_solve_core[rf;bf%sc;0b]];
-    if[(1f=sc) and (bs>0f) and any (null x) or 0w=abs x;
-      x:bs*.la._stationary_solve_core[rf;bf%bs;0b]];
+    x:$[(bs>0f) and bs<1e-290; bs*.la._stationary_solve_core[rf;bf%bs;0b]; .la._stationary_solve_core[rf;bf;0b]];
+    if[(bs>=1e-290) and any (null x) or 0w=abs x;
+      x:.la._stationary_solve_rescue[rf;bf;bs]];
     .la.validate[not any (null x) or 0w=abs x;"solution overflowed"];
     :x];
   cs:max abs bf;
-  sc:?[(cs>1e290) or (cs>0f) and cs<1e-290; cs; 1f];
-  scaled:any 1f<>sc;
+  sc:?[(cs>0f) and cs<1e-290; cs; 1f];
+  scaled:any 0f<>sc-1f;
   x:.la._stationary_solve_core[rf;$[scaled; bf%\:sc; bf];1b];
   if[scaled; x:x*\:sc];
-  bad:where (1f=sc) and (cs>0f) and any (null x) or 0w=abs x;
+  bad:where (0f=sc-1f) and (cs>0f) and any (null x) or 0w=abs x;
   if[0<count bad;
     bt:flip bf; xt:flip x;
-    xt[bad]:{[rf;col;c] c*.la._stationary_solve_core[rf;col%c;0b]}[rf]'[bt bad;cs bad];
+    xt[bad]:.la._stationary_solve_rescue[rf;;]'[bt bad;cs bad];
     x:flip xt];
   xr:raze x;
   .la.validate[not any (null xr) or 0w=abs xr;"solution overflowed"];

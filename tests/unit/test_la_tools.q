@@ -159,13 +159,18 @@ ss_int:.la.stationary_solve[enlist 0;1 2];
 ss_int1:.la.stationary_solve[`float$();enlist 4];
 .tst.assert_equal["stationary_solve n=1 int type 9h";type ss_int1;9h];
 .tst.assert_equal["stationary_solve n=1 int value";ss_int1;enlist 4f];
-/ 1-D zero RHS and 1-D / 2-D mid-scale overflow rescue
+/ 1-D zero RHS, overflow rescue, and unscaled wide-range preservation
 .tst.assert_equal["stationary_solve 1D zero RHS";.la.stationary_solve[enlist 0.5;0 0f];0 0f];
-x_res1:.la.stationary_solve[enlist 1e20f;1e289 1e289f];
-.tst.assert_approx["stationary_solve 1D mid-scale overflow rescue";x_res1%1e269;0 1f;1e-14];
-X_res2:.la.stationary_solve[enlist 1e20f;flip (1e289 1e289f;1 2f)];
-.tst.assert_approx["stationary_solve 2D mid-scale rescue col 0";X_res2[;0]%1e269;0 1f;1e-14];
-.tst.assert_approx["stationary_solve 2D mid-scale rescue col 1";X_res2[;1]%1e-20;0 1f;1e-14];
+x_res1:.la.stationary_solve[enlist 100f;1e307 1e307f];
+.tst.assert_approx["stationary_solve 1D overflow rescue exact";x_res1%(1e307%101f);1 1f;1e-13];
+.tst.assert_approx["stationary_solve 1D overflow rescue T*x=b";(1 100f;100 1f) mmu x_res1%1e305;100 100f;1e-12];
+X_res2:.la.stationary_solve[enlist 100f;flip (1e307 1e307f;1 2f)];
+.tst.assert_approx["stationary_solve 2D overflow rescue col 0";X_res2[;0]%(1e307%101f);1 1f;1e-13];
+.tst.assert_approx["stationary_solve 2D overflow rescue col 1";X_res2[;1];199 98f%9999f;1e-13];
+x_hi_sm:.la.stationary_solve[enlist 0f;1e308 1e-20];
+.tst.assert_approx["stationary_solve 1D [1e308,1e-20] preserves 1e-20";x_hi_sm[1]%1e-20;1f;1e-14];
+X_hi_sm:.la.stationary_solve[enlist 0f;flip (1e308 1e-20;1 2f)];
+.tst.assert_approx["stationary_solve 2D [1e308,1e-20] preserves 1e-20";X_hi_sm[1;0]%1e-20;1f;1e-14];
 / Extra r elements beyond n-1 ignored
 .tst.assert_approx["stationary_solve extra r ignored";.la.stationary_solve[0.5 0.25 0.99;1 2f];.la.stationary_solve[enlist 0.5;1 2f];1e-14];
 / Untyped empty r=(), indefinite nonsingular r, and extreme RHS scaling
