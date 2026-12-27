@@ -51,10 +51,10 @@ f_vec_2x4:{[x]
 f_vec1:{[x] x0:x 0; (x0*x0; sin x0; exp x0)};
 
 / Run full scalar-objective numdiff bundle for one reference entry.
-/ tols: (fprime_fwd; fprime_ctr; hess12; hess12_grad; hess3; custom_eps)
+/ tols: (fprime_fwd; fprime_ctr; hess12; hess12_grad; hess3; custom_eps; custom_hess12_eps)
 chk_nd_bundle:{[nm;fn;c;tols]
   xv:`float$c`x;
-  t_ff:tols 0; t_fc:tols 1; t_h12:tols 2; t_hg:tols 3; t_h3:tols 4; t_ce:tols 5;
+  t_ff:tols 0; t_fc:tols 1; t_h12:tols 2; t_hg:tols 3; t_h3:tols 4; t_ce:tols 5; t_che:tols 6;
   .tst.assert_approx[nm," approx_fprime fwd";.opt.approx_fprime[fn;xv;()!()];`float$c`fprime_fwd;t_ff];
   .tst.assert_approx[nm," approx_fprime ctr";.opt.approx_fprime[fn;xv;enlist[`centered]!enlist 1b];`float$c`fprime_ctr;t_fc];
   .tst.assert_approx[nm," grad";.opt.grad[fn;xv];`float$c`fprime_ctr;t_fc];
@@ -72,8 +72,8 @@ chk_nd_bundle:{[nm;fn;c;tols]
     ec:`float$c`eps_custom;
     .tst.assert_approx[nm," fprime fwd eps";.opt.approx_fprime[fn;xv;enlist[`epsilon]!enlist ec];`float$c`fprime_fwd_eps;t_ce];
     .tst.assert_approx[nm," fprime ctr eps";.opt.approx_fprime[fn;xv;`epsilon`centered!(ec;1b)];`float$c`fprime_ctr_eps;t_ce];
-    .tst._assert_mat_approx[nm," hess1 eps";.opt.approx_hess1[fn;xv;enlist[`epsilon]!enlist ec];"f"$c`hess1_eps;t_ce];
-    .tst._assert_mat_approx[nm," hess2 eps";.opt.approx_hess2[fn;xv;enlist[`epsilon]!enlist ec];"f"$c`hess2_eps;t_ce];
+    .tst._assert_mat_approx[nm," hess1 eps";.opt.approx_hess1[fn;xv;enlist[`epsilon]!enlist ec];"f"$c`hess1_eps;t_che];
+    .tst._assert_mat_approx[nm," hess2 eps";.opt.approx_hess2[fn;xv;enlist[`epsilon]!enlist ec];"f"$c`hess2_eps;t_che];
     .tst._assert_mat_approx[nm," hess3 eps";.opt.approx_hess3[fn;xv;enlist[`epsilon]!enlist ec];"f"$c`hess3_eps;t_ce]];
   if[`grad_exact in key c;
     .tst.assert_approx[nm," grad vs exact";.opt.grad[fn;xv];`float$c`grad_exact;1e-8];
@@ -81,20 +81,21 @@ chk_nd_bundle:{[nm;fn;c;tols]
  };
 
 / Algebraic objectives match statsmodels to 1e-9 across every stencil and epsilon.
-tol_exact:6#1e-9;
+tol_exact:7#1e-9;
 / Transcendental logit NLL: 1-3 ULP libm and sum-order diffs amplify by 1/h and 1/h^2
-/ (reference itself differs from 50-digit exact FD by 6.9e-6 on logit_pt hess3,
-/ 1.03e-2 on logit_zero hess1/2, and 7.7e-9 on logit_large hess1_eps).
-tol_logit:(3e-6;1e-8;2e-2;5e-9;1e-5;1e-8);
-tol_logit_large:(1e-7;1e-9;1e-4;1e-9;1e-7;1e-8);
+/ (reference itself differs from 80-digit exact FD by 6.89e-6 on logit_pt hess3,
+/ 1.03e-2 on logit_zero hess1/2, and 7.66e-9/7.13e-9 on logit_large hess1/2_eps).
+tol_logit_pt:(2e-6;1e-8;1e-2;5e-9;1e-5;1e-8;1e-8);
+tol_logit_zero:(3e-6;1e-8;2e-2;5e-9;1e-5;1e-8;1e-8);
+tol_logit_large:(1e-7;1e-9;1e-4;1e-9;1e-7;5e-9;1e-8);
 
 chk_nd_bundle["quad_pt";f_quad;nd`quad_pt;tol_exact];
 chk_nd_bundle["quad_zero";f_quad;nd`quad_zero;tol_exact];
 chk_nd_bundle["quad_small_x";f_quad;nd`quad_small_x;tol_exact];
 chk_nd_bundle["rosen_off";f_rosen;nd`rosen_off;tol_exact];
 chk_nd_bundle["rosen_min";f_rosen;nd`rosen_min;tol_exact];
-chk_nd_bundle["logit_pt";f_logit;nd`logit_pt;tol_logit];
-chk_nd_bundle["logit_zero";f_logit;nd`logit_zero;tol_logit];
+chk_nd_bundle["logit_pt";f_logit;nd`logit_pt;tol_logit_pt];
+chk_nd_bundle["logit_zero";f_logit;nd`logit_zero;tol_logit_zero];
 chk_nd_bundle["logit_large";f_logit;nd`logit_large;tol_logit_large];
 chk_nd_bundle["scalar_1d";f_scalar1;nd`scalar_1d;tol_exact];
 
