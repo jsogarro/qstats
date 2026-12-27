@@ -2236,6 +2236,233 @@ def gen_la_tools():
     )
 
 
+def _opt_core_run_methods(sm_opt, fn, grad, hess, x0, nm_maxiter=1000, run_nm=True):
+    """Run statsmodels _fit_{newton,bfgs,lbfgs,nm} at tight tolerances and record optima."""
+    out = {}
+    x_nw, rv_nw = sm_opt._fit_newton(
+        fn, grad, x0, (), {"tol": 1e-10, "ridge_factor": 1e-10},
+        disp=False, maxiter=200, hess=hess,
+    )
+    out["newton"] = {
+        "x": np.asarray(x_nw, dtype=float).tolist(),
+        "fval": float(rv_nw["fopt"]),
+        "converged": bool(rv_nw["converged"]),
+    }
+    x_bf, rv_bf = sm_opt._fit_bfgs(
+        fn, grad, x0, (), {"gtol": 1e-8}, disp=False, maxiter=500,
+    )
+    out["bfgs"] = {
+        "x": np.asarray(x_bf, dtype=float).tolist(),
+        "fval": float(rv_bf["fopt"]),
+        "gopt": np.asarray(rv_bf["gopt"], dtype=float).tolist(),
+        "converged": bool(rv_bf["converged"]),
+    }
+    x_lb, rv_lb = sm_opt._fit_lbfgs(
+        fn, grad, x0, (), {"pgtol": 1e-8, "factr": 10.0, "m": 10}, disp=False, maxiter=500,
+    )
+    out["lbfgs"] = {
+        "x": np.asarray(x_lb, dtype=float).tolist(),
+        "fval": float(rv_lb["fopt"]),
+        "gopt": np.asarray(rv_lb["gopt"], dtype=float).tolist(),
+        "converged": bool(rv_lb["converged"]),
+    }
+    if run_nm:
+        x_nm, rv_nm = sm_opt._fit_nm(
+            fn, None, x0, (), {"xtol": 1e-4, "ftol": 1e-4}, disp=False, maxiter=nm_maxiter,
+        )
+        out["nm_default"] = {
+            "x": np.asarray(x_nm, dtype=float).tolist(),
+            "fval": float(rv_nm["fopt"]),
+            "converged": bool(rv_nm["converged"]),
+        }
+        x_nmt, rv_nmt = sm_opt._fit_nm(
+            fn, None, x0, (), {"xtol": 1e-8, "ftol": 1e-8}, disp=False, maxiter=nm_maxiter * 4,
+        )
+        out["nm_tight"] = {
+            "x": np.asarray(x_nmt, dtype=float).tolist(),
+            "fval": float(rv_nmt["fopt"]),
+            "converged": bool(rv_nmt["converged"]),
+        }
+    return out
+
+
+def _gen_opt_core_problems(rng, sm, sm_opt):
+    def f_rosen(x):
+        return float((1.0 - x[0]) ** 2 + 100.0 * (x[1] - x[0] ** 2) ** 2)
+
+    def g_rosen(x):
+        return np.array([
+            -2.0 * (1.0 - x[0]) - 400.0 * x[0] * (x[1] - x[0] ** 2),
+            200.0 * (x[1] - x[0] ** 2),
+        ], dtype=float)
+
+    def h_rosen(x):
+        return np.array([
+            [2.0 - 400.0 * (x[1] - 3.0 * x[0] ** 2), -400.0 * x[0]],
+            [-400.0 * x[0], 200.0],
+        ], dtype=float)
+
+    rosen = {
+        "x0": [-1.2, 1.0],
+        "x_exact": [1.0, 1.0],
+        "fval_exact": 0.0,
+        "methods": _opt_core_run_methods(sm_opt, f_rosen, g_rosen, h_rosen, np.array([-1.2, 1.0])),
+    }
+
+    # 4D logistic NLL (n=30, p=4)
+    X_log = np.column_stack([np.ones(30), rng.standard_normal((30, 3))])
+    p_true = 1.0 / (1.0 + np.exp(-(X_log @ np.array([-0.3, 0.8, -0.6, 0.5]))))
+    y_log = (rng.uniform(size=30) < p_true).astype(float)
+
+    def f_logit(b):
+        eta = X_log @ np.asarray(b, dtype=float)
+        return float(np.sum(np.logaddexp(0.0, eta) - y_log * eta))
+
+    def g_logit(b):
+        eta = X_log @ np.asarray(b, dtype=float)
+        p = 1.0 / (1.0 + np.exp(-eta))
+        return X_log.T @ (p - y_log)
+
+    def h_logit(b):
+        eta = X_log @ np.asarray(b, dtype=float)
+        p = 1.0 / (1.0 + np.exp(-eta))
+        return (X_log.T * (p * (1.0 - p))) @ X_log
+
+    sm_logit = sm.Logit(y_log, X_log).fit(disp=False, method="newton", tol=1e-12)
+    logit_4d = {
+        "X": X_log.tolist(),
+        "y": y_log.tolist(),
+        "x0": [0.0, 0.0, 0.0, 0.0],
+        "sm_params": sm_logit.params.tolist(),
+        "sm_nll": float(-sm_logit.llf),
+        "hess_inv_opt": np.linalg.inv(h_logit(sm_logit.params)).tolist(),
+        "methods": _opt_core_run_methods(
+            sm_opt, f_logit, g_logit, h_logit, np.zeros(4), nm_maxiter=1500,
+        ),
+    }
+
+    # 5D Poisson NLL (n=30, p=5)
+    X_poi = np.column_stack([np.ones(30), rng.standard_normal((30, 4)) * 0.5])
+    y_poi = rng.poisson(np.exp(X_poi @ np.array([0.6, 0.4, -0.3, 0.25, -0.2]))).astype(float)
+    lgamma_yp1 = float(np.sum(sp.gammaln(y_poi + 1.0)))
+
+    def f_pois(b):
+        eta = X_poi @ np.asarray(b, dtype=float)
+        return float(np.sum(np.exp(eta) - y_poi * eta) + lgamma_yp1)
+
+    def g_pois(b):
+        eta = X_poi @ np.asarray(b, dtype=float)
+        return X_poi.T @ (np.exp(eta) - y_poi)
+
+    def h_pois(b):
+        eta = X_poi @ np.asarray(b, dtype=float)
+        return (X_poi.T * np.exp(eta)) @ X_poi
+
+    sm_pois = sm.Poisson(y_poi, X_poi).fit(disp=False, method="newton", tol=1e-12)
+    poisson_5d = {
+        "X": X_poi.tolist(),
+        "y": y_poi.tolist(),
+        "x0": [0.0, 0.0, 0.0, 0.0, 0.0],
+        "sm_params": sm_pois.params.tolist(),
+        "sm_nll": float(-sm_pois.llf),
+        "methods": _opt_core_run_methods(
+            sm_opt, f_pois, g_pois, h_pois, np.zeros(5), nm_maxiter=2000,
+        ),
+    }
+
+    # 10D ill-conditioned quadratic (cond = 1e3)
+    Q10, _ = np.linalg.qr(rng.standard_normal((10, 10)))
+    A10 = Q10 @ np.diag(np.geomspace(1.0, 1e3, 10)) @ Q10.T
+    A10 = 0.5 * (A10 + A10.T)
+    b10 = rng.standard_normal(10)
+    c10 = 3.5
+    x_star10 = np.linalg.solve(A10, b10)
+
+    def f_q10(x):
+        xv = np.asarray(x, dtype=float)
+        return float(0.5 * (xv @ (A10 @ xv)) - b10 @ xv + c10)
+
+    def g_q10(x):
+        return A10 @ np.asarray(x, dtype=float) - b10
+
+    def h_q10(_x):
+        return A10
+
+    quad_10d = {
+        "A": A10.tolist(),
+        "b": b10.tolist(),
+        "c": c10,
+        "x0": [0.0] * 10,
+        "x_exact": x_star10.tolist(),
+        "fval_exact": float(f_q10(x_star10)),
+        "methods": _opt_core_run_methods(
+            sm_opt, f_q10, g_q10, h_q10, np.zeros(10), run_nm=False,
+        ),
+    }
+    return rosen, logit_4d, poisson_5d, quad_10d
+
+
+def _gen_opt_core_box_quad(sm_opt):
+    A3 = np.array([[4.0, 1.2, -0.8], [1.2, 3.0, 0.6], [-0.8, 0.6, 2.5]])
+    x_unc = np.array([2.5, -1.8, 0.7])
+    b3 = A3 @ x_unc
+    c3 = 1.0
+
+    def f_q3(x):
+        xv = np.asarray(x, dtype=float)
+        return float(0.5 * (xv @ (A3 @ xv)) - b3 @ xv + c3)
+
+    def g_q3(x):
+        return A3 @ np.asarray(x, dtype=float) - b3
+
+    specs = [
+        ("active_lo_hi", [(-1.0, 1.0), (-0.5, 2.0), (-2.0, 5.0)], [0.0, 0.0, 0.0]),
+        ("one_sided", [(0.0, None), (None, -2.0), (None, None)], [1.0, -3.0, 0.0]),
+        ("broadcast_nonneg", [(0.0, None), (0.0, None), (0.0, None)], [0.5, 0.5, 0.5]),
+        ("pinned", [(0.5, 0.5), (-1.0, 1.0), (-2.0, 2.0)], [0.0, 0.0, 0.0]),
+        ("interior_only", [(-5.0, 5.0), (-5.0, 5.0), (-5.0, 5.0)], [0.0, 0.0, 0.0]),
+    ]
+    cases = []
+    for name, bnds, x0 in specs:
+        x_opt, rv = sm_opt._fit_lbfgs(
+            f_q3, g_q3, np.array(x0, dtype=float), (),
+            {"bounds": bnds, "pgtol": 1e-10, "factr": 0.0, "m": 10},
+            disp=False, maxiter=200,
+        )
+        cases.append({
+            "name": name,
+            "x0": x0,
+            "bounds": [[lo, hi] for lo, hi in bnds],
+            "x": np.asarray(x_opt, dtype=float).tolist(),
+            "fval": float(rv["fopt"]),
+            "gopt": np.asarray(rv["gopt"], dtype=float).tolist(),
+            "converged": bool(rv["converged"]),
+        })
+    return {"A": A3.tolist(), "b": b3.tolist(), "c": c3, "cases": cases}
+
+
+def gen_opt_core():
+    """Generate reference values for Wave 4 core multivariate optimisers."""
+    import statsmodels.api as sm
+    import statsmodels.base.optimizer as sm_opt
+
+    rng = np.random.default_rng(202604)
+    rosen, logit_4d, poisson_5d, quad_10d = _gen_opt_core_problems(rng, sm, sm_opt)
+    box_quad_3d = _gen_opt_core_box_quad(sm_opt)
+    data = {
+        "rosenbrock": rosen,
+        "logit_4d": logit_4d,
+        "poisson_5d": poisson_5d,
+        "quad_10d": quad_10d,
+        "box_quad_3d": box_quad_3d,
+    }
+    _write_json("opt_core.json", data)
+    sys.stdout.write(
+        f"  opt_core.json: rosenbrock, logit_4d, poisson_5d, quad_10d, "
+        f"{len(box_quad_3d['cases'])} box_quad_3d cases\n"
+    )
+
+
 if __name__ == "__main__":
     print("Generating qstats reference values...")
     with tempfile.TemporaryDirectory(dir=OUT_DIR) as tmp:
@@ -2253,6 +2480,7 @@ if __name__ == "__main__":
             gen_la_core()
             gen_la_tools()
             gen_numdiff_root()
+            gen_opt_core()
         finally:
             _ACTIVE_DIR = OUT_DIR
         for staged in sorted(stage.glob("*.json")):
