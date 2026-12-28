@@ -1502,8 +1502,12 @@
 
 .dist._nc_sum:{[weights;a;b;xy;isSF]
   (j;w):weights;
-  (x;y):xy;
   shapes:a+j;
+  / Below the normal float range I_y(b,a) reduces to y^b / (b B(b,a)).
+  if[1=count xy;
+    upper:sum w*exp (b*first xy)+(.special._lnbeta_inv[;b] each shapes)-log b;
+    :$[isSF;upper;1f-upper]];
+  (x;y):xy;
   edge:$[isSF;first shapes;last shapes];
   base:.dist._nc_base[edge;b;x;y;isSF];
   if[1=count j; :base];
@@ -1531,8 +1535,12 @@
   prob
  };
 
-/ Retain the smaller beta argument when the other rounds to one.
-.dist._nc_beta_args:{[r]
+/ Retain log(y) alone when the complementary argument risks underflow.
+.dist._nc_beta_args:{[v;num;den]
+  lr:(log v)+(log num)-log den;
+  if[lr>700f; :enlist neg lr];
+  r:v*num%den;
+  if[(r=0w) or r=0f; r:exp lr];
   y:1f%1f+r;
   ($[r<1f;r*y;1f-y];y)
  };
@@ -1571,14 +1579,12 @@
   if[nc<0f;
     upperTail:.dist._nct_opposite[df;x;neg nc];
     :$[isSF;upperTail;1f-upperTail]];
-  r:x%sqrt df;
-  (z;y):.dist._nc_beta_args r*r;
-  if[y=0f; :$[isSF;0f;1f]];
+  xy:.dist._nc_beta_args[x;x;df];
   lam:0.5*nc*nc;
-  even:.dist._nc_mix[lam;0b;0.5;0.5*df;(z;y);isSF];
+  even:.dist._nc_mix[lam;0b;0.5;0.5*df;xy;isSF];
   if[nc=0f; :$[isSF;0.5*even;0.5+0.5*even]];
   / AS 243 odd weights sum to erf(nc/sqrt(2)).
-  odd:.dist._nc_mix[lam;1b;1f;0.5*df;(z;y);isSF];
+  odd:.dist._nc_mix[lam;1b;1f;0.5*df;xy;isSF];
   mass:.special._erf_scalar nc%.special._SQRT2;
   offset:$[isSF;0f;.dist.pnorm[neg nc;0;1]];
   1f&offset+0.5*even+mass*odd
@@ -1591,9 +1597,8 @@
   if[family=`nct; :.dist._nct_tail[df;nc;isSF;x]];
   if[x<=0f; :$[isSF;1f;0f]];
   if[family=`ncx2; :.dist._nc_mix[0.5*nc;0b;0.5*df;0f;(0.5*x;0f);isSF]];
-  (z;y):.dist._nc_beta_args x*df[0]%df 1;
-  if[y=0f; :$[isSF;0f;1f]];
-  .dist._nc_mix[0.5*nc;0b;0.5*df 0;0.5*df 1;(z;y);isSF]
+  xy:.dist._nc_beta_args[x;df 0;df 1];
+  .dist._nc_mix[0.5*nc;0b;0.5*df 0;0.5*df 1;xy;isSF]
  };
 
 .dist._nc_df:{[df]
