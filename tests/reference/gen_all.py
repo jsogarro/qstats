@@ -2676,12 +2676,13 @@ def gen_mle():
 def gen_substrate_cont():
     psi = np.array([-12.25, -3.5, -1.75, -0.5, 0.25, 0.75, 1, 2, 7.9, 8, 12, 100, 1e5])
     small = np.array([-0.99, -0.1, -1e-4, -1e-5, -1e-16, 0, 1e-16, 1e-5, 1e-4, 0.1, 2])
-    logits = np.array([-1000., -40, -1, 0, 1, 40, 1000])
+    logits = np.array([-1000., -700, -40, -1, 0, 1, 40, 1000])
     p = np.array([0.001, 0.01, 0.1, 0.25, 0.49, 0.5, 0.51, 0.75, 0.9, 0.99, 0.999])
+    logit_p = np.r_[sys.float_info.min, p, np.nextafter(1., 0.)]
     special = {}
     for name, x, fn in (
         ("digamma", psi, sp.digamma), ("trigamma", psi, lambda z: sp.polygamma(1, z)),
-        ("expit", logits, sp.expit), ("logit", p, sp.logit),
+        ("expit", logits, sp.expit), ("logit", logit_p, sp.logit),
         ("log1p", small, sp.log1p), ("expm1", small, sp.expm1),
     ):
         special[name] = {"x": x.tolist(), "y": fn(x).tolist()}

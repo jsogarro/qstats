@@ -7,6 +7,10 @@ contRef:.j.k raze read0 `:tests/reference/substrate_cont.json;
   .tst.assert_approx[string nm;fn c`x;c`y;1e-10];
  } each key contRef`special;
 {[c]
+  tail:where (c[`x]< -10f) and c[`y]>0f;
+  .tst.assert_approx["expit relative tail";(.special.expit c[`x;tail])%c[`y;tail];count[tail]#1f;1e-10];
+ } contRef[`special;`expit];
+{[c]
   .tst.assert_approx["polygamma ",string c`n;.special.polygamma[`long$c`n;c`x];c`y;1e-10];
  } each value contRef`poly;
 .tst.assert_approx["logsumexp";.special.logsumexp contRef[`special;`expit;`x];contRef`lse;1e-10];

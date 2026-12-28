@@ -6,7 +6,7 @@ Statistical testing and diagnostics library for Q/kdb+. Pure q, zero dependencie
 
 The kdb+ ecosystem has no lightweight statistics library. Everyone bridges to Python or writes ad-hoc functions. qstats provides production-quality implementations of the functions you need most — **224 functions across 10 namespaces** covering distributions, linear algebra, descriptive statistics, hypothesis tests, regression diagnostics, model inference, generic maximum likelihood, numerical differentiation, 1D/multivariate optimisation, and special functions — all in pure q.
 
-Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests (**5787 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
+Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests (**5842 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
 
 ## Quick Start
 
@@ -181,12 +181,12 @@ cd tests/reference && python gen_all.py && cd ../..
 
 # Run the full tie-out + unit suite
 q tests/run_all.q
-# Expected: 5787 passed, 0 failed
+# Expected: 5842 passed, 0 failed
 ```
 
 ### Random-Variate Generators
 
-Random variate tests use fixed seeds. Normal, chi-squared, Student’s t, F, uniform, beta, gamma, binomial, Poisson and exponential samples have mean and variance checks within five standard errors at n=100,000. Empirical quantile coverage for `runif`, `rchisq`, `rt` and `rf` matches theoretical values within ±0.015 at n=10,000. Logistic, Cauchy, lognormal, Weibull, Laplace, inverse Gaussian and Gumbel samples have two-sided Kolmogorov–Smirnov checks at n=4,096. Multivariate normal draws have mean and covariance checks at n=20,000.
+Random variate tests use fixed seeds. Normal, chi-squared, Student’s t, F, uniform, beta, gamma, binomial, Poisson and exponential samples have mean and variance checks within five standard errors at n=100,000. Empirical quantile coverage for `runif`, `rchisq`, `rt` and `rf` matches theoretical values within ±0.015 at n=10,000. Logistic, Cauchy, lognormal, Weibull, Laplace, inverse Gaussian and Gumbel samples have checks for seed reproducibility, different-seed divergence, lag-one correlation of CDF values, and two-sided Kolmogorov–Smirnov statistics at n=4,096. Multivariate normal draws have mean and covariance checks at n=20,000.
 
 ## Namespaces
 

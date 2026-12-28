@@ -60,6 +60,13 @@ def _load_gen_all():
 gen_all = _load_gen_all()
 
 
+class TestLogisticReference(unittest.TestCase):
+    def test_logit_float_boundaries(self):
+        fixture = json.loads(GEN_ALL_PATH.with_name("substrate_cont.json").read_text())
+        p = fixture["special"]["logit"]["x"]
+        self.assertEqual((min(p), max(p)), (sys.float_info.min, 1 - sys.float_info.epsilon / 2))
+
+
 class TestMleReference(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
