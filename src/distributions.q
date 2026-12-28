@@ -291,43 +291,47 @@
 / @return float — CDF value(s)
 .dist.pt:{[xx;df]
   .dist.validate[df>0f;"df must be positive"];
-  z:df%(df+xx*xx);
-  a:df%2f;
-  b:0.5;
-  betacdf:0.5*.special.betainc[;a;b] each z;
-  ?[xx<0;betacdf;1f-betacdf]
+  / Both beta arguments come straight from the division: 1-z rounds away w when |x| << sqrt df.
+  dd:df+xx*xx;
+  tail:0.5*.special.betainc_xy[;;df%2f;0.5]'[df%dd;(xx*xx)%dd];
+  ?[xx<0;tail;1f-tail]
  };
 
-/ @desc Student's t quantile function via Halley's method
+/ Lower-tail quantile x<0 with pt[x;df]=q for 0<q<0.5. Brackets the root by
+/ doubling, then runs Newton steps kept inside the bracket (rtsafe); a step that
+/ leaves the bracket or fails to halve the previous one is replaced by a
+/ geometric bisection, so a poor derivative (heavy tails, tiny q) cannot stall it.
+.dist._qt_lower:{[q;df]
+  hi:0f;
+  lo:-1f;
+  while[q<=.dist.pt[lo;df]; hi:lo; lo*:2f];
+  x:$[hi=0f;lo%2f;neg sqrt lo*hi];
+  dxold:hi-lo;
+  dx:dxold;
+  ii:0;
+  while[(ii<200) and (1e-15*abs x)<dx;
+    fx:.dist.pt[x;df]-q;
+    $[fx>0f;hi:x;lo:x];
+    fpx:.dist.dt[x;df];
+    xn:x-fx%fpx;
+    $[(fpx>0f) and (xn>lo) and (xn<hi) and (abs xn-x)<0.5*dxold;
+      [dxold:dx; dx:abs xn-x];
+      [xn:$[hi=0f;lo%2f;neg sqrt lo*hi]; dxold:dx; dx:abs xn-x]];
+    x:xn;
+    ii+:1];
+  x
+ };
+
+/ @desc Student's t quantile function, safeguarded Newton on the smaller tail
 / @param pp:float — probability (0 < p < 1)
 / @param df:float — degrees of freedom (> 0)
 / @return float — quantile value(s)
 .dist.qt_scalar:{[p;df]
   .dist.validate[(p>0f)&p<1f;"p must be in (0,1)"];
   .dist.validate[df>0f;"df must be positive"];
-  / Cornish-Fisher initial guess for df >= 5
-  z:.dist.qnorm_scalar[p;0f;1f];
-  x:$[df>=5f;
-    [g2:6f%(df-4f);
-     / x_0 = z + (g2/4)*(z^3 - 3*z)
-     z+((g2%4f)*((z*z*z)-(3f*z)))];
-    / Fallback for df < 5: plain normal quantile
-    z];
-  / Halley's method iterations
-  ii:0; maxiter:20; tol:1e-12;
-  while[(ii<maxiter) and (tol<abs fx:.dist.pt[x;df]-p);
-    fpx:.dist.dt[x;df];
-    / Second derivative of t PDF:
-    /   fppx = -dt(x; df) * x * (df+1) / (df + x^2)
-    denom_fpp:df+(x*x);
-    fppx:$[abs[denom_fpp]>1e-12; (neg fpx)*x*(df+1f)%denom_fpp; 0f];
-    / Halley step
-    numer:2f*fx*fpx;
-    denom:(2f*fpx*fpx)-(fx*fppx);
-    delta:$[abs[denom]>1e-200; numer%denom; fx%fpx];
-    x:x-delta;
-    ii+:1];
-  x
+  if[p=0.5; :0f];
+  / Smaller tail: 1-p is exact for p>=0.5 and keeps the relative precision of tiny tails.
+  $[p<0.5; .dist._qt_lower[p;df]; neg .dist._qt_lower[1f-p;df]]
  };
 .dist.qt:{[pp;df] .dist.qt_scalar[;df] each pp};
 
@@ -376,10 +380,8 @@
 .dist.pf:{[xx;df1;df2]
   .dist.validate[df1>0f;"df1 must be positive"];
   .dist.validate[df2>0f;"df2 must be positive"];
-  z:(df1*xx)%(df1*xx)+df2;
-  a:df1%2f;
-  b:df2%2f;
-  .special.betainc[;a;b] each z
+  dd:(df1*xx)+df2;
+  .special.betainc_xy[;;df1%2f;df2%2f]'[(df1*xx)%dd;df2%dd]
  };
 
 / @desc F-distribution quantile function via Newton-Raphson

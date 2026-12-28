@@ -65,16 +65,13 @@
 / unless you have a specific reason; this helper assumes the caller has already
 / applied symmetry so the relevant x is in the smaller half.
 / @param xx:float — upper limit (0 < x < 1)
+/ @param yy:float — 1-x, passed separately so a tiny complement is not rounded away
 / @param aa:float — shape parameter a > 0
 / @param bb:float — shape parameter b > 0
 / @return float — I_x(a,b)
-.special.betainc_cf:{[xx;aa;bb]
+.special.betainc_cf:{[xx;yy;aa;bb]
   / Front factor: x^a * (1-x)^b / B(a,b)
-  lnfront:(aa*log[xx])+(bb*log[1-xx]);
-  lnfront:lnfront+.special.lgamma[aa+bb];
-  lnfront:lnfront-.special.lgamma[aa];
-  lnfront:lnfront-.special.lgamma[bb];
-  front:exp lnfront;
+  front:exp ((aa*.special._log1m[yy;xx])+(bb*.special._log1m[xx;yy]))+.special._lnbeta_inv[aa;bb];
   / Continued fraction via Lentz's method
   / The CF is: 1/(1+ d1/(1+ d2/(1+ d3/(1+ ...))))
   / where d_{2m} = m*(b-m)*x / ((a+2m-1)*(a+2m))
@@ -84,6 +81,7 @@
   cc:1f;
   dd:0f;
   ii:1;
+  ok:0b;
   while[ii<=200;
     mm:ii div 2;
     dm:$[0=ii mod 2;
@@ -99,7 +97,8 @@
     if[(abs cc)<tiny; cc:tiny];
     delta:cc*dd;
     ff:ff*delta;
-    if[1e-12>abs delta-1; ii:201];
+    / A lone delta~1 is spurious when the even-step terms are tiny; require two in a row.
+    $[1e-12>abs delta-1; [if[ok; ii:201]; ok:1b]; ok:0b];
     ii+:1;
   ];
   front%(aa*ff)
@@ -113,14 +112,9 @@
 / recurrence t_k = t_{k-1} * (a+b+k-1)/(a+k) * x.
 / Geometric convergence ratio approaches x, so x <= 0.5 ensures convergence
 / within 50 iters at 1e-15 precision.
-.special.betainc_series:{[xx;aa;bb]
+.special.betainc_series:{[xx;yy;aa;bb]
   / Front factor: x^a * (1-x)^b / (a * B(a,b)).
-  lnfront:(aa*log[xx])+(bb*log[1f-xx]);
-  lnfront+:.special.lgamma[aa+bb];
-  lnfront-:log[aa];
-  lnfront-:.special.lgamma[aa];
-  lnfront-:.special.lgamma[bb];
-  front:exp lnfront;
+  front:exp (((aa*.special._log1m[yy;xx])+(bb*.special._log1m[xx;yy]))+.special._lnbeta_inv[aa;bb])-log[aa];
   s:1f;
   term:1f;
   k:1;
@@ -143,16 +137,54 @@
 / @param aa:float — shape parameter a > 0
 / @param bb:float — shape parameter b > 0
 / @return float — I_x(a,b)
-.special.betainc:{[xx;aa;bb]
+.special.betainc:{[xx;aa;bb] .special.betainc_xy[xx;1f-xx;aa;bb]};
+
+/ @desc I_x(a,b) for a caller that knows y=1-x more accurately than 1f-x
+/ (x near 1, e.g. df%df+stat with tiny stat), so the complement is not rounded away.
+/ @param xx:float — upper limit (0 <= x <= 1)
+/ @param yy:float — 1-x
+/ @param aa:float — shape parameter a > 0
+/ @param bb:float — shape parameter b > 0
+/ @return float — I_x(a,b)
+.special.betainc_xy:{[xx;yy;aa;bb]
   if[xx<=0f; :0f];
-  if[xx>=1f; :1f];
-  if[xx>(aa+1)%(aa+bb+2); :1f-.special.betainc[1f-xx;bb;aa]];
-  / Note: ((bb*xx)<=1f), not (bb*xx<=1f) — q right-to-left would otherwise
-  / parse the latter as `bb * (xx<=1f)`, multiplying by a bool.
-  $[((bb*xx)<=1f) and xx<=0.5;
-    .special.betainc_series[xx;aa;bb];
-    .special.betainc_cf[xx;aa;bb]]
+  if[yy<=0f; :1f];
+  if[xx>(aa+1)%(aa+bb+2); :1f-.special._betainc_side[yy;xx;bb;aa]];
+  / x just below the flip point rounds, and the fraction truncates, for huge a (df ~ 1e9). The
+  / series on the exact complement is accurate while it does not cancel (1-J >= 1%).
+  if[(yy<=0.5) and (aa*yy)<=64f;
+    jj:.special.betainc_series[yy;xx;bb;aa];
+    if[jj<=0.99; :1f-jj]];
+  .special._betainc_side[xx;yy;aa;bb]
  };
+
+/ Series or continued fraction, no symmetry flip (the caller already chose the side).
+/ Note: ((bb*xx)<=1f), not (bb*xx<=1f) — q right-to-left would otherwise
+/ parse the latter as `bb * (xx<=1f)`, multiplying by a bool.
+.special._betainc_side:{[xx;yy;aa;bb]
+  $[((bb*xx)<=1f) and xx<=0.5;
+    .special.betainc_series[xx;yy;aa;bb];
+    .special.betainc_cf[xx;yy;aa;bb]]
+ };
+
+/ log(1-x): from x when x is small (1f-x would round), from the caller's exact complement otherwise.
+/ Also gives log(y)=log(1-(1-y)) accurately for y near 1.
+.special._log1m:{[xx;yy] $[xx<=0.5; .special._log1p neg xx; log yy]};
+
+/ log(1+u) without the rounding of 1f+u (Kahan).
+.special._log1p:{[u] v:1f+u; $[v=1f;u;(u*log v)%v-1f]};
+
+/ lgamma(x+d)-lgamma(x) for d >= 0. Beyond x=10 the Stirling series difference
+/ avoids cancelling two ~x*log(x) terms (1e-6 absolute error at x=5e8).
+.special._lgamma_diff:{[x;d]
+  if[x<10f; :(.special.lgamma x+d)-.special.lgamma x];
+  / Stirling remainder 1/12u - 1/360u^3 + 1/1260u^5 - 1/1680u^7 in Horner form.
+  corr:{r:1f%x; q:r*r; r*(1f%12f)-q*(1f%360f)-q*(1f%1260f)-q%1680f};
+  (((x-0.5)*.special._log1p d%x)+d*(log x+d)-1f)+(corr x+d)-corr x
+ };
+
+/ lgamma(a+b)-lgamma(a)-lgamma(b) = -log B(a,b), differencing against the larger argument.
+.special._lnbeta_inv:{[aa;bb] (.special._lgamma_diff[aa|bb;aa&bb])-.special.lgamma aa&bb};
 
 / Scalar finite positive check (short-circuiting to avoid 'type on non-numeric/vector).
 .special._is_pos_finite:{[v]

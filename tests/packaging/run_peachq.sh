@@ -153,7 +153,7 @@ system "d .m.qstats";
 system "l ",getenv `QSTATS_INIT;
 system "d .";
 {
-  ns:`la`special`dist`desc`htest`lm`diag`opt;
+  ns:`la`special`dist`desc`htest`lm`diag`opt`model;
   ok:all (
     99h=type .m.qstats.export;
     (key .m.qstats.export)~ns;
@@ -168,7 +168,7 @@ system "d .";
   exit $[ok;0;1];
  }[];
 EOF
-check_exact "PeachQ init.q inside .m.qstats exports all eight namespaces cleanly without banner" "$T/other" "MOD SUB OK" \
+check_exact "PeachQ init.q inside .m.qstats exports all nine namespaces cleanly without banner" "$T/other" "MOD SUB OK" \
   env QSTATS_QUIET=0 QSTATS_INIT="$T/mod/qstats/init.q" "$PQ" "$T/pq_mod_sub.q"
 
 echo "== PeachQ src/load.q quiet load"

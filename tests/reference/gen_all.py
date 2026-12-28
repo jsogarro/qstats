@@ -2536,6 +2536,66 @@ def gen_opt_extra():
     sys.stdout.write("  opt_extra.json: rosenbrock, logit_4d, quadratic, 1D/2D basinhopping\n")
 
 
+def _model_results(fit):
+    fields = ("params", "bse", "tvalues", "pvalues")
+    model = {field: np.asarray(getattr(fit, field)).tolist() for field in fields}
+    model.update(cov_params=np.asarray(fit.cov_params()).tolist(), df_resid=fit.df_resid,
+                 names=fit.model.exog_names, use_t=bool(fit.use_t))
+    R = np.eye(len(fit.params))[1:3]
+    R[0, 3] = -1
+    r = np.array([0.5, -0.05])
+    test = fit.t_test((R, r))
+    wald = fit.wald_test((R, r), scalar=True)
+    return {
+        "model": model, "R": R.tolist(), "r": r.tolist(),
+        "ci": np.asarray(fit.conf_int()).tolist(),
+        "ci80": np.asarray(fit.conf_int(alpha=0.2)).tolist(),
+        "effect": test.effect.tolist(), "sd": test.sd.tolist(),
+        "tvalue": test.tvalue.tolist(), "pvalue": test.pvalue.tolist(),
+        "test_ci": test.conf_int().tolist(),
+        "wald": float(wald.statistic), "wald_p": float(wald.pvalue),
+    }
+
+
+def gen_model_helpers():
+    import statsmodels.api as sm
+    from statsmodels.tools import eval_measures as em
+    from statsmodels.tools.transform_model import StandardizeTransform
+
+    criteria = []
+    for llf, n, k, variance in [(-42.5, 16, 7, 2.75), (3.25, 5, 3, 0.125), (-1.0, 30, 0, 1.0)]:
+        criteria.append({
+            "llf": llf, "n": n, "k": k, "variance": variance,
+            "ic": [fn(llf, n, k) for fn in (em.aic, em.bic, em.hqic, em.aicc)],
+            "sigma": [fn(variance, n, k) for fn in (em.aic_sigma, em.bic_sigma, em.hqic_sigma, em.aicc_sigma)],
+        })
+    rng = np.random.default_rng(202606)
+    iqr = []
+    for n in range(1, 34):
+        x, y = rng.standard_normal((2, n))
+        iqr.append({"x": x.tolist(), "y": y.tolist(), "iqr": float(em.iqr(x, y))})
+
+    longley = sm.datasets.longley.load()
+    ols = sm.OLS(longley.endog, sm.add_constant(longley.exog)).fit()
+    X, y, _ = _opt_logit_problem(np.random.default_rng(202604))
+    logit = sm.Logit(y, X).fit(disp=False)
+    transforms = {}
+    for name, data in (("intercept", X[:6]), ("no_const", X[:6, 1:])):
+        tr = StandardizeTransform(data)
+        new = X[6:9, -data.shape[1]:]
+        params = rng.standard_normal(data.shape[1])
+        transforms[name] = {
+            "data": data.tolist(), "mean": tr.mean.tolist(), "scale": tr.scale.tolist(),
+            "X": tr.transform(data).tolist(), "new": new.tolist(), "applied": tr.transform(new).tolist(),
+            "params": params.tolist(), "original": tr.transform_params(params).tolist(),
+        }
+    _write_json("model_helpers.json", {
+        "criteria": criteria, "iqr": iqr, "longley": _model_results(ols),
+        "logit": _model_results(logit), "transforms": transforms,
+    })
+    sys.stdout.write("  model_helpers.json: criteria, IQR, Longley OLS, Logit, standardization\n")
+
+
 if __name__ == "__main__":
     print("Generating qstats reference values...")
     with tempfile.TemporaryDirectory(dir=OUT_DIR) as tmp:
@@ -2555,6 +2615,7 @@ if __name__ == "__main__":
             gen_numdiff_root()
             gen_opt_core()
             gen_opt_extra()
+            gen_model_helpers()
         finally:
             _ACTIVE_DIR = OUT_DIR
         for staged in sorted(stage.glob("*.json")):
