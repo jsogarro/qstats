@@ -30,6 +30,8 @@
 .tst.assert_equal["Weibull exponential case";.dist.dweibull[0;1;2];0.5];
 .tst.assert_equal["Weibull shape below one";.dist.dweibull[0;1f-1e-14;2];0w];
 .tst.assert_equal["Weibull shape above one";.dist.dweibull[0;1f+1e-14;2];0f];
+.tst.assert_approx["Weibull tiny ratio";.dist.dweibull[1e-200;1;1e200]%1e-200;1f;1e-10];
+.tst.assert_equal["Weibull huge ratio";.dist.dweibull[1e200;1;1e-200];0f];
 .tst.assert_equal["Gumbel far left";.dist.dgumbel[-1000;0;1];0f];
 .tst.assert_equal["lognormal negative";.dist.plnorm[-1;0;1];0f];
 .tst.assert_approx["inverse Gaussian tails";.dist.pinvgauss[.dist.qinvgauss[1e-8 0.99999999;2;0.02];2;0.02];1e-8 0.99999999;1e-10];

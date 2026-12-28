@@ -938,8 +938,11 @@
   .dist._eval_cont[{[x;k;s]
     if[(x<0f) or x=0w; :0f];
     if[x=0f; :$[0f>k-1f;0w;0f=k-1f;1f%s;0f]];
-    z:x%s;
-    exp ((log k%s)+(k-1f)*log z)-z xexp k
+    ls:log s;
+    lz:(log x)-ls;
+    t:exp k*lz;
+    if[t=0w; :0f];
+    exp (((log k)-ls)+(k-1f)*lz)-t
    };x;shape;scale;1b]
  };
 .dist.pweibull:{[x;shape;scale]
