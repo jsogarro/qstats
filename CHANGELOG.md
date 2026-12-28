@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+The test suite passes all 5633 tests on both kdb+ 4.1 and PeachQ.
+
 ### Added
 
 - `.mle.fit[loglike; x0; opts]` (`src/mle.q`, namespace `.mle`, exported by `init.q` and the single-file bundle): maximum likelihood for any user log-likelihood with `GenericLikelihoodModel` parity. It minimises `-loglike / nobs` through `.opt.fit` (`` `nm ``, `` `powell ``, `` `bfgs ``, `` `lbfgs ``, `` `cg ``, `` `ncg ``, `` `newton ``, `` `basinhopping `` or `` `minimize ``), uses centred numerical score and `approx_hess3` Hessian when none is given, and returns the standard results dictionary plus `hqic`, `aicc`, `hessv`, `cov_type`, `cov_kwds`, `mle_retvals` and `mle_settings` (and `covjac`, `bsejac`, `covjhj`, `bsejhj` when `loglikeobs` is supplied), usable with `.model.summary`, `.model.conf_int`, `.model.t_test` and `.model.wald_test`. `.mle.cov_oim`, `.mle.cov_opg` and `.mle.cov_sandwich` give the observed-information, outer-product and sandwich covariances through the pseudoinverse.

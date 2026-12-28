@@ -413,7 +413,9 @@ tr:.model.standardize[d`X;()!()]
 | `cov_opg` | `[score_obs]` | `p × p` covariance `pinv(J'J)` from the `n × p` per-observation score matrix |
 | `cov_sandwich` | `[hessv;score_obs]` | `p × p` covariance `H⁻¹ (J'J) H⁻¹` with `H⁻¹ = cov_oim hessv` |
 
-The covariance functions use the pseudoinverse, so a singular Hessian or score product gives a covariance with zero rows and columns for the unidentified directions instead of an error.
+The pseudoinverse maps the null space of the information matrix to zero. A row and column vanish only when the corresponding parameter axis lies entirely in that null space. For example, `.mle.cov_oim[(-1 -1f;-1 -1f)]` gives `0.25` in every entry. The data identify the sum of the coefficients, while their difference can vary freely.
+
+If a coefficient has a component in the null space, its pseudoinverse diagonal does not give a valid variance for individual inference. The fit and `.model.summary` retain the estimate and report null standard errors, test statistics, p-values and confidence limits. Use the covariance for contrasts only when the contrast is orthogonal to the null space.
 
 `loglike[params]` returns the finite log-likelihood at a length-`p` float vector. It may be `(::)` when `loglikeobs` is given, in which case the log-likelihood is the sum of `loglikeobs[params]`.
 
