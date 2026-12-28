@@ -1077,6 +1077,7 @@
 .dist._disc_eval:{[fn;k;mass]
   .special._unary_num[{[fn;mass;x]
     if[null x; :0n];
+    if[(-7h=type x) and 0W<>abs x; :fn x];
     x:.special._to_float x;
     if[0w=abs x; :$[mass or x<0f;0f;1f]];
     i:$[abs[x]>=4503599627370496f;x;floor x];

@@ -15,6 +15,9 @@
 .tst.assert_equal["hyper endpoints";.dist.qhyper[0 1;30;25;23];18 23];
 .tst.assert_equal["hyper zero draws";.dist.qhyper[0.5;8;5;0];0];
 .tst.assert_equal["hyper complete census";.dist.phyper[3 4 5;8;4;8];0 1 1f];
+censusK:9007199254740992 9007199254740993;
+.tst.assert_equal["hyper long census PMF";.dist.dhyper[censusK;9007199254740994;9007199254740993;9007199254740994];0 1f];
+.tst.assert_equal["hyper long census CDF";.dist.phyper[censusK;9007199254740994;9007199254740993;9007199254740994];0 1f];
 / mpmath (80 digits), C(2a,a)^2/C(4a,2a) and symmetry at a=25 million.
 / SciPy 1.13.1 hypergeom.cdf is high by 1.06e-9 here.
 .tst.assert_approx["large hyper PMF";.dist.dhyper[25000000;100000000;50000000;50000000];0.00015957691096374623;1e-10];
