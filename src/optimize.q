@@ -808,7 +808,7 @@
 
 / Damped Newton search direction: (H + ridge*I) d = -g via Cholesky, lstsq fallback if indefinite.
 .opt._newton_dir:{[hm;gx;ridge;nn]
-  hs:0.5*hm+flip hm;
+  hs:(0.5*hm)+0.5*flip hm;
   if[ridge>0f;
     ii:0;
     while[ii<nn; hs[ii;ii]+:ridge; ii+:1]];
@@ -817,6 +817,10 @@
     .la.solve_tri[flip ll;.la.solve_tri_lower[ll;neg gx]];
     (.la.lstsq[hs;neg gx])`x];
   gd:$[any (null dv) or 0w=abs dv;0n;sum gx*dv];
+  / A least-squares step can ignore the gradient in the Hessian null space.
+  if[0=count ll;
+    if[(max abs gx+hs mmu dv)>1e-8*max abs gx;
+      :(0b;neg gx;neg sum gx*gx)]];
   if[(not .dist._is_finite_scalar gd) or not .opt._lt[gd;0f];
     :(0b;neg gx;neg sum gx*gx)];
   (1b;dv;gd)

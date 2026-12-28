@@ -323,6 +323,14 @@ r_bc2:.opt.lbfgs[f_sq;g_sq;5 5f;`bounds`pgtol`factr!(((::);0.5);1e-8;0f)];
 .tst.assert_throws["newton h wrong shape";{.opt.newton[f_sq;g_sq;{enlist 1 2f};0 0f;()!()]}];
 .tst.assert_throws["nm f returns vector";{.opt.nm[{x};0 0f;()!()]}];
 
+f_flat:{a:x 0;b:x 1;(0.5*a*a)+b+0.25*b*b*b*b};
+g_flat:{a:x 0;b:x 1;(a;1f+b*b*b)};
+h_flat:{b:x 1;(1 0f;(0f;3f*b*b))};
+r_flat:.opt.newton[f_flat;g_flat;h_flat;1e-10 0f;enlist[`ridge_factor]!enlist 0f];
+.tst.assert_approx["newton resolves null space gradient";r_flat`x;0 -1f;1e-8];
+r_huge_h:.[.opt.newton;({0.5*1e308*sum x*x};{1e308*x};{enlist enlist 1e308};enlist 1f;()!());{x}];
+.tst.assert["newton finite large Hessian";$[99h=type r_huge_h;(r_huge_h`converged) and 1e-8>abs first r_huge_h`x;0b]];
+
 g_noise:{$[0f=first x;enlist 1f;enlist 0n]};
 .tst.assert_equal["bfgs rejects missing fallback gradient";@[{(.opt.bfgs[f_noise;g_noise;enlist 0f;()!()])`converged};0;{x}];0b];
 .tst.assert_equal["lbfgs rejects missing fallback gradient";@[{(.opt.lbfgs[f_noise;g_noise;enlist 0f;()!()])`converged};0;{x}];0b];
