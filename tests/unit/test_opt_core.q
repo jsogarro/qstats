@@ -21,6 +21,7 @@ r_nw:.opt.newton[f_sq;g_sq;h_sq;0 0f;()!()];
 .tst.assert_approx["newton x";r_nw`x;1 2f;1e-10];
 .tst.assert_approx["newton fval";r_nw`fval;0f;1e-12];
 .tst.assert_approx["newton gopt";r_nw`gopt;0 0f;1e-10];
+.tst.assert_equal["newton default quadratic iterations";r_nw`iterations;2];
 
 r_bf:.opt.bfgs[f_sq;g_sq;0 0f;()!()];
 .tst.assert["bfgs required keys";all `x`fval`converged`iterations`message`gopt`Hinv in key r_bf];
@@ -141,6 +142,31 @@ g_bad:{(count x)#0n};
 r_nc_nw:.opt.newton[f_rb2;g_rb2;h_rb2;-1.2 1f;enlist[`maxiter]!enlist 1];
 .tst.assert_equal["newton maxiter=1 converged=0b";r_nc_nw`converged;0b];
 .tst.assert_equal["newton maxiter=1 iterations=1";r_nc_nw`iterations;1];
+
+/ Scaling the argument makes the first Newton step 5e-10 while the gradient is still -0.625.
+f_scaled_nw:{u:1e9*first x; 1e-9*u*u*0.5+0.25*u*u};
+g_scaled_nw:{u:1e9*x; u+u*u*u};
+h_scaled_nw:{u:1e9*first x; enlist enlist 1e9*1f+3f*u*u};
+scaled_nw:.opt.newton[f_scaled_nw;g_scaled_nw;h_scaled_nw;enlist -1e-9;];
+r_step:scaled_nw[()!()];
+.tst.assert["newton default stops at first tiny step";(r_step`converged) and 1=r_step`iterations];
+.tst.assert_approx["newton default residual gradient";r_step`gopt;enlist -0.625;1e-12];
+
+{[v]
+  msg:@[{scaled_nw[enlist[`gtol]!enlist x];""};v;{x}];
+  .tst.assert["newton rejects gtol ",-3!v;msg like "invalid_arg: gtol *"]
+ } each (0f;-1f;0n;0w;-0w;0W);
+
+r_gt:scaled_nw[enlist[`gtol]!enlist 1e-10];
+.tst.assert["newton continues past tiny step";(r_gt`converged) and 1<r_gt`iterations];
+.tst.assert["newton satisfies gtol";1e-10>=max abs r_gt`gopt];
+r_limit:scaled_nw[`gtol`maxiter!(1e-10;2)];
+.tst.assert["newton gtol above target at limit";(not r_limit`converged) and (2=r_limit`iterations) and 1e-10<max abs r_limit`gopt];
+.tst.assert_equal["newton gtol budget message";r_limit`message;"maximum iterations reached"];
+r_bound:.opt.fit[f_sq;0 0f;`method`score`hess`gtol!(`newton;g_sq;h_sq;4f)];
+.tst.assert["fit newton accepts initial max abs gradient equal to gtol";(r_bound`converged) and 0=r_bound`iterations];
+r_large:.opt.newton[f_sq;g_sq;h_sq;0 0f;enlist[`gtol]!enlist 1e-8];
+.tst.assert["newton meets gtol after a large step";(r_large`converged) and 1=r_large`iterations];
 
 r_nc_bf:.opt.bfgs[f_rb2;g_rb2;-1.2 1f;enlist[`maxiter]!enlist 1];
 .tst.assert_equal["bfgs maxiter=1 converged=0b";r_nc_bf`converged;0b];
@@ -331,6 +357,8 @@ f_count_inf:{[f;x] if[first[x]<=0f;.tst._hits+:1;:0w];f x};
 f_log_bar:{first[x]-log first x};
 r_hit_nw:.opt.newton[f_count_inf[f_log_bar;];{1f-1f%x};{enlist 1f%x*x};enlist 3f;()!()];
 .tst.assert["Newton reaches barrier and recovers";(.tst._hits>0) and r_hit_nw`converged];
+r_back:.opt.newton[f_log_bar;{1f-1f%x};{enlist 1f%x*x};enlist 3f;`tol`gtol!(2f;1e-10)];
+.tst.assert["newton backtracked step below tol still needs gtol";(r_back`converged) and (1<r_back`iterations) and 1e-10>=max abs r_back`gopt];
 .tst._hits:0;
 r_hit_bf:.opt.bfgs[f_count_inf[f_bar_inf;];g_bar_inf;1 1f;()!()];
 .tst.assert["BFGS reaches barrier and recovers";(.tst._hits>0) and r_hit_bf`converged];
