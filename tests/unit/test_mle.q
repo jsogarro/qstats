@@ -40,6 +40,10 @@ r:.mle.fit[mq;0 0f;mqo];
   .tst.assert_equal["method ",(string m)," recorded";r`method;m];
  } each `nm`powell`bfgs`lbfgs`cg`ncg`newton;
 .tst.assert_approx["analytic score and Hessian";(.mle.fit[mq;0 0f;mqo,`method`score`hess!(`newton;{[p] -2 -8f*p-1 2f};{[p] (-2 0f;0 -8f)})])`params;1 2f;1e-9];
+.tst.assert_throws["analytic Hessian must match parameter count";{.mle.fit[mq;0 0f;`nobs`hess!(10;{[p] enlist enlist -2f})]}];
+.tst.assert_throws["Newton rejects a nonfinite analytic Hessian";{.mle.fit[mq;0 0f;`nobs`method`hess!(10;`newton;{[p] (-2 0w;0 -8f)})]}];
+intHess:.mle.fit[mq;0 0f;`nobs`hess!(10;{[p] (-2 0;0 -8)})];
+.tst.assert_equal["analytic Hessian has float rows";type each intHess`hessv;9 9h];
 
 / k_constant and df_model feed the degrees of freedom and the information criteria.
 r:.mle.fit[mq;0 0f;mqo,`k_constant`df_model!(1;5)];

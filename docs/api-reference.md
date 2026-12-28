@@ -424,7 +424,7 @@ The optimiser minimises `−loglike / nobs`, as statsmodels does, so `gtol`, `xt
 | `method` | `` `nm `` | One of `` `nm`powell`bfgs`lbfgs`cg`ncg`newton `` |
 | `maxiter` | `500` | Iteration limit, a nonnegative integer |
 | `score` | `(::)` | `score[params]`: gradient of `loglike`, length `p` |
-| `hess` | `(::)` | `hess[params]`: `p × p` Hessian of `loglike` |
+| `hess` | `(::)` | `hess[params]` returns a finite `p × p` Hessian of `loglike`. The fit converts each row to floats. |
 | `loglikeobs` | `(::)` | `loglikeobs[params]` returns a finite vector of length `nobs` at every evaluation. Enables `` `opg `` and `` `sandwich `` covariances and the `covjac`/`covjhj` results |
 | `nobs` | `0n` | Number of observations. Defaults to `count loglikeobs[x0]` when available and is required otherwise |
 | `df_model` | `0n` | Model degrees of freedom. Default is `p − k_constant − k_extra` |

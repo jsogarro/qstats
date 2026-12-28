@@ -53,6 +53,12 @@
   (C mmu .mle._outer J) mmu C
  };
 
+.mle._hessian:{[hs;p]
+  H:.la._check_sq_invalid[hs p;"hess must return a finite square matrix"];
+  .mle.validate[(count p)=count H;"Hessian size must match parameter count"];
+  H
+ };
+
 .mle._optional_fn:{[v;nm]
   if[not v~(::);.mle.validate[.opt._is_callable v;nm," must be callable or (::)"]]
  };
@@ -117,13 +123,14 @@
   sn:`float$n;
   f:{[ll;n;p] neg (ll p)%n}[ll;sn];
   g:$[sc~(::);{[ll;n;p] neg .opt.grad[ll;p]%n}[ll;sn];{[sc;n;p] neg (`float$sc p)%n}[sc;sn]];
-  h:$[hs~(::);(::);{[hs;n;p] neg (`float$hs p)%n}[hs;sn]];
+  if[not hs~(::);hs:.mle._hessian[hs;]];
+  h:$[hs~(::);(::);{[hs;n;p] neg (hs p)%n}[hs;sn]];
   r:.opt.fit[f;x;(`method`score`hess!(m;g;h)),ro];
   xo:r`x;
   llf:`float$ll xo;
-  hv:$[hs~(::);.opt.approx_hess3[ll;xo;()!()];hs xo];
+  hv:$[hs~(::);.mle._hessian[.opt.hess[ll;];xo];hs xo];
   J:$[lg~(::);();.opt.approx_fprime[lg;xo;enlist[`centered]!enlist 1b]];
-  (cv;missing):.mle._information neg .la._check_sq_invalid[hv;"hessv must be a square finite matrix"];
+  (cv;missing):.mle._information neg hv;
   if[not lg~(::);
     outer:.mle._outer .mle._jacobian J;
     (cj;missingJ):.mle._information outer;
