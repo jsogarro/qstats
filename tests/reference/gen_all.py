@@ -2702,7 +2702,7 @@ def gen_substrate_cont():
         ("gumbel", 1., 1.5, st.gumbel_r(1., 1.5)),
         # scipy uses shape mu/lam and scale lam for mean mu.
         ("invgauss", 2., 3., st.invgauss(2. / 3., scale=3.)),
-        ("invgaussSmall", 2., 0.02, st.invgauss(0.01, scale=0.02)),
+        ("invgaussSmall", 2., 0.02, st.invgauss(2. / 0.02, scale=0.02)),
         ("invgaussLarge", 2., 1000., st.invgauss(0.002, scale=1000.)),
     ):
         families[name] = {
