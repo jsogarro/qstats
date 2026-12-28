@@ -2389,7 +2389,8 @@ def _gen_opt_core_quad10(rng, sm_opt):
         return A10 @ np.asarray(x, dtype=float) - b10
 
     def h_q10(_x):
-        return A10
+        # Newton adds its ridge to the returned matrix in place.
+        return A10.copy()
 
     prob = {"fn": f_q10, "grad": g_q10, "hess": h_q10, "x0": np.zeros(10)}
     return {

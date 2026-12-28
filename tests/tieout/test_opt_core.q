@@ -180,6 +180,12 @@ f_q10:{[A;b;c;x] ((0.5*sum x*A mmu x)-sum b*x)+c}[q10A;q10b;q10c;];
 g_q10:{[A;b;x] (A mmu x)-b}[q10A;q10b;];
 h_q10:{[A;x] A}[q10A;];
 
+/ statsmodels regularises the Hessian in place. All methods must minimise the same quadratic.
+{[m]
+  r:q10[`methods]m;
+  .tst.assert_approx["quad10d reference fval ",string m;f_q10[`float$r`x];r`fval;1e-12];
+ } each `newton`bfgs`lbfgs;
+
 r_q10_nw:.opt.newton[f_q10;g_q10;h_q10;q10_x0;`tol`maxiter!(1e-10;100)];
 .tst._chk_opt_res["quad10d newton";r_q10_nw;q10_xe;q10_fe;1e-6;1e-8];
 
