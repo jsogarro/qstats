@@ -505,3 +505,119 @@
 .special.erfcinv:{[y]
   .special._unary_num[.special._erfcinv_scalar;y;"y must be a numeric scalar or 1-D numeric vector"]
  };
+
+.special._pole_distance:{[x]
+  r:x-`long$x;
+  .special.validate[(0f<abs r) and (abs r)<=0.5;"polygamma pole"];
+  r
+ };
+
+/ Bernoulli expansion after shifting away from the poles.
+.special._digamma:{[x]
+  if[x<0f;
+    r:.special._pole_distance x;
+    :.special._digamma[1f-x]-.special.PI%tan .special.PI*r];
+  .special.validate[x>0f;"digamma pole"];
+  s:0f;
+  while[x<8f; s-:1f%x; x+:1f];
+  u:1f%x*x;
+  b:(1f%12f)-u*(1f%120f)-u*(1f%252f)-u*(1f%240f)-u*(1f%132f)-u*691f%32760f;
+  (s+log x)-(0.5%x)+u*b
+ };
+
+/ Euler-Maclaurin tail for n! times Hurwitz zeta(n+1,x).
+.special._poly_pos:{[n;x]
+  m:0|ceiling (10f+n)-x;
+  t:x+m;
+  b:1 -1 1 -1 1 -691f%12 720 30240 1209600 47900160 1307674368000f;
+  rising:prds (n+1f+til 11)%t;
+  tail:(t%n)+0.5+sum b*rising 0 2 4 6 8 10;
+  sign:$[n mod 2;1f;-1f];
+  / Past 170! the factorial overflows. Before the tail each successive
+  / term is at most exp(-n/(n+10)) times the previous one.
+  if[n>170;
+    lg:.special.lgamma n+1f;
+    :sign*(sum exp lg-(n+1f)*log x+til 48&m)+tail*exp lg-(n+1f)*log t];
+  fac:prd 1f+til n;
+  sign*fac*(sum (x+til m) xexp neg n+1f)+tail*t xexp neg n+1f
+ };
+
+.special._psi:{[n;x]
+  if[null x; :0n];
+  inf:.special._inf_sign x;
+  if[inf=1f; :$[n=0;0w;0f]];
+  .special.validate[inf=0f;"x must not be negative infinity"];
+  x:`float$x;
+  if[n=0; :.special._digamma x];
+  if[x>0f; :.special._poly_pos[n;x]];
+  / Split at the nearest poles to avoid a shift loop proportional to |x|.
+  r:.special._pole_distance x;
+  / At half-integers the two infinite series cancel exactly for even n.
+  if[(0=n mod 2) and 0f=0.5-abs r; :.special._poly_pos[n;1f-x]];
+  d:.special._poly_pos[n;$[r<0f;neg r;1f-r]]-.special._poly_pos[n;1f-x];
+  .special._poly_pos[n;$[r<0f;1f+r;r]]+$[n mod 2;d;neg d]
+ };
+
+.special.polygamma:{[n;x]
+  .special.validate[.opt._is_fin_int n;"order must be an integer"];
+  .special.validate[n>=0;"order must be non-negative"];
+  .special._unary_num[.special._psi[`long$n;];x;"x must be numeric"]
+ };
+.special.digamma:{[x] .special.polygamma[0;x]};
+.special.trigamma:{[x] .special.polygamma[1;x]};
+
+.special._expit:{[x]
+  if[null x; :0n];
+  t:exp neg abs `float$x;
+  $[x<0f;t;1f]%1f+t
+ };
+.special.expit:{[x] .special._unary_num[.special._expit;x;"x must be numeric"]};
+
+.special._to_float:{[x]
+  inf:.special._inf_sign x;
+  $[0f=inf;`float$x;inf*0w]
+ };
+
+.special._log1p_one:{[x]
+  if[null x; :0n];
+  x:.special._to_float x;
+  .special.validate[0f<=1f+x;"x must be at least -1"];
+  $[1e-4>abs x;x*1f-x*0.5-x*(1f%3f)-x*0.25-x%5f;abs[x]<0.5;.special._log1p x;log 1f+x]
+ };
+.special.log1p:{[x] .special._unary_num[.special._log1p_one;x;"x must be numeric"]};
+
+.special._expm1_one:{[x]
+  if[null x; :0n];
+  x:`float$x;
+  $[1e-4>abs x;x*1f+x*0.5+x*(1f%6f)+x*(1f%24f)+x%120f;(exp x)-1f]
+ };
+.special.expm1:{[x] .special._unary_num[.special._expm1_one;x;"x must be numeric"]};
+
+.special._logit:{[p]
+  if[null p; :0n];
+  p:`float$p;
+  .special.validate[(p>=0f) and 0f<=1f-p;"p must be in [0,1]"];
+  (log p)-.special._log1p_one neg p
+ };
+.special.logit:{[p] .special._unary_num[.special._logit;p;"p must be numeric"]};
+
+.special.logsumexp:{[x]
+  .special.validate[.special._is_num_arg x;"x must be numeric"];
+  if[0=count x; :-0w];
+  if[any null x; :0n];
+  x:$[.la._has_int_inf x;.special._to_float each x;`float$x];
+  a:max x;
+  $[0w=abs a;a;a+log sum exp x-a]
+ };
+
+.special._lchoose:{[n;k]
+  .special.validate[.opt._is_fin_int k;"k must be an integer"];
+  .special.validate[(k>=0) and k<=n;"k must be in [0,n]"];
+  m:k&n-k;
+  $[m=0;0f;.special._lgamma_diff[1f+n-m;m]-.special.lgamma 1f+m]
+ };
+.special.lchoose:{[n;k]
+  .special.validate[.opt._is_fin_int n;"n must be an integer"];
+  .special.validate[n>=0;"n must be non-negative"];
+  .special._unary_num[.special._lchoose[n;];k;"k must be numeric"]
+ };

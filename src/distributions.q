@@ -49,6 +49,20 @@
   coef*exp neg 0.5*z*z
  };
 
+/ Subtract same-sign integers before rounding either operand to binary64.
+.dist._standardize:{[x;mu;sigma]
+  tx:type x;
+  tm:type mu;
+  sf:"f"$sigma;
+  $[(tx in -5 -6 -7h) and (tm in -5 -6 -7h) and ((x>=0)=(mu>=0));
+    ("f"$((`long$x)-`long$mu))%sf;
+    (tx in -5 -6 -7h) and (tm in -8 -9h) and (9e18>abs mu) and ((`long$x)>=0)=(mu>=0f);
+    [mi:`long$mu; (("f"$((`long$x)-mi))+("f"$mi)-"f"$mu)%sf];
+    (tx in -8 -9h) and (tm in -5 -6 -7h) and (9e18>abs x) and (x>=0f)=(`long$mu)>=0;
+    [xi:`long$x; (("f"$(xi-`long$mu))+("f"$x)-"f"$xi)%sf];
+    [xf:"f"$x; mf:"f"$mu; d:xf-mf; $[0w=abs d; (xf%sf)-mf%sf; d%sf]]]
+ };
+
 / @desc Scalar normal CDF via shared Cody (1969) rational Chebyshev erfc in .special
 / @param x:float — scalar input value
 / @param mu:float — mean
@@ -58,16 +72,7 @@
   if[null x; :0n];
   isg:.special._inf_sign x;
   if[0f<>isg; :$[isg>0f;1f;0f]];
-  tx:type x;
-  tm:type mu;
-  sf:"f"$sigma;
-  z:$[(tx in -5 -6 -7h) and (tm in -5 -6 -7h) and ((x>=0)=(mu>=0));
-    ("f"$((`long$x)-`long$mu))%sf;
-    (tx in -5 -6 -7h) and (tm in -8 -9h) and (9e18>abs mu) and ((`long$x)>=0)=(mu>=0f);
-    [mi:`long$mu; (("f"$((`long$x)-mi))+("f"$mi)-"f"$mu)%sf];
-    (tx in -8 -9h) and (tm in -5 -6 -7h) and (9e18>abs x) and (x>=0f)=(`long$mu)>=0;
-    [xi:`long$x; (("f"$(xi-`long$mu))+("f"$x)-"f"$xi)%sf];
-    [xf:"f"$x; mf:"f"$mu; d:xf-mf; $[0w=abs d; (xf%sf)-mf%sf; d%sf]]];
+  z:.dist._standardize[x;mu;sigma];
   if[z=0w; :1f];
   if[z=-0w; :0f];
   az:abs z;
@@ -857,4 +862,213 @@
   .dist.validate[(-7h=type nn)|(-6h=type nn);"n must be integer type"];
   .dist.validate[rate>0f;"rate must be positive"];
   .dist.qexp[nn?1f;rate]
+ };
+
+/ Continuous families use scalar parameters and preserve the input shape.
+.dist._params:{[a;b;positive]
+  .dist.validate[.dist._is_finite_scalar a;"location or shape must be finite"];
+  if[positive; .dist.validate[a>0f;"shape or mean must be positive"]];
+  .dist.validate[.dist._is_pos_finite b;"scale must be positive and finite"];
+ };
+
+.dist._eval_cont:{[fn;x;a;b;positive]
+  .dist._params[a;b;positive];
+  .special._unary_num[{[fn;a;b;x]
+    if[null x; :0n];
+    inf:.special._inf_sign x;
+    fn[$[0f=inf;x;inf*0w];a;b]
+   }[fn;a;`float$b;];x;"x must be numeric"]
+ };
+
+.dist._quant_cont:{[fn;p;a;b;positive]
+  .dist._params[a;b;positive];
+  .dist.validate[.dist._is_num_arg p;"p must be numeric"];
+  if[0=count p; :`float$()];
+  p:`float$p;
+  .dist.validate[all (p>0f) and (1f-p)>0f;"p must be in (0,1)"];
+  fn[p;`float$a;`float$b]
+ };
+
+.dist._uniform:{[n]
+  .dist._validate_n n;
+  .la._DBL_MIN|(`long$n)?1f
+ };
+
+.dist.dlogis:{[x;loc;scale]
+  .dist._eval_cont[{[x;l;s] e:exp neg abs .dist._standardize[x;l;s]; (e%s)%(1f+e)*1f+e};x;loc;scale;0b]
+ };
+.dist.plogis:{[x;loc;scale]
+  .dist._eval_cont[{[x;l;s] .special._expit .dist._standardize[x;l;s]};x;loc;scale;0b]
+ };
+.dist.qlogis:{[p;loc;scale]
+  .dist._quant_cont[{[p;l;s] l+s*.special.logit p};p;loc;scale;0b]
+ };
+.dist.rlogis:{[n;loc;scale] .dist.qlogis[.dist._uniform n;loc;scale]};
+
+.dist.dcauchy:{[x;loc;scale]
+  .dist._eval_cont[{[x;l;s] z:.dist._standardize[x;l;s]; 1f%.special.PI*s*1f+z*z};x;loc;scale;0b]
+ };
+.dist.pcauchy:{[x;loc;scale]
+  .dist._eval_cont[{[x;l;s]
+    z:.dist._standardize[x;l;s];
+    $[z< -1f;(atan neg 1f%z)%.special.PI;0.5+(atan z)%.special.PI]
+   };x;loc;scale;0b]
+ };
+.dist.qcauchy:{[p;loc;scale]
+  .dist._quant_cont[{[p;l;s]
+    l+(s*signum p-0.5)%tan .special.PI*p&1f-p
+   };p;loc;scale;0b]
+ };
+.dist.rcauchy:{[n;loc;scale] .dist.qcauchy[.dist._uniform n;loc;scale]};
+
+.dist.dlnorm:{[x;mu;sigma]
+  .dist._eval_cont[{[x;m;s] $[x<=0f;0f;.dist.dnorm[log x;m;s]%x]};x;mu;sigma;0b]
+ };
+.dist.plnorm:{[x;mu;sigma]
+  .dist._eval_cont[{[x;m;s] $[x<=0f;0f;.dist._pnorm_scalar[log x;m;s]]};x;mu;sigma;0b]
+ };
+.dist.qlnorm:{[p;mu;sigma] exp .dist.qnorm[p;mu;sigma]};
+.dist.rlnorm:{[n;mu;sigma]
+  .dist._validate_n n;
+  .dist._params[mu;sigma;0b];
+  exp .dist.rnorm[`long$n;mu;sigma]
+ };
+
+.dist.dweibull:{[x;shape;scale]
+  .dist._eval_cont[{[x;k;s]
+    if[(x<0f) or x=0w; :0f];
+    if[x=0f; :$[0f>k-1f;0w;0f=k-1f;1f%s;0f]];
+    ls:log s;
+    lz:(log x)-ls;
+    t:exp k*lz;
+    if[t=0w; :0f];
+    exp (((log k)-ls)+(k-1f)*lz)-t
+   };x;shape;scale;1b]
+ };
+.dist.pweibull:{[x;shape;scale]
+  .dist._eval_cont[{[x;k;s] $[x<=0f;0f;neg .special._expm1_one neg (x%s) xexp k]};x;shape;scale;1b]
+ };
+.dist.qweibull:{[p;shape;scale]
+  .dist._quant_cont[{[p;k;s] s*(neg .special.log1p neg p) xexp 1f%k};p;shape;scale;1b]
+ };
+.dist.rweibull:{[n;shape;scale] .dist.qweibull[.dist._uniform n;shape;scale]};
+
+.dist.dlaplace:{[x;loc;scale]
+  .dist._eval_cont[{[x;l;s] (0.5%s)*exp neg abs .dist._standardize[x;l;s]};x;loc;scale;0b]
+ };
+.dist.plaplace:{[x;loc;scale]
+  .dist._eval_cont[{[x;l;s]
+    z:.dist._standardize[x;l;s];
+    $[z<0f;0.5*exp z;1f-0.5*exp neg z]
+   };x;loc;scale;0b]
+ };
+.dist.qlaplace:{[p;loc;scale]
+  .dist._quant_cont[{[p;l;s] l-(s*signum p-0.5)*log 2f*p&1f-p};p;loc;scale;0b]
+ };
+.dist.rlaplace:{[n;loc;scale] .dist.qlaplace[.dist._uniform n;loc;scale]};
+
+.dist.dgumbel:{[x;loc;scale]
+  .dist._eval_cont[{[x;l;s]
+    z:neg .dist._standardize[x;l;s];
+    $[z=0w;0f;(exp z-exp z)%s]
+   };x;loc;scale;0b]
+ };
+.dist.pgumbel:{[x;loc;scale]
+  .dist._eval_cont[{[x;l;s] exp neg exp neg .dist._standardize[x;l;s]};x;loc;scale;0b]
+ };
+.dist.qgumbel:{[p;loc;scale]
+  .dist._quant_cont[{[p;l;s] l-s*log neg log p};p;loc;scale;0b]
+ };
+.dist.rgumbel:{[n;loc;scale] .dist.qgumbel[.dist._uniform n;loc;scale]};
+
+/ Inverse Gaussian with mean mu and shape lam.
+.dist.dinvgauss:{[x;mu;lam]
+  .dist._eval_cont[{[x;m;l]
+    if[(x<=0f) or x=0w; :0f];
+    a:$[0f=x-m;0f;((sqrt l)%sqrt x)*(x-m)%m];
+    exp 0.5*((log l%2f*.special.PI)-3f*log x)-a*a
+   };x;mu;lam;1b]
+ };
+
+/ Chhikara-Folks: b^2-a^2 = 4 lam/mu. Scale the second normal tail
+/ before multiplying so exp(2 lam/mu) never overflows for large shape.
+.dist._ig_prob:{[x;m;l;rightTail]
+  if[x<=0f; :$[rightTail;1f;0f]];
+  if[x=0w; :$[rightTail;0f;1f]];
+  w:(sqrt l)%sqrt x;
+  a:$[0f=x-m;0f;w*(x-m)%m];
+  / For b=a+2w expand phi(a)*(M(a)-M(b)), where the normal Mills
+  / ratio satisfies M'(a)=a*M(a)-1. Subtracting the tails loses digits.
+  if[rightTail and w<1e-6;
+    if[a>=38.5; :0f];
+    q:.dist._pnorm_scalar[neg a;0f;1f];
+    d:.dist.dnorm[a;0f;1f]-a*q;
+    :2f*w*d-w*q-a*d];
+  b:w*1f+x%m;
+  y:b%.special._SQRT2;
+  corr:$[y<=0.46875;
+    (exp 2f*l%m)*.dist._pnorm_scalar[neg b;0f;1f];
+    0.5*(exp neg 0.5*a*a)*.special._erfcx_pos y];
+  $[rightTail;0f|.dist._pnorm_scalar[neg a;0f;1f]-corr;1f&.dist._pnorm_scalar[a;0f;1f]+corr]
+ };
+
+.dist.pinvgauss:{[x;mu;lam]
+  .dist._eval_cont[.dist._ig_prob[;;;0b];x;mu;lam;1b]
+ };
+
+.dist._ig_quant:{[m;l;p]
+  / Solve for log(x) so very small roots retain relative precision.
+  rightTail:p>0.5;
+  target:$[rightTail;1f-p;p];
+  f:{[m;l;rightTail;target;t] .dist._ig_prob[exp t;m;l;rightTail]-target}[m;l;rightTail;target;];
+  r:.opt.brent[f;-746f;710f;()!()];
+  .dist.validate[r`converged;"inverse Gaussian quantile did not converge"];
+  exp r`x
+ };
+.dist.qinvgauss:{[p;mu;lam]
+  .dist._quant_cont[{[p;m;l] .dist._ig_quant[m;l;] each p};p;mu;lam;1b]
+ };
+
+.dist.rinvgauss:{[n;mu;lam]
+  .dist._params[mu;lam;1b];
+  .dist._validate_n n;
+  n:`long$n;
+  / Michael-Schucany-Haas, rationalized to retain the smaller root.
+  z:.dist.rnorm[n;0f;1f];
+  / Scale the denominator by lam/mu when mu is larger, so even a
+  / ratio beyond the float range leaves a representable smaller root.
+  scale:mu|lam;
+  h:lam%scale;
+  v:(0.5*mu%scale)*z*z;
+  small:?[z=0f;`float$mu;(mu&lam)%h+v+sqrt v*(2f*h)+v];
+  r:small%mu;
+  ?[(n?1f)<1f%1f+r;small;mu%r]
+ };
+
+/ Multivariate normal. Each observation is a row.
+.dist._mv_params:{[mu;sigma]
+  m:.la._check_vec_finite[mu;"mu must be a finite vector"];
+  .dist.validate[count[m]=count sigma;"mu and sigma dimensions must match"];
+  (m;.la.chol sigma)
+ };
+
+.dist.ldmvnorm:{[x;mu;sigma]
+  (m;L):.dist._mv_params[mu;sigma];
+  single:.la._is_num_vec x;
+  X:.la._check_rect_finite[$[single;enlist x;x];"x must be a vector or matrix"];
+  .dist.validate[count[m]=count first X;"x and mu dimensions must match"];
+  Z:flip .la.solve_tri_lower[L;flip X-\:m];
+  base:(count[m]*log 2f*.special.PI)+.la.logdet sigma;
+  lp:(-0.5*base)-sum each (0.5*Z)*Z;
+  $[single;first lp;lp]
+ };
+.dist.dmvnorm:{[x;mu;sigma] exp .dist.ldmvnorm[x;mu;sigma]};
+
+.dist.rmvnorm:{[n;mu;sigma]
+  .dist._validate_n n;
+  (m;L):.dist._mv_params[mu;sigma];
+  if[n=0; :()];
+  d:count m;
+  Z:(`long$n;d)#.dist.rnorm[(`long$n)*d;0f;1f];
+  (Z mmu flip L)+\:m
  };
