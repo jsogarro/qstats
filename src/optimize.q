@@ -870,16 +870,17 @@
       :`x`fval`converged`iterations`message`gopt!(xv;fx;0b;it;"non-finite Hessian";gx)];
     dr:.opt._newton_dir[hm;gx;ridge;nn];
     is_nw:dr 0; dv:dr 1; gd:dr 2;
-    small:0b;
-    if[is_nw and .opt._le[max abs dv;tol];
+    ls:();
+    if[is_nw and (gtol>0f) or .opt._le[max abs dv;tol];
       xn:xv+dv;
-      fn:.opt._try_eval[f;xn];
-      / Summation can round a sub-tolerance improvement up by one ulp.
-      if[(.dist._is_finite_scalar fn) and .opt._le[fn;fx+.opt._EPS*abs fx];
+      fn:$[(gtol>0f) and any (null xn) or 0w=abs xn;0n;.opt._try_eval[f;xn]];
+      / With gtol, allow for rounding of both objective values only when the gradient improves.
+      slack:$[gtol>0f;2f;1f]*.opt._EPS*abs fx;
+      if[(.dist._is_finite_scalar fn) and .opt._le[fn;fx+slack];
         gn:.opt._try_eval_g[f;g;xn;nn;0n];
-        if[0<count gn;
-          small:1b;
+        if[(0<count gn) and (0f=gtol) or .opt._lt[max abs gn;max abs gx];
           ls:(1b;1f;xn;fn;gn)]]];
+    small:0<count ls;
     if[not small;
       ls:.opt._armijo_ls[ctx;xv;fx;dv;gd;1f];
       if[(not ls 0) and is_nw;
