@@ -31,13 +31,13 @@ r:.mle.fit[mq;0 0f;mqo];
 .tst.assert_equal["nobs is a long";type r`nobs;-7h];
 .tst.assert_approx["quadratic aic";r`aic;(neg 2f*r`llf)+4f;1e-12];
 .tst.assert_equal["summary row count";count .model.summary r;2];
-.tst.assert_approx["conf_int midpoints";avg each flip .model.conf_int[r;0.05];r`params;1e-10];
+.tst.assert_approx["conf_int midpoints";avg each .model.conf_int[r;0.05];r`params;1e-10];
 
 / Every supported optimiser reaches the maximum.
 {[m]
   r:.mle.fit[mq;0 0f;`nobs`method!(10;m)];
   .tst.assert_approx["method ",string m;r`params;1 2f;1e-3];
-  .tst.assert_equal["method ",string m," recorded";r`method;m];
+  .tst.assert_equal["method ",(string m)," recorded";r`method;m];
  } each `nm`powell`bfgs`lbfgs`cg`ncg`newton;
 .tst.assert_approx["analytic score and Hessian";(.mle.fit[mq;0 0f;mqo,`method`score`hess!(`newton;{[p] -2 -8f*p-1 2f};{[p] (-2 0f;0 -8f)})])`params;1 2f;1e-9];
 
@@ -71,7 +71,8 @@ r:.mle.fit[flat;0.5 0.5;`nobs`method!(10;`bfgs)];
 
 / Inference helpers take the results dictionary directly.
 .tst.assert_equal["t_test df is the residual df";(.model.t_test[r;(1 0f);0f])`df;8f];
-.tst.assert_equal["wald_test uses chi-square";(.model.wald_test[.mle.fit[mq;0 0f;mqo];(1 0f;0 1f);0f 0f])`use_f;0b];
+wald:.model.wald_test[.mle.fit[mq;0 0f;mqo];(1 0f;0 1f);0 0f];
+.tst.assert_equal["wald_test uses chi-square";wald`use_f;0b];
 
 / Validation.
 .tst.assert_throws["unknown cov_type";{.mle.fit[mq;0 0f;`nobs`cov_type!(10;`hc0)]}];
