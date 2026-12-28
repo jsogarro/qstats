@@ -1329,6 +1329,18 @@
   exp ((1f-a)*log 2f)+((a-0.5)*log v)-a+.special.lgamma a
  };
 
+/ On the first panel, s=b*u^(8/v) removes the singularity at zero.
+/ As v shrinks the mass concentrates near u=1, so halve the last panel.
+.dist._chi_origin:{[b;v;root]
+  n:1|2+ceiling neg (log v)%log 2f;
+  cuts:(1f-0.5 xexp til n),1f;
+  panels:.dist._gl32'[-1 _ cuts;1 _ cuts];
+  u:raze panels[;0];
+  a:8f%v;
+  w:(raze panels[;1])*b*a*((b%root) xexp v-1f)*u xexp 7f;
+  (b*u xexp a;w)
+ };
+
 .dist._range_mix:{[v;grid;q;isSF]
   root:sqrt v;
   step:5f&6f*root%q;
@@ -1338,16 +1350,12 @@
   if[v<=100f;
     hi:(root+10f)&24f*root%q;
     (s;w):.dist._panels[0f;hi;step];
-    factor:(s%root) xexp v-1f;
+    w*:(s%root) xexp v-1f;
     if[(v<8f) and not .opt._is_fin_int v;
-      / A power substitution removes the fractional endpoint at zero.
-      i:til 32;
-      b:hi%count[s] div 32;
-      u:s[i]%b;
-      a:8f%v;
-      s[i]:b*u xexp a;
-      factor[i]:a*((b%root) xexp v-1f)*u xexp 7f];
-    w*:factor*exp 0.5*v-s*s;
+      (s0;w0):.dist._chi_origin[hi%count[s] div 32;v;root];
+      s:s0,32 _ s;
+      w:w0,32 _ w];
+    w*:exp 0.5*v-s*s;
     t:q*s%root];
   if[v>100f;
     hi:10f&root*(-1f)+24f%q;
