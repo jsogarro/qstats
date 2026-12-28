@@ -10,7 +10,7 @@
 / directly when the path has no whitespace, and use anchored \cd only when
 / spaces are present.
 {[p]
-  ms:("linalg.q";"special.q";"distributions.q";"descriptive.q";"tests.q";"diagnostics.q";"optimize.q";"model.q"); ld:{system each "l ",/:x};
+  ms:("linalg.q";"special.q";"distributions.q";"descriptive.q";"tests.q";"diagnostics.q";"optimize.q";"model.q";"mle.q"); ld:{system each "l ",/:x};
   d:$[(10h=type p) and 0<count p;{$[count x;x;enlist "/"]} 1_string first ` vs hsym `$$["/"=first p;p;"./",p];"src"];
   da:$[d~enlist "/";"";d];
   a:$[("/"=first d) or d like "./*";da;"./",da];
@@ -29,7 +29,7 @@
 
 if[not (((system "d")=`.m) or (string system "d") like ".m.*") or (1b~@[value;".Q._qstats_quiet";0b]) or {(0<count x) and not x~enlist "0"} getenv `QSTATS_QUIET;
   -1 "";
-  -1 "qstats loaded. Namespaces: .special .dist .la .desc .htest .lm .diag .opt .model";
+  -1 "qstats loaded. Namespaces: .special .dist .la .desc .htest .lm .diag .opt .model .mle";
   -1 "  Special functions:";
   -1 "    .special.lgamma[z]          — log-gamma function";
   -1 "    .special.betainc[x;a;b]     — regularized incomplete beta";
@@ -84,4 +84,7 @@ if[not (((system "d")=`.m) or (string system "d") like ".m.*") or (1b~@[value;".
   -1 "    .model.{conf_int,summary,t_test,wald_test}";
   -1 "    .model.{design,design_opts}";
   -1 "    .model.{standardize,standardize_apply,unstandardize_params}";
+  -1 "  Generic maximum likelihood:";
+  -1 "    .mle.fit[loglike;x0;opts]   -- results dict with oim/opg/sandwich covariance";
+  -1 "    .mle.{cov_oim,cov_opg,cov_sandwich}";
   -1 ""];
