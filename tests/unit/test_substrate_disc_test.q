@@ -46,7 +46,7 @@ censusK:9007199254740992 9007199254740993;
 .tst.assert_throws["hyper sample size";{.dist.rhyper[1;10;8;11]}];
 
 discSeed:system "S";
-{[tag;args;mean]
+{[tag;args;mean;variance]
   pmf:get `$(".dist.d",tag); cdf:get `$(".dist.p",tag);
   quant:get `$(".dist.q",tag); draw:get `$(".dist.r",tag);
   .tst.assert_equal[tag," empty";pmf . (enlist ()),args;`float$()];
@@ -62,9 +62,15 @@ discSeed:system "S";
   sample:draw . 1024,args;
   .tst.assert[tag," long draws";(7h=type sample) and 1024=count sample];
   .tst.assert_approx[tag," sample mean";avg sample;mean;5f*dev[sample]%sqrt 1024];
+  .tst.assert_approx[tag," sample variance";var sample;variance;0.4*variance];
+  grid:til 11;
+  empirical:{[s;k] avg s<=k}[sample;] each grid;
+  .tst.assert_approx[tag," empirical CDF";empirical;cdf . (enlist grid),args;0.07];
   system "S 109";
   .tst.assert_equal[tag," seed";sample;draw . 1024,args];
- }'[("nbinom";"geom";"hyper");(2.5 0.5;enlist 0.25;40 10 12);2.5 4 3];
+  system "S 110";
+  .tst.assert[tag," different seeds diverge";not sample~draw . 1024,args];
+ }'[("nbinom";"geom";"hyper");(2.5 0.5;enlist 0.25;40 10 12);2.5 4 3;(5f;12f;12*0.25*0.75*28%39)];
 system "S ",string discSeed;
 
 -1 "\n--- Kolmogorov and Studentized range tails ---";
