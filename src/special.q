@@ -526,13 +526,14 @@
   m:0|ceiling (10f+n)-x;
   t:x+m;
   b:1 -1 1 -1 1 -691f%12 720 30240 1209600 47900160 1307674368000f;
-  k:1f+2f*til count b;
   rising:prds (n+1f+til 11)%t;
-  tail:(t%n)+0.5+sum b*rising[`long$k-1f];
+  tail:(t%n)+0.5+sum b*rising 0 2 4 6 8 10;
   sign:$[n mod 2;1f;-1f];
+  / Past 170! the factorial overflows. Before the tail each successive
+  / term is at most exp(-n/(n+10)) times the previous one.
   if[n>170;
     lg:.special.lgamma n+1f;
-    :sign*(sum exp lg-(n+1f)*log x+til m)+tail*exp lg-(n+1f)*log t];
+    :sign*(sum exp lg-(n+1f)*log x+til 48&m)+tail*exp lg-(n+1f)*log t];
   fac:prd 1f+til n;
   sign*fac*(sum (x+til m) xexp neg n+1f)+tail*t xexp neg n+1f
  };
@@ -571,7 +572,7 @@
   if[null x; :0n];
   x:`float$x;
   .special.validate[0f<=1f+x;"x must be at least -1"];
-  $[1e-4>abs x;x*1f-x*0.5-x*(1f%3f)-x*0.25-x%5f;log 1f+x]
+  $[1e-4>abs x;x*1f-x*0.5-x*(1f%3f)-x*0.25-x%5f;abs[x]<0.5;.special._log1p x;log 1f+x]
  };
 .special.log1p:{[x] .special._unary_num[.special._log1p_one;x;"x must be numeric"]};
 

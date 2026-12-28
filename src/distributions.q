@@ -1033,8 +1033,7 @@
  };
 
 .dist.ldmvnorm:{[x;mu;sigma]
-  pair:.dist._mv_params[mu;sigma];
-  m:first pair; L:last pair;
+  (m;L):.dist._mv_params[mu;sigma];
   single:.la._is_num_vec x;
   X:.la._check_rect_finite[$[single;enlist x;x];"x must be a vector or matrix"];
   .dist.validate[count[m]=count first X;"x and mu dimensions must match"];
@@ -1047,9 +1046,8 @@
 
 .dist.rmvnorm:{[n;mu;sigma]
   .dist._validate_n n;
-  pair:.dist._mv_params[mu;sigma];
+  (m;L):.dist._mv_params[mu;sigma];
   if[n=0; :()];
-  m:first pair; L:last pair;
   d:count m;
   Z:(`long$n;d)#.dist.rnorm[(`long$n)*d;0f;1f];
   (Z mmu flip L)+\:m
