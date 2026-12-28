@@ -775,6 +775,7 @@
 
 / Strong Wolfe line search (Nocedal & Wright Alg 3.5) with Armijo and approximate-Wolfe fallbacks.
 .opt._wolfe_ls:{[ctx;xv;fx;dv;dg0;a1]
+  if[not .dist._is_finite_scalar dg0; :(0b;0f;xv;fx;`float$())];
   fn:ctx 0; gfn:ctx 1; nn:ctx 2; eps_o:ctx 3;
   xvd:(xv;fx;dv;dg0);
   ap:0f; fp:fx;
@@ -796,7 +797,7 @@
           ac:0.5*ap+ac;
           if[.opt._le[ac-ap;1e-15*1f|ap]; kk:25]];
          [dgt:sum gt*dv;
-          if[.opt._le[abs dgt;-0.9*dg0]; :(1b;ac;xt;ft;gt)];
+          if[(any 0f<>xt-xv) and .opt._le[abs dgt;-0.9*dg0]; :(1b;ac;xt;ft;gt)];
           if[.opt._le[0f;dgt];
             zr:.opt._wolfe_zoom[ctx;xvd;ac;ap;ft;fp];
             :$[zr 0;zr;.opt._ls_fallback[ctx;xv;fx;dv;dg0;a1]]];
@@ -873,7 +874,7 @@
           :`x`fval`converged`iterations`message`gopt!(xn;fn;ok;it+1;$[ok;"converged";"maximum iterations reached"];gn)]]];
     ls:.opt._armijo_ls[ctx;xv;fx;dv;gd;1f];
     if[(not ls 0) and is_nw;
-      ls:.opt._armijo_ls[ctx;xv;fx;neg gx;neg sum gx*gx;1f&1f%1f|sqrt sum gx*gx]];
+      ls:.opt._armijo_ls[ctx;xv;fx;neg gx;neg sum gx*gx;1f%1f|.la._norm2 gx]];
     if[not ls 0;
       :`x`fval`converged`iterations`message`gopt!(xv;fx;0b;it;"line search failed to find descent step";gx)];
     step:max abs (ls 2)-xv;
@@ -898,7 +899,7 @@
   cc:(1f+rho*yhy)*rho;
   hn:(hinv+cc*sv_*\:sv_)-rho*(sv_*\:hy)+hy*\:sv_;
   if[any {any (null x) or 0w=abs x} each hn; :hinv];
-  0.5*hn+flip hn
+  (0.5*hn)+0.5*flip hn
  };
 
 / @desc BFGS quasi-Newton minimiser with Strong Wolfe / Armijo line search
@@ -942,7 +943,7 @@
     ls:.opt._wolfe_ls[ctx;xv;fx;dv;gd;a1];
     if[(not ls 0) and not reset;
       hinv:.la.eye nn; dv:neg gx; gd:neg sum gx*gx;
-      ls:.opt._wolfe_ls[ctx;xv;fx;dv;gd;1f&1f%1f|sqrt sum gx*gx]];
+      ls:.opt._wolfe_ls[ctx;xv;fx;dv;gd;1f%1f|.la._norm2 gx]];
     if[not ls 0;
       :`x`fval`converged`iterations`message`gopt`Hinv!(xv;fx;0b;it;"line search failed to converge";gx;hinv)];
     hinv:.opt._bfgs_update[hinv;(ls 2)-xv;(ls 4)-gx];
@@ -1049,23 +1050,23 @@
   if[bp 0;
     bnds:(bp 1;bp 2);
     pd:.opt._lbfgs_proj_dir[xv;gx;bp 1;bp 2;hist 0;hist 1];
-    a1:$[pd 0;1f;1f&1f%1f|sqrt sum (pd 1)*pd 1];
+    a1:$[pd 0;1f;1f%1f|.la._norm2 pd 1];
     r1:.opt._lbfgs_proj_ls[ctx;xv;fx;gx;pd 1;bnds;a1];
     if[(not r1 0) and pd 0;
       hist:(();();());
       pd:.opt._lbfgs_proj_dir[xv;gx;bp 1;bp 2;();()];
-      r1:.opt._lbfgs_proj_ls[ctx;xv;fx;gx;pd 1;bnds;1f&1f%1f|sqrt sum (pd 1)*pd 1]];
+      r1:.opt._lbfgs_proj_ls[ctx;xv;fx;gx;pd 1;bnds;1f%1f|.la._norm2 pd 1]];
     :(r1;hist)];
   dv:.opt._lbfgs_two_loop[gx;hist 0;hist 1;hist 2];
   gd:sum gx*dv;
   used_h:0<count hist 0;
   if[(not .dist._is_finite_scalar gd) or not .opt._lt[gd;0f];
     hist:(();();()); dv:neg gx; gd:neg sum gx*gx; used_h:0b];
-  a1:$[used_h;1f;1f&1f%1f|sqrt sum gx*gx];
+  a1:$[used_h;1f;1f%1f|.la._norm2 gx];
   r1:.opt._wolfe_ls[ctx;xv;fx;dv;gd;a1];
   if[(not r1 0) and used_h;
     hist:(();();());
-    r1:.opt._wolfe_ls[ctx;xv;fx;neg gx;neg sum gx*gx;1f&1f%1f|sqrt sum gx*gx]];
+    r1:.opt._wolfe_ls[ctx;xv;fx;neg gx;neg sum gx*gx;1f%1f|.la._norm2 gx]];
   (r1;hist)
  };
 
@@ -1096,7 +1097,7 @@
   gx:$[(bp 0) and g~(::);.opt._try_fd_g[f;xv;nn;0n;1_bp];.opt._try_eval_g[f;g;xv;nn;0n]];
   if[0=count gx;
     :`x`fval`converged`iterations`message`gopt!(xv;fx;0b;0;"non-finite initial gradient";nn#0n)];
-  pgn:$[bp 0;max abs xv-(bp 1)|(bp 2)&xv-gx;max abs gx];
+  pgn:$[bp 0;max abs (xv-bp 2)|gx&xv-bp 1;max abs gx];
   if[.opt._le[pgn;pgtol];
     :`x`fval`converged`iterations`message`gopt!(xv;fx;1b;0;"converged";gx)];
   hist:(();();());
@@ -1113,7 +1114,7 @@
     xv:ls 2; fx:ls 3; gx:ls 4;
     it+:1;
     if[not cb~(::); cb xv];
-    pgn:$[bp 0;max abs xv-(bp 1)|(bp 2)&xv-gx;max abs gx];
+    pgn:$[bp 0;max abs (xv-bp 2)|gx&xv-bp 1;max abs gx];
     if[(it<maxit) and (.opt._le[pgn;pgtol]) or (factr>0f) and (df>=0f) and .opt._le[df;ftol*fsc];
       :`x`fval`converged`iterations`message`gopt!(xv;fx;1b;it;"converged";gx)]];
   `x`fval`converged`iterations`message`gopt!(xv;fx;0b;maxit;"maximum iterations reached";gx)

@@ -323,6 +323,13 @@ r_bc2:.opt.lbfgs[f_sq;g_sq;5 5f;`bounds`pgtol`factr!(((::);0.5);1e-8;0f)];
 .tst.assert_throws["newton h wrong shape";{.opt.newton[f_sq;g_sq;{enlist 1 2f};0 0f;()!()]}];
 .tst.assert_throws["nm f returns vector";{.opt.nm[{x};0 0f;()!()]}];
 
+f_shift:{d:(first x)-1e12;1e-5*(1f+d)*1f+d};
+g_shift:{enlist 2e-5*1f+(first x)-1e12};
+r_shift:.opt.lbfgs[f_shift;g_shift;enlist 1e12;enlist[`bounds]!enlist 0 2e12];
+.tst.assert["lbfgs projected gradient avoids cancellation";(not r_shift`converged) or 1e-5>=max abs r_shift`gopt];
+r_huge_g:.opt.lbfgs[{1e160*sum x*x};{2e160*x};enlist 1f;()!()];
+.tst.assert["lbfgs overflow cannot accept stationary step";(not r_huge_g`converged) or r_huge_g[`fval]<1e160];
+
 f_flat:{a:x 0;b:x 1;(0.5*a*a)+b+0.25*b*b*b*b};
 g_flat:{a:x 0;b:x 1;(a;1f+b*b*b)};
 h_flat:{b:x 1;(1 0f;(0f;3f*b*b))};
