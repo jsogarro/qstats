@@ -35,6 +35,8 @@
 .tst.assert_equal["ncg propagates callback";.tst._throws_msg[{.opt.ncg[f_sq;g_sq;h_sq;0 0f;enlist[`callback]!enlist cb_sep]}];"perfect_separation"];
 .tst.assert_approx["powell expands negative bracket";(.opt.powell[{sum (x+150f)*x+150f};enlist 10f;()!()])`x;enlist -150f;1e-5];
 .tst.assert_approx["powell finite domain";(.opt.powell[f_bar_inf;0.1 5f;()!()])`x;0.5 1f;1e-5];
+exNarrow:{$[any 0.1<abs x;0w;sum (x-0.02)*x-0.02]};
+.tst.assert_approx["powell inside two barriers";(.opt.powell[exNarrow;enlist 0f;()!()])`x;enlist 0.02;1e-5];
 .tst.assert_equal["powell unbounded line";(.opt.powell[{neg first x};enlist 0f;()!()])`converged;0b];
 
 exLocal:.opt.basinhopping[f_sq;0 0f;`method`niter!(`nm;0)];
