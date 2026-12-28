@@ -54,13 +54,16 @@
 .opt._is_missing:{[v]
   $[v~(::);1b;.opt._is_num_atom v;null v;0b]
  };
-.opt._check_opts:{[opts;allowed]
+.opt._opt_keys:{[opts]
   .opt.validate[$[99h=type opts;(98h<>type key opts) and 98h<>type value opts;0b];"opts must be a dictionary"];
   ks:key opts;
   .opt.validate[$[0=count ks;(type ks) in 0 11h;11h=type ks];"opts keys must be symbols"];
-  if[0<count ks;
-    .opt.validate[(count ks)=count distinct ks;"duplicate option key(s)"];
-    .opt.validate[all ks in allowed;"unknown option(s)"]];
+  if[0<count ks; .opt.validate[(count ks)=count distinct ks;"duplicate option key(s)"]];
+  ks
+ };
+.opt._check_opts:{[opts;allowed]
+  ks:.opt._opt_keys opts;
+  if[0<count ks;.opt.validate[all ks in allowed;"unknown option(s)"]];
   opts
  };
 .opt._get_opt:{[opts;k;dflt] $[k in key opts;opts k;dflt]};
@@ -1375,10 +1378,7 @@
 .opt.fit:{[f;x0;opts]
   .opt.validate[.opt._is_callable f;"f must be callable"];
   .opt._prep_x0 x0;
-  .opt.validate[$[99h=type opts;(98h<>type key opts) and 98h<>type value opts;0b];"opts must be a dictionary"];
-  ks:key opts;
-  .opt.validate[$[0=count ks;(type ks) in 0 11h;11h=type ks];"opts keys must be symbols"];
-  if[0<count ks; .opt.validate[(count ks)=count distinct ks;"duplicate option key(s)"]];
+  ks:.opt._opt_keys opts;
   meth:.opt._get_opt[opts;`method;`bfgs];
   methods:`bfgs`lbfgs`nm`powell`cg`ncg;
   .opt.validate[$[-11h=type meth;meth in methods,`newton`basinhopping`minimize;0b];"unknown method"];
