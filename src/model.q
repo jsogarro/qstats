@@ -178,6 +178,7 @@
     slices,:enlist start+til (count names)-start;
     factors,:enlist enlist col;
     i+:1];
+  .model.validate[(count names)=count distinct names;"duplicate coefficient name"];
   X:$[count data;flip data;n#enlist `float$()];
   `X`y`names`const_idx`levels`term_slices`term_factors!(X;`float$t ycol;names;$[flags`add_const;0;0N];levels;terms!slices;terms!factors)
  };

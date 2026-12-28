@@ -379,7 +379,7 @@ m:m,`names`tvalues`pvalues!(`Intercept`x;1 1.5;0.3173105 0.1336144)
 
 ### Design matrices and standardization
 
-`design[t;ycol;xcols]` and `design_opts[t;ycol;xcols;opts]` take a table, a numeric or boolean response column symbol and predictor symbols. Numeric predictors retain their order. Symbol, string, character and boolean predictors expand into `column_level` indicators in sorted level order. By default `add_const` prepends an `Intercept` column, `drop_first` omits each first level and `drop_na` removes rows with nulls or empty strings in the selected columns. All three options are boolean and default to `1b`. Missing columns, duplicate terms, integer or float infinities in the selected columns and an empty sample raise `invalid_arg`.
+`design[t;ycol;xcols]` and `design_opts[t;ycol;xcols;opts]` take a table, a numeric or boolean response column symbol and predictor symbols. Numeric predictors retain their order. Symbol, string, character and boolean predictors expand into `column_level` indicators in sorted level order. By default `add_const` prepends an `Intercept` column, `drop_first` omits each first level and `drop_na` removes rows with nulls or empty strings in the selected columns. All three options are boolean and default to `1b`. Missing columns, duplicate terms, duplicate generated coefficient names, integer or float infinities in the selected columns and an empty sample raise `invalid_arg`.
 
 The result contains float matrix `X`, response vector `y`, symbol vector `names`, zero-based `const_idx` (`0N` if absent) and a `levels` dictionary including reference levels. `term_slices` maps terms to zero-based column indices. `term_factors` maps terms to their factor symbols, with an empty list for the intercept.
 
