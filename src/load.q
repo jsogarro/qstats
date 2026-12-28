@@ -77,5 +77,5 @@ if[not (((system "d")=`.m) or (string system "d") like ".m.*") or (1b~@[value;".
   -1 "  Optimisation & numerical differentiation:";
   -1 "    .opt.{approx_fprime,grad,approx_hess1,approx_hess2,approx_hess3,hess}";
   -1 "    .opt.{brent,brentq_expanding,min1}";
-  -1 "    .opt.{newton,bfgs,lbfgs,nm,fit}";
+  -1 "    .opt.{newton,bfgs,lbfgs,nm,cg,ncg,powell,basinhopping,fit}";
   -1 ""];
