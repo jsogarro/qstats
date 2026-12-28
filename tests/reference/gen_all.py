@@ -2312,7 +2312,7 @@ def _gen_opt_core_rosen(sm_opt):
     }
 
 
-def _gen_opt_core_logit(rng, sm, sm_opt):
+def _opt_logit_problem(rng):
     X_log = np.column_stack([np.ones(30), rng.standard_normal((30, 3))])
     p_true = 1.0 / (1.0 + np.exp(-(X_log @ np.array([-0.3, 0.8, -0.6, 0.5]))))
     y_log = (rng.uniform(size=30) < p_true).astype(float)
@@ -2331,15 +2331,19 @@ def _gen_opt_core_logit(rng, sm, sm_opt):
         p = 1.0 / (1.0 + np.exp(-eta))
         return (X_log.T * (p * (1.0 - p))) @ X_log
 
+    return X_log, y_log, {"fn": f_logit, "grad": g_logit, "hess": h_logit, "x0": np.zeros(4)}
+
+
+def _gen_opt_core_logit(rng, sm, sm_opt):
+    X_log, y_log, prob = _opt_logit_problem(rng)
     sm_logit = sm.Logit(y_log, X_log).fit(disp=False, method="newton", tol=1e-12)
-    prob = {"fn": f_logit, "grad": g_logit, "hess": h_logit, "x0": np.zeros(4)}
     return {
         "X": X_log.tolist(),
         "y": y_log.tolist(),
         "x0": [0.0, 0.0, 0.0, 0.0],
         "sm_params": sm_logit.params.tolist(),
         "sm_nll": float(-sm_logit.llf),
-        "hess_inv_opt": np.linalg.inv(h_logit(sm_logit.params)).tolist(),
+        "hess_inv_opt": np.linalg.inv(prob["hess"](sm_logit.params)).tolist(),
         "methods": _opt_core_run_methods(sm_opt, prob, nm_maxiter=1500),
     }
 
@@ -2468,6 +2472,70 @@ def gen_opt_core():
     )
 
 
+def _opt_extra_methods(sm_opt, prob):
+    out = {}
+    for name, fit, opts in (
+        ("cg", sm_opt._fit_cg, {"gtol": 1e-8}),
+        ("ncg", sm_opt._fit_ncg, {"avextol": 1e-10}),
+        ("powell", sm_opt._fit_powell, {"xtol": 1e-9, "ftol": 1e-12}),
+        ("minimize", sm_opt._fit_minimize, {"min_method": "CG", "gtol": 1e-8}),
+    ):
+        x, rv = fit(
+            prob["fn"], prob["grad"], prob["x0"], (), opts,
+            disp=False, maxiter=200, hess=prob["hess"],
+        )
+        out[name] = {
+            "x": x.tolist(), "fval": float(rv["fopt"]), "converged": bool(rv["converged"]),
+        }
+    return {"x0": prob["x0"].tolist(), "methods": out}
+
+
+def _opt_basin_case(sm_opt, opt, dim):
+    def objective(x):
+        return float(np.sum(x**2 + 2 * np.sin(5 * x)))
+
+    def gradient(x):
+        return 2 * x + 10 * np.cos(5 * x)
+
+    # Outside [-pi/5, 0], x² - 2 or the sign of sin(5x) excludes a lower basin.
+    minimum = opt.brentq(gradient, -np.pi / 10, 0)
+    x0 = np.full(dim, 0.9)
+    opts = {"niter": 60, "stepsize": 1.5, "T": 1.0, "seed": 202605}
+    x, rv = sm_opt._fit_basinhopping(objective, gradient, x0, (), opts, disp=False)
+    np.testing.assert_allclose(x, minimum, atol=1e-5, rtol=0)
+    return {
+        "x0": x0.tolist(), "x": [minimum] * dim, "fval": objective(np.full(dim, minimum)),
+        "local_min": float(opt.minimize(objective, x0, jac=gradient).fun),
+        "sm_fval": float(rv["fopt"]),
+    }
+
+
+def gen_opt_extra():
+    import scipy.optimize as opt
+    import statsmodels.base.optimizer as sm_opt
+
+    rosen = {
+        "fn": opt.rosen, "grad": opt.rosen_der, "hess": opt.rosen_hess, "x0": np.array([-1.2, 1.0]),
+    }
+    _, _, logit = _opt_logit_problem(np.random.default_rng(202604))
+    matrix = np.array([[5.0, 2.0, 0.0], [2.0, 4.0, 1.0], [0.0, 1.0, 3.0]])
+    center = np.array([-2.0, 1.0, 4.0])
+    quad = {
+        "fn": lambda x: float(0.5 * (x - center) @ matrix @ (x - center)),
+        "grad": lambda x: matrix @ (x - center),
+        "hess": lambda _x: matrix,
+        "x0": np.array([7.0, -3.0, 0.0]),
+    }
+    data = {
+        "rosenbrock": _opt_extra_methods(sm_opt, rosen),
+        "logit_4d": _opt_extra_methods(sm_opt, logit),
+        "quadratic": {**_opt_extra_methods(sm_opt, quad), "A": matrix.tolist(), "center": center.tolist()},
+        "basinhopping": [_opt_basin_case(sm_opt, opt, dim) for dim in (1, 2)],
+    }
+    _write_json("opt_extra.json", data)
+    sys.stdout.write("  opt_extra.json: rosenbrock, logit_4d, quadratic, 1D/2D basinhopping\n")
+
+
 if __name__ == "__main__":
     print("Generating qstats reference values...")
     with tempfile.TemporaryDirectory(dir=OUT_DIR) as tmp:
@@ -2486,6 +2554,7 @@ if __name__ == "__main__":
             gen_la_tools()
             gen_numdiff_root()
             gen_opt_core()
+            gen_opt_extra()
         finally:
             _ACTIVE_DIR = OUT_DIR
         for staged in sorted(stage.glob("*.json")):
