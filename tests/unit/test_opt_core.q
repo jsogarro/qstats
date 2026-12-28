@@ -105,12 +105,13 @@ h_bar_inf:{[x] (2 0f;0 2f)};
 / Objective returning 0n for x[0] <= 0 with steeper initial gradient that overshoots into x[0] <= 0
 f_bar_nan:{[x] if[(x 0)<=0f;:0n]; ((10f*((x 0)-0.2)*((x 0)-0.2)))+((x 1)-1f)*((x 1)-1f)};
 g_bar_nan:{[x] if[(x 0)<=0f;:0n 0n]; (20f*(x 0)-0.2; 2f*(x 1)-1f)};
-h_bar_nan:{[x] (20 0f;0 2f)};
 
-.tst.assert_equal["newton rejects 0w trial";(.opt.newton[f_bar_inf;g_bar_inf;h_bar_inf;0.1 5f;()!()])`converged;1b];
-.tst.assert_approx["newton 0w trial x";(.opt.newton[f_bar_inf;g_bar_inf;h_bar_inf;0.1 5f;()!()])`x;0.5 1f;1e-8];
-.tst.assert_equal["bfgs rejects 0w trial";(.opt.bfgs[f_bar_inf;g_bar_inf;0.1 5f;()!()])`converged;1b];
-.tst.assert_approx["bfgs 0w trial x";(.opt.bfgs[f_bar_inf;g_bar_inf;0.1 5f;()!()])`x;0.5 1f;1e-6];
+r_bar_nw:.opt.newton[f_bar_inf;g_bar_inf;h_bar_inf;0.1 5f;()!()];
+.tst.assert_equal["newton interior convergence";r_bar_nw`converged;1b];
+.tst.assert_approx["newton interior optimum";r_bar_nw`x;0.5 1f;1e-8];
+r_bar_bf:.opt.bfgs[f_bar_inf;g_bar_inf;0.1 5f;()!()];
+.tst.assert_equal["bfgs interior convergence";r_bar_bf`converged;1b];
+.tst.assert_approx["bfgs interior optimum";r_bar_bf`x;0.5 1f;1e-6];
 .tst.assert_equal["bfgs rejects 0n trial";(.opt.bfgs[f_bar_nan;g_bar_nan;0.8 5f;()!()])`converged;1b];
 .tst.assert_approx["bfgs 0n trial x";(.opt.bfgs[f_bar_nan;g_bar_nan;0.8 5f;()!()])`x;0.2 1f;1e-6];
 .tst.assert_equal["lbfgs rejects 0n trial";(.opt.lbfgs[f_bar_nan;g_bar_nan;0.8 5f;()!()])`converged;1b];

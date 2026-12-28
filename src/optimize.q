@@ -721,7 +721,7 @@
 
 / Strong Wolfe zoom (Nocedal & Wright Alg 3.6) with non-finite rejection.
 / ctx: (fn; gfn; nn; eps_o); xvd: (xv; fx; dv; dg0)
-.opt._wolfe_zoom:{[ctx;xvd;alo;ahi;flo;fhi]
+.opt._wolfe_zoom:{[ctx;xvd;alo;ahi;flo]
   fn:ctx 0; gfn:ctx 1; nn:ctx 2; eps_o:ctx 3;
   xv:xvd 0; fx:xvd 1; dv:xvd 2; dg0:xvd 3;
   kk:0;
@@ -732,13 +732,13 @@
       xt:xv+at*dv;
       ft:$[any (null xt) or 0w=abs xt;0n;.opt._try_eval[fn;xt]];
       $[(not .dist._is_finite_scalar ft) or (.opt._lt[fx+1e-4*at*dg0;ft]) or .opt._le[flo;ft];
-        [ahi:at; fhi:ft];
+        ahi:at;
         [gt:.opt._try_eval_g[fn;gfn;xt;nn;eps_o];
          $[0=count gt;
-           [ahi:at; fhi:ft];
+           ahi:at;
            [dgt:sum gt*dv;
             if[.opt._le[abs dgt;-0.9*dg0]; :(1b;at;xt;ft;gt)];
-            if[.opt._le[0f;dgt*ahi-alo]; ahi:alo; fhi:flo];
+            if[.opt._le[0f;dgt*ahi-alo]; ahi:alo];
             alo:at; flo:ft]]]]];
     kk+:1];
   if[alo>0f;
@@ -790,7 +790,7 @@
        ac:0.5*ap+ac;
        if[.opt._le[ac-ap;1e-15*1f|ap]; kk:25]];
       [if[(.opt._lt[fx+1e-4*ac*dg0;ft]) or (kk>0) and .opt._le[fp;ft];
-         zr:.opt._wolfe_zoom[ctx;xvd;ap;ac;fp;ft];
+         zr:.opt._wolfe_zoom[ctx;xvd;ap;ac;fp];
          :$[zr 0;zr;.opt._ls_fallback[ctx;xv;fx;dv;dg0;a1]]];
        gt:.opt._try_eval_g[fn;gfn;xt;nn;eps_o];
        $[0=count gt;
@@ -800,7 +800,7 @@
          [dgt:sum gt*dv;
           if[(any 0f<>xt-xv) and .opt._le[abs dgt;-0.9*dg0]; :(1b;ac;xt;ft;gt)];
           if[.opt._le[0f;dgt];
-            zr:.opt._wolfe_zoom[ctx;xvd;ac;ap;ft;fp];
+            zr:.opt._wolfe_zoom[ctx;xvd;ac;ap;ft];
             :$[zr 0;zr;.opt._ls_fallback[ctx;xv;fx;dv;dg0;a1]]];
           ap:ac; fp:ft;
           ac:$[hit_bad;0.5*ap+amax;amax&2f*ac]]]]];
