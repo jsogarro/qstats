@@ -850,7 +850,10 @@
   .opt._check_opts[opts;`maxiter`tol`gtol`ridge_factor`callback];
   maxit:.opt._opt_int_ge[opts;`maxiter;100;0];
   tol:.opt._opt_flt_gt[opts;`tol;1e-8;0f];
-  gtol:$[`gtol in key opts;.opt._opt_flt_gt[opts;`gtol;0f;0f];0f];
+  use_gtol:`gtol in key opts;
+  gtol:$[use_gtol;.opt._opt_flt_gt[opts;`gtol;0f;0f];0f];
+  / The gradient check allows for rounding in both objective evaluations.
+  roundoff:$[use_gtol;2f;1f]*.opt._EPS;
   ridge:.opt._fin_flt[.opt._get_opt[opts;`ridge_factor;1e-10];"ridge_factor"];
   .opt.validate[.opt._le[0f;ridge];"ridge_factor must be >= 0"];
   cb:.opt._opt_cb opts;
@@ -871,17 +874,15 @@
     dr:.opt._newton_dir[hm;gx;ridge;nn];
     is_nw:dr 0; dv:dr 1; gd:dr 2;
     ls:();
-    if[is_nw and (gtol>0f) or .opt._le[max abs dv;tol];
+    small:.opt._le[max abs dv;tol];
+    if[is_nw and (use_gtol or small);
       xn:xv+dv;
-      fn:$[(gtol>0f) and any (null xn) or 0w=abs xn;0n;.opt._try_eval[f;xn]];
-      / With gtol, allow for rounding of both objective values only when the gradient improves.
-      slack:$[gtol>0f;2f;1f]*.opt._EPS*abs fx;
-      if[(.dist._is_finite_scalar fn) and .opt._le[fn;fx+slack];
+      fn:$[use_gtol and any (null xn) or 0w=abs xn;0n;.opt._try_eval[f;xn]];
+      if[(.dist._is_finite_scalar fn) and .opt._le[fn;fx+roundoff*abs fx];
         gn:.opt._try_eval_g[f;g;xn;nn;0n];
-        if[(0<count gn) and (0f=gtol) or .opt._lt[max abs gn;max abs gx];
+        if[(0<count gn) and ((not use_gtol) or .opt._lt[max abs gn;max abs gx]);
           ls:(1b;1f;xn;fn;gn)]]];
-    small:0<count ls;
-    if[not small;
+    if[0=count ls;
       ls:.opt._armijo_ls[ctx;xv;fx;dv;gd;1f];
       if[(not ls 0) and is_nw;
         ls:.opt._armijo_ls[ctx;xv;fx;neg gx;neg sum gx*gx;1f%1f|.la._norm2 gx]];
@@ -891,7 +892,7 @@
     xv:ls 2; fx:ls 3; gx:ls 4;
     it+:1;
     if[not cb~(::); cb xv];
-    done:(.opt._le[max abs gx;gtol]) or (0f=gtol) and small;
+    done:(.opt._le[max abs gx;gtol]) or (not use_gtol) and small;
     if[(it<maxit) and done;
       :`x`fval`converged`iterations`message`gopt!(xv;fx;1b;it;"converged";gx)]];
   `x`fval`converged`iterations`message`gopt!(xv;fx;0b;maxit;"maximum iterations reached";gx)
