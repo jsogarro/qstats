@@ -1464,12 +1464,11 @@
   left,1f,prds mid _ mults
  };
 
-.dist._nc_weights:{[lam;odd]
+.dist._nc_weights:{[lam;odd;right]
   if[0f=lam; :(enlist 0f;enlist 1f)];
   k:floor lam;
   / Keep the far left wing for small CDFs dominated by terms well below k.
   left:k&ceiling 39f*sqrt lam;
-  right:ceiling 60f+16f*sqrt lam;
   j:(k-left)+til 1+left+right;
   w:.dist._nc_ratios[lam%(1 _ j)+$[odd;0.5;0f];left];
   (`float$j;w%sum w)
@@ -1501,8 +1500,9 @@
   $[isSF;.special.betainc_xy[y;x;b;a];.special.betainc_xy[x;y;a;b]]
  };
 
-.dist._nc_mix:{[weights;a;b;x;y;isSF]
+.dist._nc_sum:{[weights;a;b;xy;isSF]
   (j;w):weights;
+  (x;y):xy;
   shapes:a+j;
   edge:$[isSF;first shapes;last shapes];
   base:.dist._nc_base[edge;b;x;y;isSF];
@@ -1514,6 +1514,21 @@
   / Add positive increments from the small end of the requested tail.
   probs:$[isSF;sums base,step;reverse sums base,reverse step];
   1f&sum w*probs
+ };
+
+.dist._nc_mix:{[lam;odd;a;b;xy;isSF]
+  right:ceiling 60f+16f*sqrt lam;
+  weights:.dist._nc_weights[lam;odd;right];
+  prob:.dist._nc_sum[weights;a;b;xy;isSF];
+  / CDF terms decrease with j. For either survival series, bound the
+  / omitted mass by a geometric sum using the next even weight ratio.
+  if[not isSF; :prob];
+  (j;w):weights;
+  while[((last w)*lam%((1f+last j)-lam))>1e-14*prob;
+    right*:2;
+    (j;w):.dist._nc_weights[lam;odd;right];
+    prob:.dist._nc_sum[(j;w);a;b;xy;isSF]];
+  prob
  };
 
 / Retain the smaller beta argument when the other rounds to one.
@@ -1560,10 +1575,10 @@
   (z;y):.dist._nc_beta_args r*r;
   if[y=0f; :$[isSF;0f;1f]];
   lam:0.5*nc*nc;
-  even:.dist._nc_mix[.dist._nc_weights[lam;0b];0.5;0.5*df;z;y;isSF];
+  even:.dist._nc_mix[lam;0b;0.5;0.5*df;(z;y);isSF];
   if[nc=0f; :$[isSF;0.5*even;0.5+0.5*even]];
   / AS 243 odd weights sum to erf(nc/sqrt(2)).
-  odd:.dist._nc_mix[.dist._nc_weights[lam;1b];1f;0.5*df;z;y;isSF];
+  odd:.dist._nc_mix[lam;1b;1f;0.5*df;(z;y);isSF];
   mass:.special._erf_scalar nc%.special._SQRT2;
   offset:$[isSF;0f;.dist.pnorm[neg nc;0;1]];
   1f&offset+0.5*even+mass*odd
@@ -1575,11 +1590,10 @@
   if[0w=abs x; :$[isSF=x<0f;1f;0f]];
   if[family=`nct; :.dist._nct_tail[df;nc;isSF;x]];
   if[x<=0f; :$[isSF;1f;0f]];
-  w:.dist._nc_weights[0.5*nc;0b];
-  if[family=`ncx2; :.dist._nc_mix[w;0.5*df;0f;0.5*x;0f;isSF]];
+  if[family=`ncx2; :.dist._nc_mix[0.5*nc;0b;0.5*df;0f;(0.5*x;0f);isSF]];
   (z;y):.dist._nc_beta_args x*df[0]%df 1;
   if[y=0f; :$[isSF;0f;1f]];
-  .dist._nc_mix[w;0.5*df 0;0.5*df 1;z;y;isSF]
+  .dist._nc_mix[0.5*nc;0b;0.5*df 0;0.5*df 1;(z;y);isSF]
  };
 
 .dist._nc_df:{[df]
