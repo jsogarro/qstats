@@ -2596,21 +2596,17 @@ def gen_model_helpers():
     sys.stdout.write("  model_helpers.json: criteria, IQR, Longley OLS, Logit, standardization\n")
 
 
-def _mle_summary(fit, k_constant):
+def _mle_summary(fit):
     from statsmodels.tools import eval_measures as em
 
-    nobs, k = int(fit.nobs), len(fit.params)
+    nobs, k = int(fit.nobs), int(fit.df_modelwc)
     llf = float(fit.llf)
-    # Without exog statsmodels counts the extra parameters twice (df_model = k and
-    # k_extra = k), so its aic/bic penalty is 2k and 2*ln(n)*k; the reference uses k.
-    ic = [float(fn(llf, nobs, k)) for fn in (em.aic, em.bic, em.hqic, em.aicc)]
-    if k_constant and not np.isclose(ic[0], fit.aic, rtol=0, atol=1e-12):
-        raise ValueError("aic differs from statsmodels with exog")
     return {
         "params": fit.params.tolist(), "bse": fit.bse.tolist(), "tvalues": fit.tvalues.tolist(),
         "pvalues": fit.pvalues.tolist(), "cov_params": np.asarray(fit.cov_params()).tolist(),
         "nobs": nobs, "df_model": int(fit.df_model), "df_resid": float(fit.df_resid),
-        "llf": llf, "aic": ic[0], "bic": ic[1], "hqic": ic[2], "aicc": ic[3],
+        "llf": llf, "aic": float(fit.aic), "bic": float(fit.bic),
+        "hqic": float(em.hqic(llf, nobs, k)), "aicc": float(em.aicc(llf, nobs, k)),
         "hessv": np.asarray(fit.hessv).tolist(), "ci": np.asarray(fit.conf_int()).tolist(),
         "converged": bool(fit.mle_retvals["converged"]),
     }
@@ -2650,7 +2646,7 @@ def gen_mle():
     normal = {"y": y_norm.tolist(), "x0": [0.1, 0.1], "fits": {}}
     for name, method, kwds in (("nm", "nm", {}), ("bfgs", "bfgs", {"gtol": 1e-8})):
         fit = Normal(y_norm).fit(start_params=[0.1, 0.1], method=method, maxiter=500, disp=0, **kwds)
-        normal["fits"][name] = {"method": method, "opts": kwds, **_mle_summary(fit, 0)}
+        normal["fits"][name] = {"method": method, "opts": kwds, **_mle_summary(fit)}
 
     rng = np.random.default_rng(202608)
     n = 80
@@ -2662,7 +2658,7 @@ def gen_mle():
     fit = model.fit(start_params=[0.1] * 4, method="bfgs", maxiter=500, disp=0, gtol=1e-8)
     nbin = {
         "y": y_nb.tolist(), "X": X.tolist(), "x0": [0.1] * 4,
-        "method": "bfgs", "opts": {"gtol": 1e-8}, **_mle_summary(fit, 1),
+        "method": "bfgs", "opts": {"gtol": 1e-8}, **_mle_summary(fit),
         "covjac": fit.covjac.tolist(), "bsejac": fit.bsejac.tolist(),
         "covjhj": fit.covjhj.tolist(), "bsejhj": fit.bsejhj.tolist(),
         "contrast": _model_results(fit),
@@ -2670,7 +2666,7 @@ def gen_mle():
 
     y_exp = np.random.default_rng(202609).exponential(1 / 2.5, 50)
     fit = Exponential(y_exp).fit(start_params=[1.0], method="newton", maxiter=100, disp=0)
-    expo = {"y": y_exp.tolist(), "x0": [1.0], "method": "newton", **_mle_summary(fit, 0),
+    expo = {"y": y_exp.tolist(), "x0": [1.0], "method": "newton", **_mle_summary(fit),
             "closed_form": float(len(y_exp) / y_exp.sum())}
 
     _write_json("mle.json", {"normal": normal, "negbin": nbin, "exponential": expo})

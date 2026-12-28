@@ -435,7 +435,9 @@ The optimiser minimises `−loglike / nobs`, as statsmodels does, so `gtol`, `xt
 | `gtol` | `1e-5` | Gradient tolerance for `` `bfgs `` and `` `cg ``; `pgtol` for `` `lbfgs `` |
 | `xtol`, `ftol` | `1e-4` | Parameter and function tolerances for `` `nm `` and `` `powell `` |
 
-`` `newton `` and `` `ncg `` use the `.opt` tolerances. The information criteria use `df_model + k_constant + k_extra` parameters. Subtracting this count from `nobs` gives `df_resid`. Inference is normal: `use_t` is `0b`, so `.model.summary`, `.model.conf_int`, `.model.t_test` and `.model.wald_test` accept the result directly.
+The information criteria use `df_model + k_constant + k_extra` parameters. Subtracting this count from `nobs` gives `df_resid` for models with regressors. For a model without regressors, set `k_extra` to `p`. As in statsmodels 0.14.6, the default `df_model` is then `p`, `df_resid` is `nobs − p`, and the criteria count `2p` parameters.
+
+`` `newton `` and `` `ncg `` use the `.opt` tolerances. Inference is normal: `use_t` is `0b`, so `.model.summary`, `.model.conf_int`, `.model.t_test` and `.model.wald_test` accept the result directly.
 
 The result holds the 17 standard keys `` `params`bse`tvalues`pvalues`cov_params`nobs`df_model`df_resid`llf`aic`bic`scale`fittedvalues`resid`converged`method`names `` with `scale` `1f` and empty `fittedvalues` and `resid`, plus:
 

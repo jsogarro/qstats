@@ -34,7 +34,7 @@ mleRef:.j.k raze read0 `:tests/reference/mle.json;
 
 {[nm]
   c:mleRef[`normal;`fits;nm]; y:`float$mleRef[`normal;`y];
-  o:`method`nobs!(`$c`method;count y);
+  o:`method`nobs`k_extra!(`$c`method;count y;2);
   o,:c`opts;
   r:.mle.fit[.tst._mle_norm[y;];`float$mleRef[`normal;`x0];o];
   .tst._mle_check["normal ",string nm;r;c;1e-5];
@@ -72,7 +72,7 @@ nbw:.model.wald_test[nbr;nbk`R;nbk`r];
 .tst.assert_equal["negbin summary rows";count .model.summary nbr;4];
 
 exc:mleRef`exponential; exy:`float$exc`y;
-exo:`method`nobs`score`hess!(`newton;count exy;.tst._mle_ex_s[exy;];.tst._mle_ex_h[exy;]);
+exo:`method`nobs`score`hess`k_extra!(`newton;count exy;.tst._mle_ex_s[exy;];.tst._mle_ex_h[exy;];1);
 exr:.mle.fit[.tst._mle_ex[exy;];`float$exc`x0;exo];
 .tst._mle_check["exponential newton";exr;exc;1e-8];
 .tst.assert_approx["exponential closed form";first exr`params;exc`closed_form;1e-8];

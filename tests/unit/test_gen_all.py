@@ -69,6 +69,11 @@ class TestMleReference(unittest.TestCase):
         fit = self.fixture["negbin"]
         self.assertEqual((fit["df_model"], fit["df_resid"]), (2, 76))
 
+    def test_normal_nm_information_criteria(self):
+        fit = self.fixture["normal"]["fits"]["nm"]
+        self.assertAlmostEqual(fit["aic"], 160.96491553901848, places=6)
+        self.assertAlmostEqual(fit["bic"], 167.72043335547423, places=6)
+
 
 class TestRejectNanAndWriteJson(unittest.TestCase):
     def test_rejects_python_nan(self):
