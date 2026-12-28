@@ -1285,3 +1285,97 @@
   res`x
  };
 .dist.qkolmogorov:{[p] .dist._quantiles[.dist._tail_root[.dist._kolm;;4f];p;0b]};
+
+/ Studentized range. Condition on the largest of r independent standard
+/ normals, then average over the independent chi scale for finite v.
+.dist._panels:{[lo;hi;step]
+  n:1|ceiling (hi-lo)%step;
+  d:(hi-lo)%n;
+  (x;w):.dist._gl32[0f;d];
+  (raze (lo+d*til n)+\:x;(32*n)#w)
+ };
+
+.dist._range_params:{[r;v]
+  .dist.validate[.opt._is_fin_int r;"r must be a finite integer"];
+  .dist.validate[r>=2;"r must be at least two"];
+  .dist.validate[.opt._is_num_atom v;"v must be numeric"];
+  v:.special._to_float v;
+  .dist.validate[v>0f;"v must be positive"];
+  (z;w):.dist._panels[-12f;12f;$[r>15;2f;4f]];
+  cdf:.dist.pnorm[z;0;1];
+  w*:r*.dist.dnorm[z;0;1]*cdf xexp r-1;
+  idx:where w>1e-35;
+  (v;(r-1;z idx;cdf idx;w idx))
+ };
+
+/ Given the maximum z, the other r-1 values independently fall within
+/ distance t with probability 1 - Phi(z-t)/Phi(z).
+.dist._range_inner:{[grid;isSF;t]
+  if[t>=24f; :$[isSF;0f;1f]];
+  (m;z;cdf;w):grid;
+  y:1f&(0.5*.special._erfc_scalar each (t-z)%.special._SQRT2)%cdf;
+  a:(1f-y) xexp m;
+  if[not isSF; :sum w*a];
+  / Keep the leading terms when 1-(1-y)^m would lose the entire tail.
+  small:(m*y)*1f-((m-1)*y)*0.5-((m-2)*y)%6f;
+  sum w*?[(m*y)<1e-4;small;1f-a]
+ };
+
+/ The chi density at sqrt(v) tends to 1/sqrt(pi). Stirling's correction
+/ keeps the normalising constant accurate without differencing large logs.
+.dist._chi_peak:{[v]
+  if[v>128f; :(exp neg .dist._stirlerr 0.5*v)%sqrt .special.PI];
+  a:0.5*v;
+  exp ((1f-a)*log 2f)+((a-0.5)*log v)-a+.special.lgamma a
+ };
+
+.dist._range_mix:{[v;grid;q;isSF]
+  root:sqrt v;
+  step:5f&6f*root%q;
+  / Beyond t=24 the conditional SF is negligible. If this cuts off part
+  / of the chi distribution, integrate the SF even for a CDF request.
+  fromRight:isSF or q>24f*root%root+10f;
+  if[v<=100f;
+    hi:(root+10f)&24f*root%q;
+    (s;w):.dist._panels[0f;hi;step];
+    factor:(s%root) xexp v-1f;
+    if[(v<8f) and not .opt._is_fin_int v;
+      / A power substitution removes the fractional endpoint at zero.
+      i:til 32;
+      b:hi%count[s] div 32;
+      u:s[i]%b;
+      a:8f%v;
+      s[i]:b*u xexp a;
+      factor[i]:a*((b%root) xexp v-1f)*u xexp 7f];
+    w*:factor*exp 0.5*v-s*s;
+    t:q*s%root];
+  if[v>100f;
+    hi:10f&root*(-1f)+24f%q;
+    if[hi<= -10f; :$[isSF;0f;1f]];
+    (d;w):.dist._panels[-10f;hi;step];
+    u:d%root;
+    w*:exp ((v-1f)*.dist._log1pmx each u)-u+0.5*d*d;
+    t:q*1f+u];
+  prob:.dist._chi_peak[v]*sum w*.dist._range_inner[grid;fromRight;] each t;
+  prob:0f|1f&prob;
+  $[isSF=fromRight;prob;1f-prob]
+ };
+
+.dist._range_prob:{[params;isSF;q]
+  if[null q; :0n];
+  q:.special._to_float q;
+  if[q<=0f; :$[isSF;1f;0f]];
+  if[q=0w; :$[isSF;0f;1f]];
+  (v;grid):params;
+  $[v=0w;0f|1f&.dist._range_inner[grid;isSF;q];.dist._range_mix[v;grid;q;isSF]]
+ };
+.dist.ptukey:{[q;r;v]
+  .special._unary_num[.dist._range_prob[.dist._range_params[r;v];0b;];q;"q must be numeric"]
+ };
+.dist.psturng:{[q;r;v]
+  .special._unary_num[.dist._range_prob[.dist._range_params[r;v];1b;];q;"q must be numeric"]
+ };
+.dist.qsturng:{[p;r;v]
+  prob:.dist._range_prob[.dist._range_params[r;v];;];
+  .dist._quantiles[.dist._tail_root[prob;;4f];p;0b]
+ };
