@@ -46,3 +46,82 @@
   q:(asc a-b) .model._round_even[((count a)-1)*0.25 0.75];
   q[1]-q[0]
  };
+
+.model._require:{[d;fields]
+  .model.validate[99h=type d;"expected a dictionary"];
+  .model.validate[(11h=type key d) and all fields in key d;"missing required fields"]
+ };
+.model._vector:{[v;n]
+  .model.validate[(n=count v) and .opt._is_fin_vec v;"expected a finite vector of matching length"];
+  `float$v
+ };
+
+/ Cluster fits can have fewer independent groups than residual degrees of freedom.
+.model._inference:{[m]
+  .model._require[m;enlist `params];
+  student:$[`use_t in key m;.la._check_bool[m`use_t;"use_t"];0b];
+  df:$[`df_resid_inference in key m;m`df_resid_inference;`df_resid in key m;m`df_resid;0n];
+  if[student;.model.validate[.dist._is_pos_finite df;"t inference requires positive df"]];
+  (student;df)
+ };
+.model._ci:{[est;se;alpha;inf]
+  .model.validate[.dist._is_pos_finite alpha;"alpha must be in (0,1)"];
+  .model.validate[alpha<1f;"alpha must be in (0,1)"];
+  p:1f-alpha%2f;
+  half:se*$[inf 0;.dist.qt[p;inf 1];.dist.qnorm[p;0f;1f]];
+  flip (est-half;est+half)
+ };
+.model.conf_int:{[m;alpha]
+  inf:.model._inference m;
+  .model._require[m;enlist `bse];
+  n:count m`params;
+  beta:.model._vector[m`params;n];
+  se:.model._vector[m`bse;n];
+  .model.validate[all se>=0f;"negative standard error"];
+  .model._ci[beta;se;alpha;inf]
+ };
+.model.summary:{[m]
+  ci:.model.conf_int[m;0.05];
+  .model._require[m;`names`tvalues`pvalues];
+  n:count ci;
+  .model.validate[(11h=type m`names) and n=count m`names;"expected a name per parameter"];
+  ts:.model._vector[m`tvalues;n]; ps:.model._vector[m`pvalues;n];
+  ([] name:m`names;coef:`float$m`params;std_err:`float$m`bse;stat:ts;p_value:ps;ci_lo:ci[;0];ci_hi:ci[;1])
+ };
+
+.model._contrast:{[m;R;r]
+  .model._require[m;`params`cov_params];
+  n:count m`params;
+  beta:.model._vector[m`params;n];
+  covar:.la._check_sq_invalid[m`cov_params;"expected square covariance"];
+  A:.la._check_rect_finite[$[.la._is_num_vec R;enlist R;R];"invalid contrast matrix"];
+  .model.validate[(n=count covar) and n=count first A;"contrast or covariance width differs from params"];
+  rhs:$[0f~r;0f;.model._vector[r;count A]];
+  effect:A mmu beta;
+  (effect;effect-rhs;(A mmu covar) mmu flip A)
+ };
+.model.t_test:{[m;R;r]
+  inf:.model._inference m;
+  (effect;diff;V):.model._contrast[m;R;r];
+  se:sqrt .la.diag V;
+  .model.validate[all se>0f;"contrast variance must be positive"];
+  stat:diff%se;
+  z:neg abs stat;
+  pv:2f*$[inf 0;.dist.pt[z;inf 1];.dist.pnorm[z;0f;1f]];
+  ci:.model._ci[effect;se;0.05;inf];
+  `effect`sd`tvalue`pvalue`ci`df`use_t!(effect;se;stat;pv;ci;inf 1;inf 0)
+ };
+.model.wald_test:{[m;R;r]
+  (student;df):.model._inference m;
+  (effect;diff;V):.model._contrast[m;R;r];
+  / Redundant constraints contribute only the rank of their covariance.
+  fit:.la.lstsq_rcond[V;diff;1e-15];
+  k:fit`rank;
+  .model.validate[k>0;"zero rank contrast covariance"];
+  stat:sum diff*fit`x;
+  $[student;
+    [stat%:k;pv:.special.betainc[df%df+k*stat;df%2f;k%2f]];
+    pv:last .special._gammainc_pq[k%2f;stat%2f]];
+  method:$[student;"Wald F-test";"Wald chi-square test"];
+  `statistic`df`p_value`method`alternative`ci`df_denom`use_f!(stat;k;pv;method;"two.sided";0n 0n;$[student;df;0n];student)
+ };

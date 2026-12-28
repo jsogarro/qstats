@@ -81,4 +81,5 @@ if[not (((system "d")=`.m) or (string system "d") like ".m.*") or (1b~@[value;".
   -1 "  Model helpers:";
   -1 "    .model.{ic,aic,bic,hqic,aicc,eval_iqr}";
   -1 "    .model.{aic_sigma,bic_sigma,hqic_sigma,aicc_sigma}";
+  -1 "    .model.{conf_int,summary,t_test,wald_test}";
   -1 ""];
