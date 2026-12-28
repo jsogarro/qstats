@@ -1,6 +1,6 @@
 # qstats API Reference
 
-Complete public-function index for qstats. **157 functions across 8 namespaces.**
+Complete public-function index for qstats. **161 functions across 8 namespaces.**
 
 Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests — see [Numerical Accuracy](../README.md#numerical-accuracy) for per-class tolerances.
 
@@ -294,7 +294,28 @@ A positive iteration limit takes precedence over convergence on the last step. W
 | `bfgs` | `[f; g; x0; opts]` | BFGS quasi-Newton minimiser; `g` may be `(::)` for centered finite-difference gradient. Uses Strong Wolfe line search with Armijo and approximate-Wolfe precision-floor fallbacks (rejecting non-finite trial steps) and a scale-invariant curvature safeguard (`sᵀy > 1e-14 ‖s‖ ‖y‖`). `opts`: `maxiter` (`200`, `>= 0`), `gtol` (`1e-5`, `> 0`), `epsilon` (`0n` / `(::)` auto, or positive finite scalar/vector matching `x0`, with an automatic step if a probe rounds back to its starting coordinate), `callback` (`(::)`). Returns `` `x`fval`converged`iterations`message`gopt`Hinv `` |
 | `lbfgs` | `[f; g; x0; opts]` | Limited-memory BFGS minimiser (two-loop recursion with optional box `bounds` projection); `g` may be `(::)` for centered finite-difference gradient (one-sided near bounds or non-finite values, zero on fixed coordinates). Unconstrained problems use Strong Wolfe with Armijo and approximate-Wolfe fallbacks; bounded problems clip `x0` into `[lo; hi]` and use active-set projected two-loop recursion with projected Armijo backtracking. `opts`: `maxiter` (`200`, `>= 0`), `m` (`10`, `>= 1`), `pgtol` (`1e-5`, `> 0`), `factr` (`1e7`, `>= 0`), `bounds` (`(::)`, broadcast `(lo; hi)` pair, or list of `n` `(lo; hi)` pairs with `0n`/`(::)` for unbounded sides), `callback` (`(::)`). Returns `` `x`fval`converged`iterations`message`gopt `` |
 | `nm` | `[f; x0; opts]` | Nelder-Mead simplex minimiser matching `scipy.optimize.fmin` coefficients (`[1; 2; 0.5; 0.5]`), initial simplex (`+5%` non-zero / `+0.00025` zero), and stopping criterion; maps non-finite trial evaluations to `+0w`. `opts`: `maxiter` (`500`, `>= 0`), `xtol` (`1e-4`, `> 0`), `ftol` (`1e-4`, `> 0`), `callback` (`(::)`). Returns `` `x`fval`converged`iterations`message `` |
-| `fit` | `[f; x0; opts]` | Multivariate optimiser dispatcher matching `statsmodels.base.optimizer.Optimizer._fit`. `opts`: `method` (`` `bfgs `` default; accepts `` `newton`bfgs`lbfgs`nm ``), `score` (`(::)`), `hess` (`(::)`), plus the selected method's options (unknown or wrong-method keys signal `'invalid_arg`). Returns the selected method's result dictionary |
+| `cg` | `[f; g; x0; opts]` | Polak-Ribière+ conjugate gradient restarts with steepest descent if the coefficient is negative or the direction loses descent. `gtol` (default `1e-5`) bounds the largest absolute gradient component. |
+| `ncg` | `[f; g; h; x0; opts]` | Newton-CG truncates the inner solve on nonpositive curvature. It uses `h[x]` or, for `h=(::)`, differences of gradients along the search direction. `avextol` (default `1e-5`) bounds the mean absolute parameter change. |
+| `powell` | `[f; x0; opts]` | Powell's direction-set method brackets each line minimum and calls `.opt.min1`. `xtol` controls line-search precision and `ftol` controls relative objective reduction over a sweep. Both default to `1e-4`. |
+| `basinhopping` | `[f; x0; opts]` | Runs a local minimisation followed by `niter` perturbations (default `100`). Each coordinate moves uniformly within ±`stepsize` (default `0.5`). Local `method` accepts `` `bfgs `` (default) or `` `nm ``. An uphill move of size Δ is accepted with probability `exp(-Δ/T)` at temperature `T` (default `1`). Zero temperature rejects uphill moves. Returns the best local minimum found. |
+| `fit` | `[f; x0; opts]` | Dispatches `method` (default `` `bfgs ``) to `` `newton`nm`bfgs`lbfgs`cg`ncg`powell`basinhopping`minimize ``. The `` `minimize `` route selects `min_method` from `` `bfgs`lbfgs`nm`powell`cg`ncg `` (default `` `bfgs ``). `score` and `hess` default to `(::)`. The selected method receives its own options and returns its result dictionary. Dispatching to basin hopping uses local BFGS. |
+
+For `cg`, `ncg`, `powell` and `basinhopping`, `f` takes a nonempty float vector and returns a scalar. `x0` is a finite numeric vector. The gradient `g` returns a matching vector or can be `(::)` for centered differences. An analytic `h` returns a square Hessian. Invalid inputs, derivative shapes and wrong-method options signal `'invalid_arg`.
+
+The three local methods accept a nonnegative integer `maxiter` (default `200`). Tolerances and `stepsize` must be positive. `niter` is a nonnegative integer and `T` is nonnegative. An optional `callback` receives the current vector after each iteration or hop.
+
+All four return `` `x`fval`converged`iterations`message `` (float vector, float, boolean, long, string). A non-finite initial objective or failed search sets `converged` to `0b`. Basin hopping counts hops after the initial local solve. Its success flag indicates completion and gives no guarantee of global optimality.
+
+```q
+loss:{sum (x-1 2f)*x-1 2f}
+score:{2f*x-1 2f}
+hessian:{[x] (2 0f;0 2f)}
+show .opt.cg[loss;score;0 0f;()!()]
+show .opt.ncg[loss;score;hessian;0 0f;()!()]
+show .opt.powell[loss;0 0f;()!()]
+show .opt.basinhopping[loss;0 0f;`niter`method!(5;`nm)]
+show .opt.fit[loss;0 0f;`method`min_method`score!(`minimize;`cg;score)]
+```
 
 ---
 
