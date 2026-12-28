@@ -189,6 +189,13 @@
   .model.validate[idx within 0,n-1;"const_idx out of range"];
   `long$idx
  };
+/ Dividing by the column's largest magnitude keeps sums and squares in range.
+.model._moments:{[d;c]
+  m:max abs c;
+  if[0f=m;:0 0f];
+  y:c%m;
+  m*(avg y;$[d=1;sdev y;dev y])
+ };
 .model.standardize:{[X;opts]
   A:.la._check_rect_finite[X;"expected a numeric matrix"];
   o:.la._parse_opts[opts;`ddof`const_idx`demean!(1;0N;1b)];
@@ -198,8 +205,9 @@
   .model.validate[(d in 0 1) and d<count A;"ddof must be 0 or 1 and less than nobs"];
   n:count first A;
   idx:.model._const_idx[o`const_idx;n];
-  sc:$[d=1;sdev A;dev A];
-  mu:$[dm;avg A;n#0f];
+  mom:flip .model._moments[d] each flip A;
+  sc:mom 1;
+  mu:$[dm;mom 0;n#0f];
   if[null idx;idx:first where sc=0f];
   if[not null idx;mu[idx]:0f;sc[idx]:1f];
   .model.validate[all sc>0f;"multiple or unprotected constant columns"];
