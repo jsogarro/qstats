@@ -132,6 +132,8 @@
     [.model.validate[(type v) in 1 5 6 7 8 9 10 11h;"unsupported design column"];null v]]
  };
 
+/ Casting 0W to float would turn an integer infinity into a finite 9.2e18.
+.model._has_inf:{[v] $[(type v) in 8 9h;any 0w=abs v;.la._has_int_inf v]};
 .model._encode:{[col;v;na;drop]
   lv:asc distinct v where not na;
   keep:(`long$drop) _ til count lv;
@@ -154,6 +156,7 @@
   .model.validate[(type t ycol) in 1 5 6 7 8 9h;"response must be numeric"];
   terms:$[flags`add_const;`Intercept,xs;xs];
   .model.validate[(count terms)=count distinct terms;"duplicate term"];
+  .model.validate[not any .model._has_inf each t ycol,xs;"non-finite value in design column"];
   missing:.model._missing each t ycol,xs;
   rows:$[flags`drop_na;where not any missing;til count t];
   .model.validate[0<count rows;"no observations"];

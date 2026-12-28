@@ -55,6 +55,17 @@ muKeep:.model.design_opts[muD;`y;enlist `x;enlist[`drop_na]!enlist 0b];
 .tst.assert_throws["design missing column";{.model.design[muD;`y;`x`bad]}];
 .tst.assert_throws["design unknown option";{.model.design_opts[muD;`y;`x`g;enlist[`bad]!enlist 1b]}];
 .tst.assert_throws["design nonboolean flag";{.model.design_opts[muD;`y;`x`g;enlist[`drop_na]!enlist 1]}];
+.tst.assert_throws["design long infinity predictor";{.model.design[([] y:1 2 3f;x:1 0W 3);`y;`x]}];
+.tst.assert_throws["design negative long infinity";{.model.design[([] y:1 2 3f;x:1 -0W 3);`y;`x]}];
+.tst.assert_throws["design long infinity response";{.model.design[([] y:1 0W 3;x:1 2 3f);`y;`x]}];
+.tst.assert_throws["design float infinity predictor";{.model.design[([] y:1 2 3f;x:1 0w 3f);`y;`x]}];
+.tst.assert_throws["design negative float infinity";{.model.design[([] y:1 2 3f;x:1 -0w 3f);`y;`x]}];
+.tst.assert_throws["design float infinity response";{.model.design[([] y:1 0w 3f;x:1 2 3f);`y;`x]}];
+.tst.assert_throws["design int infinity";{.model.design[([] y:1 2 3f;x:(1i;0Wi;3i));`y;`x]}];
+.tst.assert_throws["design short infinity";{.model.design[([] y:1 2 3f;x:(1h;0Wh;3h));`y;`x]}];
+.tst.assert_throws["design real infinity";{.model.design[([] y:1 2 3f;x:(1e;0we;3e));`y;`x]}];
+.tst.assert_throws["design infinity in row dropped by na";{.model.design[([] y:1 2 3 4f;x:1 0W 3 4;z:1 0N 3 4);`y;`x`z]}];
+.tst.assert_equal["design null long still dropped";.model.design[([] y:1 2 3f;x:1 0N 3);`y;enlist `x]`y;1 3f];
 
 muX:(2 1f;4 1f);
 muTr:.model.standardize[muX;enlist[`ddof]!enlist 0];
