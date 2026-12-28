@@ -412,6 +412,8 @@ The reference tests compare final parameters and objective values. Damped Newton
 
 A positive iteration limit takes precedence over convergence on the last step. With `maxiter` set to zero, gradient methods still check the starting point. Nelder-Mead counts its initial simplex as iteration one for positive budgets and calls back after each simplex update and on the successful tolerance check.
 
+With `gtol` set, Newton accepts a full step if it reduces the largest absolute gradient component and increases the objective by at most `2 * eps * abs f`, where `eps` is machine epsilon. This allowance covers rounding in both objective evaluations. Otherwise Newton uses Armijo backtracking.
+
 | Function | Signature | Description |
 |---|---|---|
 | `newton` | `[f; g; h; x0; opts]` | Damped Newton-Raphson minimiser. `g` or `h` may be `(::)` to fall back to centered finite-difference gradient / 4-point Hessian. Solves `(H + ridge_factor * I) d = -g` via `.la.chol` (falling back to `.la.lstsq` if indefinite/singular, and to steepest descent if non-descent) with Armijo backtracking that rejects non-finite trial steps. Options include `maxiter` (`100`, `>= 0`), `tol` (`1e-8`, `> 0`), optional `gtol` (positive finite float), `ridge_factor` (`1e-10`, `>= 0`), and `callback` (`(::)`, optional 1-arg callable invoked after each accepted iteration). By default, a zero gradient or a sufficiently small step signals convergence. With `gtol`, convergence requires `(max abs gopt) <= gtol` at the starting point or after an accepted step. Returns `` `x`fval`converged`iterations`message`gopt `` |
