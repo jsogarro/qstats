@@ -1,4 +1,4 @@
-/ Verify PeachQ / KDB-X module entry (`use`qstats`): exports all eight
+/ Verify PeachQ / KDB-X module entry (`use`qstats`): exports all nine
 / namespaces, keeps global namespaces intact, preserves cwd and QSTATS_QUIET,
 / and is idempotent on repeated `use`.
 .t.cwd:system "cd";
@@ -13,7 +13,7 @@
   qs2:use`qstats;
   chk:{[v;e] $[-9h=type v;(not null v) and 1e-6>abs e-v;0b]};
   u:{$[104h=type x;@[value;first value x;x];x]};
-  ns:`la`special`dist`desc`htest`lm`diag`opt;
+  ns:`la`special`dist`desc`htest`lm`diag`opt`model;
   mn:(key `.m) except `,.t.m0;
   m:.t.qs.lm.fit[(1 1f;1 2f;1 3f;1 4f);1 2 3 5f];
   mg:.lm.fit[(1 1f;1 2f;1 3f;1 4f);1 2 3 5f];
@@ -30,6 +30,7 @@
     chk[.t.qs.diag.durbin_watson[m]`statistic;67%30];
     chk[.t.qs.opt.brent[{x-2f};0f;5f;()!()]`x;2f];
     chk[.t.qs.opt.grad[{x*x};3f];6f];
+    chk[.t.qs.model.aic[-3f;10;2];10f];
     chk[.dist.pnorm[0f;0f;1f];0.5];
     chk[.diag.durbin_watson[mg]`statistic;67%30];
     chk[.opt.brent[{x-2f};0f;5f;()!()]`x;2f];

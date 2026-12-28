@@ -100,7 +100,7 @@ main "$T/in.q" src/load.q
 in_out=$(cd "$T/repo" && q_clean q "$T/in.q" -q </dev/null 2>&1); in_rc=$?
 check_val "in-repo: load src/load.q from the repo root" "^rc=0 .*SMOKE OK$" "rc=$in_rc $(printf '%s\n' "$in_out" | tail -1)"
 in_banner="FAIL rc=$in_rc"
-[ "$in_rc" -eq 0 ] && printf '%s\n' "$in_out" | grep -Fq "qstats loaded. Namespaces: .special .dist .la .desc .htest .lm .diag .opt" && in_banner=OK
+[ "$in_rc" -eq 0 ] && printf '%s\n' "$in_out" | grep -Fq "qstats loaded. Namespaces: .special .dist .la .desc .htest .lm .diag .opt .model" && in_banner=OK
 check_val "in-repo: src/load.q prints namespace banner" "^OK$" "$in_banner"
 check_exact "in-repo: QSTATS_QUIET=1 suppresses namespace banner" "$T/repo" "SMOKE OK" env QSTATS_QUIET=1 QHOME="$T/qh_clean" QLIC="${QLIC:-$QHOME}" q "$T/in.q" -q
 check_exact "in-repo: QSTATS_QUIET=yes suppresses namespace banner" "$T/repo" "SMOKE OK" env QSTATS_QUIET=yes QHOME="$T/qh_clean" QLIC="${QLIC:-$QHOME}" q "$T/in.q" -q
@@ -168,7 +168,7 @@ system "d .m";
 system "l ",getenv `QSTATS_INIT;
 system "d .";
 {
-  ns:`la`special`dist`desc`htest`lm`diag`opt;
+  ns:`la`special`dist`desc`htest`lm`diag`opt`model;
   ok:all (
     99h=type .m.export;
     (key .m.export)~ns;
@@ -184,7 +184,7 @@ system "d .";
   exit $[ok;0;1];
  }[];
 EOF
-check_exact "init.q: \\l inside .m exports all eight namespaces cleanly without banner" "$T/other" "INIT MOD OK" \
+check_exact "init.q: \\l inside .m exports all nine namespaces cleanly without banner" "$T/other" "INIT MOD OK" \
   env QSTATS_QUIET=0 QSTATS_INIT="$T/repo/init.q" QHOME="$T/qh_clean" QLIC="${QLIC:-$QHOME}" q "$T/init_mod.q" -q
 cat <<'EOF' > "$T/load_metrics.q"
 system "d .metrics";
