@@ -1493,8 +1493,11 @@
  };
 
 .dist._nc_base:{[a;b;x;y;isSF]
+  / Near the mode the gamma series loses precision in its log prefactor.
+  if[(b=0f) and a>=8e4; :(.special._gammainc_temme_pq[a;x]) isSF];
   if[b=0f; :(.special._gammainc_pq[a;x]) isSF];
-  if[1024f<a&b; :.dist._large_beta[a;b;x;isSF]];
+  if[1024f<a&b;
+    :$[y<x;.dist._large_beta[b;a;y;not isSF];.dist._large_beta[a;b;x;isSF]]];
   $[isSF;.special.betainc_xy[y;x;b;a];.special.betainc_xy[x;y;a;b]]
  };
 
