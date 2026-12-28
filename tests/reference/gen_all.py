@@ -2596,6 +2596,87 @@ def gen_model_helpers():
     sys.stdout.write("  model_helpers.json: criteria, IQR, Longley OLS, Logit, standardization\n")
 
 
+def _mle_summary(fit, k_constant):
+    from statsmodels.tools import eval_measures as em
+
+    nobs, k = int(fit.nobs), len(fit.params)
+    llf = float(fit.llf)
+    # Without exog statsmodels counts the extra parameters twice (df_model = k and
+    # k_extra = k), so its aic/bic penalty is 2k and 2*ln(n)*k; the reference uses k.
+    ic = [float(fn(llf, nobs, k)) for fn in (em.aic, em.bic, em.hqic, em.aicc)]
+    if k_constant and not np.isclose(ic[0], fit.aic, rtol=0, atol=1e-12):
+        raise ValueError("aic differs from statsmodels with exog")
+    return {
+        "params": fit.params.tolist(), "bse": fit.bse.tolist(), "tvalues": fit.tvalues.tolist(),
+        "pvalues": fit.pvalues.tolist(), "cov_params": np.asarray(fit.cov_params()).tolist(),
+        "nobs": nobs, "df_model": k - k_constant, "df_resid": float(nobs - k),
+        "llf": llf, "aic": ic[0], "bic": ic[1], "hqic": ic[2], "aicc": ic[3],
+        "hessv": np.asarray(fit.hessv).tolist(), "ci": np.asarray(fit.conf_int()).tolist(),
+        "converged": bool(fit.mle_retvals["converged"]),
+    }
+
+
+def gen_mle():
+    import warnings
+
+    from scipy.special import gammaln
+    from statsmodels.base.model import GenericLikelihoodModel
+
+    warnings.simplefilter("ignore")
+
+    class Normal(GenericLikelihoodModel):
+        def loglike(self, p):
+            return float(np.sum(st.norm.logpdf(self.endog, p[0], np.exp(p[1]))))
+
+    class NegBin(GenericLikelihoodModel):
+        def loglikeobs(self, p):
+            mu, r = np.exp(self.exog @ p[:3]), np.exp(-p[3])
+            y = self.endog
+            return (gammaln(y + r) - gammaln(r) - gammaln(y + 1)
+                    + r * np.log(r / (r + mu)) + y * np.log(mu / (r + mu)))
+
+    class Exponential(GenericLikelihoodModel):
+        def loglike(self, p):
+            return len(self.endog) * np.log(p[0]) - p[0] * self.endog.sum()
+
+        def score(self, p):
+            return np.array([len(self.endog) / p[0] - self.endog.sum()])
+
+        def hessian(self, p):
+            return np.array([[-len(self.endog) / p[0] ** 2]])
+
+    rng = np.random.default_rng(202607)
+    y_norm = rng.normal(2.0, 1.5, 40)
+    normal = {"y": y_norm.tolist(), "x0": [0.1, 0.1], "fits": {}}
+    for name, method, kwds in (("nm", "nm", {}), ("bfgs", "bfgs", {"gtol": 1e-8})):
+        fit = Normal(y_norm).fit(start_params=[0.1, 0.1], method=method, maxiter=500, disp=0, **kwds)
+        normal["fits"][name] = {"method": method, "opts": kwds, **_mle_summary(fit, 0)}
+
+    rng = np.random.default_rng(202608)
+    n = 80
+    X = np.column_stack([np.ones(n), rng.standard_normal(n), rng.uniform(-1, 1, n)])
+    mu = np.exp(X @ np.array([0.5, 0.4, -0.3]))
+    alpha = 0.6
+    y_nb = rng.negative_binomial(1 / alpha, 1 / (1 + alpha * mu)).astype(float)
+    model = NegBin(y_nb, X, extra_params_names=["lnalpha"])
+    fit = model.fit(start_params=[0.1] * 4, method="bfgs", maxiter=500, disp=0, gtol=1e-8)
+    nbin = {
+        "y": y_nb.tolist(), "X": X.tolist(), "x0": [0.1] * 4,
+        "method": "bfgs", "opts": {"gtol": 1e-8}, **_mle_summary(fit, 1),
+        "covjac": fit.covjac.tolist(), "bsejac": fit.bsejac.tolist(),
+        "covjhj": fit.covjhj.tolist(), "bsejhj": fit.bsejhj.tolist(),
+        "contrast": _model_results(fit),
+    }
+
+    y_exp = np.random.default_rng(202609).exponential(1 / 2.5, 50)
+    fit = Exponential(y_exp).fit(start_params=[1.0], method="newton", maxiter=100, disp=0)
+    expo = {"y": y_exp.tolist(), "x0": [1.0], "method": "newton", **_mle_summary(fit, 0),
+            "closed_form": float(len(y_exp) / y_exp.sum())}
+
+    _write_json("mle.json", {"normal": normal, "negbin": nbin, "exponential": expo})
+    sys.stdout.write("  mle.json: Normal (nm, bfgs), negative binomial loglikeobs, exponential analytic\n")
+
+
 if __name__ == "__main__":
     print("Generating qstats reference values...")
     with tempfile.TemporaryDirectory(dir=OUT_DIR) as tmp:
@@ -2616,6 +2697,7 @@ if __name__ == "__main__":
             gen_opt_core()
             gen_opt_extra()
             gen_model_helpers()
+            gen_mle()
         finally:
             _ACTIVE_DIR = OUT_DIR
         for staged in sorted(stage.glob("*.json")):
