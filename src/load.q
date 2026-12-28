@@ -10,7 +10,7 @@
 / directly when the path has no whitespace, and use anchored \cd only when
 / spaces are present.
 {[p]
-  ms:("linalg.q";"special.q";"distributions.q";"descriptive.q";"tests.q";"diagnostics.q";"optimize.q"); ld:{system each "l ",/:x};
+  ms:("linalg.q";"special.q";"distributions.q";"descriptive.q";"tests.q";"diagnostics.q";"optimize.q";"model.q"); ld:{system each "l ",/:x};
   d:$[(10h=type p) and 0<count p;{$[count x;x;enlist "/"]} 1_string first ` vs hsym `$$["/"=first p;p;"./",p];"src"];
   da:$[d~enlist "/";"";d];
   a:$[("/"=first d) or d like "./*";da;"./",da];
@@ -29,7 +29,7 @@
 
 if[not (((system "d")=`.m) or (string system "d") like ".m.*") or (1b~@[value;".Q._qstats_quiet";0b]) or {(0<count x) and not x~enlist "0"} getenv `QSTATS_QUIET;
   -1 "";
-  -1 "qstats loaded. Namespaces: .special .dist .la .desc .htest .lm .diag .opt";
+  -1 "qstats loaded. Namespaces: .special .dist .la .desc .htest .lm .diag .opt .model";
   -1 "  Special functions:";
   -1 "    .special.lgamma[z]          — log-gamma function";
   -1 "    .special.betainc[x;a;b]     — regularized incomplete beta";
@@ -78,4 +78,7 @@ if[not (((system "d")=`.m) or (string system "d") like ".m.*") or (1b~@[value;".
   -1 "    .opt.{approx_fprime,grad,approx_hess1,approx_hess2,approx_hess3,hess}";
   -1 "    .opt.{brent,brentq_expanding,min1}";
   -1 "    .opt.{newton,bfgs,lbfgs,nm,cg,ncg,powell,basinhopping,fit}";
+  -1 "  Model helpers:";
+  -1 "    .model.{ic,aic,bic,hqic,aicc,eval_iqr}";
+  -1 "    .model.{aic_sigma,bic_sigma,hqic_sigma,aicc_sigma}";
   -1 ""];
