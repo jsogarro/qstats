@@ -1,5 +1,5 @@
 / init.q — KDB-X / PeachQ module entry for qstats
-/ Loads src/load.q quietly from this directory and exports all nine namespaces.
+/ Loads src/load.q quietly from this directory and exports all ten namespaces.
 / Usage (PeachQ >= 0.94, KDB-X): qs:use`qstats
 {[p]
   d:$[(10h=type p) and 0<count p;{$[count x;x;enlist "/"]} 1_string first ` vs hsym `$$["/"=first p;p;"./",p];"."];
@@ -31,4 +31,4 @@
  }[{(reverse value x) 2}{}];
 
 if[((system "d")=`.m) or (string system "d") like ".m.*";
-  export:`la`special`dist`desc`htest`lm`diag`opt`model!(.la;.special;.dist;.desc;.htest;.lm;.diag;.opt;.model)];
+  export:`la`special`dist`desc`htest`lm`diag`opt`model`mle!(.la;.special;.dist;.desc;.htest;.lm;.diag;.opt;.model;.mle)];

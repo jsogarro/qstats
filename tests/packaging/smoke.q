@@ -1,4 +1,4 @@
-/ Prints the marker only when all nine namespaces answer, they are the only
+/ Prints the marker only when all ten namespaces answer, they are the only
 / user namespaces, the root and .t stay clean, and the working directory is unchanged.
 {
   chk:{[v;e] $[-9h=type v;(not null v) and 1e-6>abs e-v;0b]};
@@ -14,7 +14,7 @@
     chk[.opt.brent[{x-2f};0f;5f;()!()]`x;2f];
     chk[.opt.grad[{x*x};3f];6f];
     chk[.model.aic[-3f;10;2];10f];
-    (all .t.ns0 in key `) and (asc (key `) except .t.ns0,`t)~asc `la`special`dist`desc`htest`diag`lm`opt`model;
+    (all .t.ns0 in key `) and (asc (key `) except .t.ns0,`t)~asc `la`special`dist`desc`htest`diag`lm`opt`model`mle;
     0=count key `.;
     (asc ``cwd`ns0)~asc key `.t;
     .t.cwd~system "cd"

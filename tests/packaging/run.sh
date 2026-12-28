@@ -168,7 +168,7 @@ system "d .m";
 system "l ",getenv `QSTATS_INIT;
 system "d .";
 {
-  ns:`la`special`dist`desc`htest`lm`diag`opt`model;
+  ns:`la`special`dist`desc`htest`lm`diag`opt`model`mle;
   ok:all (
     99h=type .m.export;
     (key .m.export)~ns;
@@ -184,7 +184,7 @@ system "d .";
   exit $[ok;0;1];
  }[];
 EOF
-check_exact "init.q: \\l inside .m exports all nine namespaces cleanly without banner" "$T/other" "INIT MOD OK" \
+check_exact "init.q: \\l inside .m exports all ten namespaces cleanly without banner" "$T/other" "INIT MOD OK" \
   env QSTATS_QUIET=0 QSTATS_INIT="$T/repo/init.q" QHOME="$T/qh_clean" QLIC="${QLIC:-$QHOME}" q "$T/init_mod.q" -q
 cat <<'EOF' > "$T/load_metrics.q"
 system "d .metrics";

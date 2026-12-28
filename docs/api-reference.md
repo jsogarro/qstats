@@ -1,6 +1,6 @@
 # qstats API Reference
 
-Complete public-function index for qstats. **180 functions across 9 namespaces.**
+Complete public-function index for qstats. **184 functions across 10 namespaces.**
 
 Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests — see [Numerical Accuracy](../README.md#numerical-accuracy) for per-class tolerances.
 
@@ -398,6 +398,68 @@ d:.model.design[t;`y;`x`g]
 tr:.model.standardize[d`X;()!()]
 .model.standardize_apply[tr;enlist 1 5 0f]
 .model.unstandardize_params[tr;2 1 0.5]
+```
+
+---
+
+## `.mle` — Generic maximum likelihood
+
+`src/mle.q` fits a user-supplied log-likelihood by maximum likelihood, following `statsmodels.base.model.GenericLikelihoodModel`. Invalid arguments and unknown option keys raise `invalid_arg`. Use `()!()` for default options.
+
+| Function | Signature | Result |
+|---|---|---|
+| `fit` | `[loglike;x0;opts]` | Results dictionary (below) |
+| `cov_oim` | `[hessv]` | Symmetric `p × p` covariance `pinv(−hessv)` from the log-likelihood Hessian |
+| `cov_opg` | `[score_obs]` | `p × p` covariance `pinv(J'J)` from the `n × p` per-observation score matrix |
+| `cov_sandwich` | `[hessv;score_obs]` | `p × p` covariance `H⁻¹ (J'J) H⁻¹` with `H⁻¹ = cov_oim hessv` |
+
+The pseudoinverse maps the null space of the information matrix to zero. A row and column vanish only when the corresponding parameter axis lies entirely in that null space. For example, `.mle.cov_oim[(-1 -1f;-1 -1f)]` gives `0.25` in every entry. The data identify the sum of the coefficients, while their difference can vary freely.
+
+If a coefficient has a component in the null space, its pseudoinverse diagonal does not give a valid variance for individual inference. The fit and `.model.summary` retain the estimate and report null standard errors, test statistics, p-values and confidence limits. Use the covariance for contrasts only when the contrast is orthogonal to the null space.
+
+`loglike[params]` returns the finite log-likelihood at a length-`p` float vector. It may be `(::)` when `loglikeobs` is given, in which case the log-likelihood is the sum of `loglikeobs[params]`.
+
+The optimiser minimises `−loglike / nobs`, as statsmodels does, so `gtol`, `xtol` and `ftol` act on per-observation values. Without `score` the gradient is the centred finite difference `.opt.grad`. Without `hess` the Hessian is `.opt.approx_hess3` of `loglike`.
+
+| Option | Default | Meaning |
+|---|---|---|
+| `method` | `` `nm `` | One of `` `nm`powell`bfgs`lbfgs`cg`ncg`newton`basinhopping`minimize `` |
+| `maxiter` | `500` | Nonnegative iteration limit. For `` `basinhopping `` this sets the number of hops (`niter`). |
+| `score` | `(::)` | `score[params]`: gradient of `loglike`, length `p` |
+| `hess` | `(::)` | `hess[params]` returns a finite `p × p` Hessian of `loglike`. The fit converts each row to floats. |
+| `loglikeobs` | `(::)` | `loglikeobs[params]` returns a finite vector of length `nobs` at every evaluation. Enables `` `opg `` and `` `sandwich `` covariances and the `covjac`/`covjhj` results |
+| `nobs` | `0n` | Number of observations. Defaults to `count loglikeobs[x0]` when available and is required otherwise |
+| `df_model` | `0n` | Model degrees of freedom. Default is `p − k_constant − k_extra` |
+| `k_extra` | `0` | Fitted parameters outside the regression design, such as negative-binomial dispersion |
+| `k_constant` | `0` | Number of constants in the model, an integer from 0 to `p − k_extra` |
+| `names` | `(::)` | Symbol vector with one name per parameter. Default `` `par0`par1… `` |
+| `cov_type` | `` `nonrobust `` | `` `nonrobust ``, `` `oim `` (both `cov_oim`), `` `opg `` or `` `sandwich `` |
+| `gtol` | `1e-5` | Gradient tolerance for `` `bfgs ``, `` `cg `` and `` `minimize `` (BFGS). Sets `pgtol` for `` `lbfgs ``. |
+| `xtol`, `ftol` | `1e-4` | Parameter and function tolerances for `` `nm `` and `` `powell `` |
+
+The information criteria use `df_model + k_constant + k_extra` parameters. Subtracting this count from `nobs` gives `df_resid` for models with regressors. For a model without regressors, set `k_extra` to `p`. As in statsmodels 0.14.6, the default `df_model` is then `p`, `df_resid` is `nobs − p`, and the criteria count `2p` parameters.
+
+`` `newton `` and `` `ncg `` use the `.opt` tolerances. Inference is normal: `use_t` is `0b`, so `.model.summary`, `.model.conf_int`, `.model.t_test` and `.model.wald_test` accept the result directly.
+
+The result holds the 17 standard keys `` `params`bse`tvalues`pvalues`cov_params`nobs`df_model`df_resid`llf`aic`bic`scale`fittedvalues`resid`converged`method`names `` with `scale` `1f` and empty `fittedvalues` and `resid`, plus:
+
+| Key | Value |
+|---|---|
+| `hqic`, `aicc` | Hannan–Quinn and small-sample Akaike criteria |
+| `use_t`, `k_constant` | `0b` and the option value |
+| `hessv` | Hessian of `loglike` at the estimate |
+| `cov_type`, `cov_kwds` | Selected covariance and a dictionary with its `description` |
+| `mle_retvals` | The `.opt.fit` result: `` `x`fval`converged`iterations`message `` |
+| `mle_settings` | `optimizer`, `start_params`, `maxiter` (`niter` for basin hopping) and the tolerances passed to the optimiser |
+| `covjac`, `bsejac`, `covjhj`, `bsejhj` | Outer-product and sandwich covariances with their standard errors. Present only with `loglikeobs` |
+
+```q
+y:2.1 1.4 3.3 2.8 0.9 2.2 1.7 3.0
+nll:{[y;p] sum ((neg 0.5*log 2f*acos -1f)-p 1)-0.5*{x*x}(y-p 0)%exp p 1}
+r:.mle.fit[nll[y;];0 0f;`method`nobs`gtol!(`bfgs;count y;1e-8)]
+r`params                                  / mean and log standard deviation
+.model.summary r
+.mle.cov_oim r`hessv
 ```
 
 ---

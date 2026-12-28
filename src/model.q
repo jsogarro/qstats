@@ -76,13 +76,18 @@
   half:se*$[inf 0;.dist.qt[p;inf 1];.dist.qnorm[p;0f;1f]];
   flip (est-half;est+half)
  };
+.model._inference_vector:{[v;n]
+  if[9h<>type v;:.model._vector[v;n]];
+  .model._vector[0f^v;n];
+  v
+ };
 .model.conf_int:{[m;alpha]
   inf:.model._inference m;
   .model._require[m;enlist `bse];
   n:count m`params;
   beta:.model._vector[m`params;n];
-  se:.model._vector[m`bse;n];
-  .model.validate[all se>=0f;"negative standard error"];
+  se:.model._inference_vector[m`bse;n];
+  .model.validate[all (null se) or se>=0f;"negative standard error"];
   .model._ci[beta;se;alpha;inf]
  };
 .model.summary:{[m]
@@ -90,7 +95,7 @@
   .model._require[m;`names`tvalues`pvalues];
   n:count ci;
   .model.validate[(11h=type m`names) and n=count m`names;"expected a name per parameter"];
-  ts:.model._vector[m`tvalues;n]; ps:.model._vector[m`pvalues;n];
+  ts:.model._inference_vector[m`tvalues;n]; ps:.model._inference_vector[m`pvalues;n];
   ([] name:m`names;coef:`float$m`params;std_err:`float$m`bse;stat:ts;p_value:ps;ci_lo:ci[;0];ci_hi:ci[;1])
  };
 
