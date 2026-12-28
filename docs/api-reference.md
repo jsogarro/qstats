@@ -1,6 +1,6 @@
 # qstats API Reference
 
-Complete public-function index for qstats. **242 functions across 10 namespaces.**
+Complete public-function index for qstats. **251 functions across 10 namespaces.**
 
 Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests — see [Numerical Accuracy](../README.md#numerical-accuracy) for per-class tolerances.
 
@@ -148,6 +148,34 @@ The range uses 32-point Gauss–Legendre quadrature over the normal maximum and,
 .dist.ptukey[3.5;4;20]
 .dist.psturng[3.5;4;20]
 .dist.qsturng[0.95;3;3]
+```
+
+### Noncentral chi-squared, t and F
+
+| Distribution | CDF at `x` | Quantile at `p` | Noncentrality for a fixed `x` and `p` |
+|---|---|---|---|
+| Chi-squared | `pncx2[x;df;nc]` | `qncx2[p;df;nc]` | `ncx2_nc[x;df;p]` |
+| Student's t | `pnct[x;df;nc]` | `qnct[p;df;nc]` | `nct_nc[x;df;p]` |
+| F | `pncf[x;df1;df2;nc]` | `qncf[p;df1;df2;nc]` | `ncf_nc[x;df1;df2;p]` |
+
+The CDF and quantile functions return a float for a numeric scalar and a float vector for a numeric vector. CDFs accept infinite `x` and propagate nulls. Probabilities satisfy `0 < p < 1`. Degrees of freedom are positive finite scalars. For F, `df1` is the numerator and `df2` the denominator. The noncentrality `nc` is a finite scalar, nonnegative for chi-squared and F and signed for t.
+
+Each `_nc` function takes finite scalar `x` and `p` and returns the float `nc` that gives CDF `p` at `x`. For chi-squared and F, it returns zero when `p` reaches or exceeds the central CDF. Invalid arguments and failed root searches signal `invalid_arg`.
+
+Quantiles and noncentralities use Brent's method on the smaller tail. The quantile search uses log coordinates for chi-squared and F and a signed log transform for t. It checks the relative probability error against `1e-9`. For example, `qncx2[0.25;0.01;1]` returns approximately `1.173761799e-77`.
+
+`nct_nc[200;10;0.5]` returns approximately 193.3070426. SciPy 1.13.1's `nctdtrinc` returns 193.3072732 for the same inputs.
+
+```q
+.dist.pncx2[10;5;4]
+.dist.qncx2[0.95;5;4]
+.dist.ncx2_nc[25;5;0.25]
+.dist.pnct[200;10;200]
+.dist.qnct[0.95;10;200]
+.dist.nct_nc[200;10;0.5]
+.dist.pncf[2;3;20;5]
+.dist.qncf[0.95;3;20;5]
+.dist.ncf_nc[2;3;20;0.25]
 ```
 
 ### Multivariate normal

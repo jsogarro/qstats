@@ -2761,6 +2761,92 @@ def gen_substrate_disc_test():
     sys.stdout.write("  substrate_disc_test.json: discrete, Kolmogorov, Studentized range\n")
 
 
+def gen_noncentral():
+    from scipy.optimize import brentq
+
+    def residual(nc, dist, x, dfs, prob):
+        return dist.cdf(x, *dfs, nc) - prob
+
+    p = [1e-5, 0.01, 0.25, 0.5, 0.95, 0.999]
+    data = {"p": p, "divergence": {}}
+    for name, dist, cases in (
+        ("ncx2", st.ncx2, [(3, 0), (0.5, 1), (5, 4), (10, 20), (50, 50),
+                           (10, 100), (500, 200), (1000, 2000)]),
+        ("nct", st.nct, [(3, 0), (1, 1), (10, -5), (12.5, 4), (100, 20),
+                         (15, -50), (1000, 100), (10, 200)]),
+        ("ncf", st.ncf, [(5, 10, 0), (3, 20, 0.1), (1, 10, 1), (3, 20, 5),
+                         (5, 10, 20), (10, 100, 50), (5, 10, 100),
+                         (30, 500, 200), (2, 100, 2000)]),
+    ):
+        rows = {}
+        for i, args in enumerate(cases):
+            rv = dist(*args)
+            x = [-2, 0, 0.1, 1, 2, 5, 10, 20, 50, 100, 200, 500, 700, 1000, 3000]
+            if name == "nct":
+                x = [-200, -100, -50, -5, -1, -0.1, *x[1:]]
+            # Boost raises intermediate flags for df=1 and large F arguments.
+            # _write_json still rejects every non-finite result.
+            with np.errstate(divide="ignore", over="ignore"):
+                rows[f"case{i}"] = {
+                    "args": args, "x": x, "cdf": rv.cdf(x).tolist(),
+                    "quantile": rv.ppf(p).tolist(),
+                }
+        data[name] = rows
+
+    # Use the smaller beta argument directly where SciPy's distribution
+    # wrappers overflow or lose the complement. For F(2,b), SF=(1+2x/b)^(-b/2).
+    data["edge_cdf"] = {
+        "ncx2": [[199000, 199000, 0, float(st.ncx2.cdf(199000, 199000, 0))]],
+        "nct": [[1e155, 0.01, 0, 1 - sp.betainc(0.005, 0.5, 1e-312) / 2]],
+        "ncf": [
+            [1e308, 2, 0.02, 0, 1 - 10**-3.1],
+            [1, 1e12, 3000, 0, 1 - sp.betainc(1500, 5e11, 3000 / (1e12 + 3000))],
+        ],
+    }
+    data["edge_quantile"] = {
+        "ncx2": [[0.25, 0.01, 1, float(st.ncx2.ppf(0.25, 0.01, 1))]],
+        "nct": [[0.95, 0.01, 1, float(st.nct.ppf(0.95, 0.01, 1))]],
+        "ncf": [
+            [0.25, 0.01, 10, 1, float(st.ncf.ppf(0.25, 0.01, 10, 1))],
+            [0.95, 2, 0.02, 0, (20**100 - 1) / 100],
+        ],
+    }
+    x = float(st.nct.ppf(1e-100, 1000000, -200))
+    root = brentq(residual, -210, -190, args=(st.nct, x, (1000000,), 1e-100))
+    data["reflected_nct"] = [x, 1000000, 1e-100, root]
+
+    data["ncx2_nc"] = [
+        [x, df, prob, float(sp.chndtrinc(x, df, prob))]
+        for x, df, prob in [(3, 2, 0.5), (25, 5, 0.25), (110, 10, 0.5),
+                            (700, 500, 0.9), (3000, 1000, 0.5)]
+    ]
+    # ncfdtrinc loses more than 1e-6 even at moderate noncentrality.
+    # The Boost roots agree with 45-digit mpmath Poisson-beta sums to 4e-13.
+    data["ncf_nc"] = []
+    data["divergence"]["ncfdtrinc"] = []
+    for x, a, b, prob in [(0.84, 3, 20, 0.5), (2, 3, 20, 0.25),
+                          (10, 5, 10, 0.95), (22, 5, 10, 0.5), (8, 30, 500, 0.5)]:
+        legacy = float(sp.ncfdtrinc(a, b, prob, x))
+        with np.errstate(over="ignore"):
+            root = brentq(residual, 0, 500, args=(st.ncf, x, (a, b), prob))
+        expected = legacy if abs(legacy - root) < 1e-8 else root
+        data["ncf_nc"].append([x, a, b, prob, expected])
+        data["divergence"]["ncfdtrinc"].append([x, a, b, prob, legacy, legacy - root])
+
+    data["nct_nc"] = []
+    data["nct_nc_large_nc_oracle"] = []
+    data["divergence"]["nctdtrinc"] = []
+    for x, df, prob in [(-5, 10, 0.9), (0, 3, 0.025), (5, 10, 0.5), (100, 4, 0.1),
+                        (200, 10, float(st.nct.cdf(200, 10, 200))), (200, 10, 0.5)]:
+        root = brentq(residual, -500, 500, args=(st.nct, x, (df,), prob))
+        legacy = float(sp.nctdtrinc(df, prob, x))
+        key = "nct_nc_large_nc_oracle" if x == 200 else "nct_nc"
+        data[key].append([x, df, prob, root])
+        data["divergence"]["nctdtrinc"].append([x, df, prob, legacy, legacy - root])
+    _write_json("noncentral.json", data)
+    sys.stdout.write("  noncentral.json: noncentral chi-squared, t and F\n")
+
+
 if __name__ == "__main__":
     print("Generating qstats reference values...")
     with tempfile.TemporaryDirectory(dir=OUT_DIR) as tmp:
@@ -2784,6 +2870,7 @@ if __name__ == "__main__":
             gen_mle()
             gen_substrate_cont()
             gen_substrate_disc_test()
+            gen_noncentral()
         finally:
             _ACTIVE_DIR = OUT_DIR
         for staged in sorted(stage.glob("*.json")):
