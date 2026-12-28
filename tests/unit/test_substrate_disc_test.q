@@ -3,6 +3,8 @@
 .tst.assert_equal["nbinom endpoints";.dist.qnbinom[0 1;2;0.3];0 0W];
 .tst.assert_equal["nbinom degenerate";.dist.qnbinom[0 0.5 1;2;1];0 0 0];
 .tst.assert_equal["nbinom jump";.dist.qnbinom[0.25 0.5 0.6875;2;0.5];0 1 2];
+.tst.assert_equal["nbinom exact half jump";.dist.qnbinom[0.5 0.5000000000000001;10;0.5];9 10];
+.tst.assert_equal["hyper exact half jump";.dist.qhyper[0.5 0.5000000000000001;10;5;9];4 5];
 .tst.assert_approx["nbinom large shape";.dist.pnbinom[1000000;1000000;0.5];0.500282094756512;1e-10];
 .tst.assert_approx["nbinom large PMF";.dist.dnbinom[1000000;1000000;0.5];0.0002820947565120314;1e-10];
 .tst.assert_approx["nbinom small p";.dist.pnbinom[999999999999;1;1e-12];0.6321205588287423;1e-10];

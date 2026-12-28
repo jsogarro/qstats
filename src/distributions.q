@@ -1126,12 +1126,12 @@
   target:$[isSF;u-1f;u];
   if[hi=0W;
     hi:1;
-    while[tail[hi;isSF]<target;
+    while[0f>tail[hi;isSF]-target;
       if[hi>=4611686018427387904; :0W];
       hi*:2]];
   while[lo<hi;
     mid:lo+(hi-lo) div 2;
-    $[tail[mid;isSF]<target;lo:mid+1;hi:mid]];
+    $[0f>tail[mid;isSF]-target;lo:mid+1;hi:mid]];
   lo
  };
 
@@ -1190,6 +1190,14 @@
   if[0f=1f-p; :$[isSF;0f;1f]];
   b:1f+k;
   if[1f=n; :$[isSF;neg exp b*.special._log1p_one neg p;.dist._geom_cdf[p;b]]];
+  / A fair trial gives an exact dyadic CDF while the counts fit in 53 bits.
+  if[0f=p-0.5;
+    if[0f=n-b; :$[isSF;-0.5;0.5]];
+    if[(53>=n+k) and 0f=n-floor n;
+      trials:`long$n+k;
+      row:trials {(0,x)+x,0}/ enlist 1;
+      c:(sum (`long$b)#row)%sum row;
+      :$[isSF;c-1f;c]]];
   if[1024f<n&b; :$[isSF;-1f;1f]*.dist._large_beta[n;b;p;isSF]];
   $[isSF;neg .special.betainc_xy[1f-p;p;b;n];.special.betainc[p;n;b]]
  };
@@ -1232,6 +1240,10 @@
   (M;n;N;lo;hi):h;
   if[k<lo; :$[isSF;-1f;0f]];
   if[k>=hi; :$[isSF;0f;1f]];
+  / Reflection about the midpoint pairs equal masses in a balanced population
+  / or half sample. An odd support span puts the midpoint between two jumps.
+  if[((n=M-n) or N=M-N) and (1=(hi-lo) mod 2) and (k-lo)=(hi-lo) div 2;
+    :$[isSF;-0.5;0.5]];
   fromRight:k>=n*N%M;
   i:`long$k+fromRight;
   term:.dist._hyper_mass[h;i];
