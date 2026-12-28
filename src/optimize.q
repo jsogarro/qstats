@@ -1088,7 +1088,7 @@
     it+:1;
     if[not cb~(::); cb xv];
     pgn:$[bp 0;max abs xv-(bp 1)|(bp 2)&xv-gx;max abs gx];
-    if[(it<maxit) and (.opt._le[pgn;pgtol]) or (factr>0f) and .opt._le[df;ftol*fsc];
+    if[(it<maxit) and (.opt._le[pgn;pgtol]) or (factr>0f) and (df>=0f) and .opt._le[df;ftol*fsc];
       :`x`fval`converged`iterations`message`gopt!(xv;fx;1b;it;"converged";gx)]];
   `x`fval`converged`iterations`message`gopt!(xv;fx;0b;maxit;"maximum iterations reached";gx)
  };

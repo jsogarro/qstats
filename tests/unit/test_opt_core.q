@@ -229,6 +229,11 @@ g_steep:{2e12*x-1e6};
 r_steep:.opt.lbfgs[f_steep;g_steep;enlist 1e6+1e-8;enlist[`bounds]!enlist 0 2e6];
 .tst.assert_equal["lbfgs resolves small steps at a large offset";r_steep`fval;0f];
 
+/ A noisy objective can increase by more than factr permits at the precision floor.
+f_noise:{$[first[x]=0f;1f;1f+1e-13]};
+r_noise:.opt.lbfgs[f_noise;{1f+0.5*x};enlist 0f;`factr`maxiter!(1f;2)];
+.tst.assert_equal["lbfgs uphill trial does not satisfy factr";r_noise`converged;0b];
+
 / Bounds with (::) and 0n for unbounded sides, and m=1
 r_unb:.opt.lbfgs[f_sq;g_sq;0 0f;`bounds`m`pgtol`factr!((((::);0.5);(0n;(::)));1;1e-8;0f)];
 .tst.assert_equal["lbfgs (::)/0n bounds m=1 converged";r_unb`converged;1b];
