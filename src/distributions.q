@@ -1111,8 +1111,9 @@
   if[0f=1f-u; :0W];
   t:.special._log1p_one[neg u]%.special._log1p_one neg p;
   if[t>=9223372036854775808f; :0W];
-  k:floor t;
-  1|k+`long$0f<t-k
+  k:1|floor t;
+  if[0f<=.dist._geom_cdf[p;k-1]-u; :k-1];
+  k+`long$0f>.dist._geom_cdf[p;k]-u
  };
 .dist.dgeom:{[k;p] .dist._disc_eval[.dist._geom_mass[.dist._success p;];k;1b]};
 .dist.pgeom:{[k;p] .dist._disc_eval[.dist._geom_cdf[.dist._success p;];k;0b]};

@@ -13,6 +13,7 @@
 .tst.assert_equal["geom certain success";.dist.dgeom[0 1 2;1];0 1 0f];
 .tst.assert_equal["geom endpoints";.dist.qgeom[0 1;0.3];1 0W];
 .tst.assert_equal["geom jumps";.dist.qgeom[0.5 0.75 0.875;0.5];1 2 3];
+.tst.assert_equal["geom adjacent jump probabilities";.dist.qgeom[0.5781249999999999 0.578125 0.5781250000000001;0.25];3 3 4];
 .tst.assert_equal["geom just above jump";.dist.qgeom[0.50000000000001;0.5];2];
 .tst.assert_equal["geom tiny p";.dist.qgeom[0.5;1e-12];693147180560];
 .tst.assert_approx["geom tiny CDF";.dist.pgeom[2;1e-20]%2e-20;1f;1e-10];
