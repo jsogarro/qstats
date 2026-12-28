@@ -887,14 +887,17 @@
   `x`fval`converged`iterations`message`gopt!(xv;fx;0b;maxit;"maximum iterations reached";gx)
  };
 
-/ Symmetric BFGS inverse-Hessian update with scale-invariant curvature safeguard.
-.opt._bfgs_update:{[hinv;sv_;yv]
+/ Compare the angle to avoid discarding small, well-aligned curvature pairs.
+.opt._curvature_rho:{[sv_;yv]
   sy:sum sv_*yv;
-  sn:sqrt sum sv_*sv_;
-  yn:sqrt sum yv*yv;
-  if[(not (sn>0f) and yn>0f) or not .opt._lt[1e-14*sn*yn;sy]; :hinv];
+  if[not .opt._lt[1e-14*(.la._norm2 sv_)*.la._norm2 yv;sy]; :0n];
   rho:1f%sy;
-  if[not .dist._is_finite_scalar rho; :hinv];
+  $[(rho>0f) and .dist._is_finite_scalar rho;rho;0n]
+ };
+
+.opt._bfgs_update:{[hinv;sv_;yv]
+  rho:.opt._curvature_rho[sv_;yv];
+  if[null rho; :hinv];
   hy:hinv mmu yv;
   yhy:sum yv*hy;
   cc:(1f+rho*yhy)*rho;
@@ -994,12 +997,9 @@
   while[ii<kk;
     sf:(s_his ii)*mask;
     yf:(y_his ii)*mask;
-    sy:sum sf*yf;
-    sn:sqrt sum sf*sf; yn:sqrt sum yf*yf;
-    if[(sn>0f) and (yn>0f) and .opt._lt[1e-14*sn*yn;sy];
-      rho:1f%sy;
-      if[.dist._is_finite_scalar rho;
-        sf_l,:enlist sf; yf_l,:enlist yf; r_l,:rho]];
+    rho:.opt._curvature_rho[sf;yf];
+    if[not null rho;
+      sf_l,:enlist sf; yf_l,:enlist yf; r_l,:rho];
     ii+:1];
   dv:(.opt._lbfgs_two_loop[gx*mask;sf_l;yf_l;r_l])*mask;
   / Keep boundary-free variables moving into the feasible box
@@ -1036,11 +1036,8 @@
 / Append (s, y) curvature pair to bounded rolling L-BFGS history.
 .opt._lbfgs_push:{[hist;sv_;yv;mm]
   s_his:hist 0; y_his:hist 1; r_his:hist 2;
-  sy:sum sv_*yv;
-  sn:sqrt sum sv_*sv_; yn:sqrt sum yv*yv;
-  if[(not (sn>0f) and yn>0f) or not .opt._lt[1e-14*sn*yn;sy]; :hist];
-  rho:1f%sy;
-  if[not .dist._is_finite_scalar rho; :hist];
+  rho:.opt._curvature_rho[sv_;yv];
+  if[null rho; :hist];
   s_his,:enlist sv_; y_his,:enlist yv; r_his,:rho;
   if[mm<count s_his; s_his:1_s_his; y_his:1_y_his; r_his:1_r_his];
   (s_his;y_his;r_his)

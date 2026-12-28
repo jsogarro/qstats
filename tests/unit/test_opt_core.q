@@ -58,6 +58,8 @@ h_1d:{[x] enlist enlist 2f};
 r_bf1:.opt.bfgs[f_1d;g_1d;enlist 0f;()!()];
 .tst.assert_approx["bfgs 1d x";r_bf1`x;enlist 3.5;1e-8];
 .tst.assert_equal["bfgs 1d Hinv shape";(count r_bf1`Hinv;count first r_bf1`Hinv);(1;1)];
+hist_scaled:.opt._lbfgs_push[(();();());enlist 1e-160;enlist 1e160;1];
+.tst.assert_approx["lbfgs curvature survives rescaling";hist_scaled 2;enlist 1f;1e-12];
 .tst.assert_approx["lbfgs 1d";(.opt.lbfgs[f_1d;g_1d;enlist 0f;()!()])`x;enlist 3.5;1e-8];
 .tst.assert_approx["nm 1d";(.opt.nm[f_1d;enlist 0f;()!()])`x;enlist 3.5;1e-4];
 
