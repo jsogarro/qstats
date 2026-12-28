@@ -143,6 +143,11 @@ r_nc_nm:.opt.nm[f_rb2;-1.2 1f;enlist[`maxiter]!enlist 2];
 .tst.assert_equal["nm maxiter=2 converged=0b";r_nc_nm`converged;0b];
 .tst.assert_equal["nm maxiter=2 iterations=2";r_nc_nm`iterations;2];
 
+/ scipy.optimize.fmin counts the initial simplex before the first reflection.
+.tst.assert_approx["nm maxiter=1 initial best";(.opt.nm[f_sq;0 0f;enlist[`maxiter]!enlist 1])`x;0 0.00025;1e-14];
+.tst.assert_approx["nm maxiter=2 first expansion";(.opt.nm[f_sq;0 0f;enlist[`maxiter]!enlist 2])`x;0.000375 0.000375;1e-14];
+.tst.assert_equal["nm converged iteration count";r_nm`iterations;66];
+
 / Starting at exact optimum converges in 0 iterations even with maxiter=0
 .tst.assert_equal["newton at opt maxiter=0";(.opt.newton[f_sq;g_sq;h_sq;1 2f;enlist[`maxiter]!enlist 0])`converged;1b];
 .tst.assert_equal["bfgs at opt maxiter=0";(.opt.bfgs[f_sq;g_sq;1 2f;enlist[`maxiter]!enlist 0])`converged;1b];

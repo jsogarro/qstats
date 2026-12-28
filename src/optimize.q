@@ -1112,9 +1112,11 @@
     ii+:1];
   fsim:f0,.opt._nm_eval[f;] each 1_sim;
   ord:iasc fsim; sim:sim ord; fsim:fsim ord;
-  it:0;
+  / fmin counts the initial simplex and calls back on the final tolerance check.
+  it:1&maxit;
   while[it<maxit;
     if[(all 0w>abs fsim) and (.opt._le[max raze abs (1_sim)-\:first sim;xtol]) and .opt._le[max abs (1_fsim)-first fsim;ftol];
+      if[not cb~(::); cb first sim];
       :`x`fval`converged`iterations`message!(first sim;first fsim;1b;it;"converged")];
     xcen:(sum neg[1]_sim)%"f"$nn;
     xw:sim nn;
@@ -1143,8 +1145,7 @@
     ord:iasc fsim; sim:sim ord; fsim:fsim ord;
     it+:1;
     if[not cb~(::); cb first sim]];
-  conv:(all 0w>abs fsim) and (.opt._le[max raze abs (1_sim)-\:first sim;xtol]) and .opt._le[max abs (1_fsim)-first fsim;ftol];
-  `x`fval`converged`iterations`message!(first sim;first fsim;conv;it;$[conv;"converged";"maximum iterations reached"])
+  `x`fval`converged`iterations`message!(first sim;first fsim;0b;it;"maximum iterations reached")
  };
 
 / @desc Multivariate optimiser dispatcher (statsmodels.base.optimizer.Optimizer._fit parity)
