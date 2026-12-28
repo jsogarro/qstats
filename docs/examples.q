@@ -195,6 +195,22 @@ show "lgamma(0.5) = ln(sqrt(pi)):                       ",string .special.lgamma
 show "betainc(0.3, 2, 5):                               ",string .special.betainc[0.3;2f;5f];
 show "gammainc(3, 2):                                   ",string .special.gammainc[3f;2f];
 
+/=============================================================================
+/ 8. Generic maximum likelihood
+/=============================================================================
+
+-1 "\n--- 8. Generic maximum likelihood ---";
+
+/ Normal log-likelihood in (mean, log sd), fitted by BFGS with numerical score and Hessian.
+y:2.1 1.4 3.3 2.8 0.9 2.2 1.7 3.0;
+nll:{[y;p] sum ((neg 0.5*log 2f*acos -1f)-p 1)-0.5*{x*x}(y-p 0)%exp p 1};
+fit:.mle.fit[nll[y;];0 0f;`method`nobs`gtol!(`bfgs;count y;1e-8)];
+show "params (mean, log sd):                            ",-3!fit`params;
+show "closed form (mean, log sd):                       ",-3!(avg y;log dev y);
+show "standard errors:                                  ",-3!fit`bse;
+show "AIC:                                              ",string fit`aic;
+show .model.summary fit;
+
 -1 "\n================================================================";
 -1 " End of cookbook                                                ";
 -1 "================================================================";

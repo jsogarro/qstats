@@ -4,7 +4,7 @@ Statistical testing and diagnostics library for Q/kdb+. Pure q, zero dependencie
 
 ## Why qstats?
 
-The kdb+ ecosystem has no lightweight statistics library. Everyone bridges to Python or writes ad-hoc functions. qstats provides production-quality implementations of the functions you need most — **180 functions across 9 namespaces** covering distributions, linear algebra, descriptive statistics, hypothesis tests, regression diagnostics, model inference, numerical differentiation, 1D/multivariate optimisation, and special functions — all in pure q.
+The kdb+ ecosystem has no lightweight statistics library. Everyone bridges to Python or writes ad-hoc functions. qstats provides production-quality implementations of the functions you need most — **184 functions across 10 namespaces** covering distributions, linear algebra, descriptive statistics, hypothesis tests, regression diagnostics, model inference, generic maximum likelihood, numerical differentiation, 1D/multivariate optimisation, and special functions — all in pure q.
 
 Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests (**5457 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
 
@@ -65,7 +65,7 @@ qstats is plain q source: install it where your project can `\l` `src/load.q` or
 There are three entry points. They define the same namespaces.
 
 - `src/load.q` loads the modules from its own directory via `\l`, whatever the working directory is. This is tested on kdb+ 4.1 on Linux and PeachQ 0.94. It prints a function summary unless `QSTATS_QUIET` is set to a non-empty value other than `0` or it is loaded inside a `.m` / `.m.*` module context.
-- `init.q` follows the KDB-X / PeachQ (`>= 0.94`) module convention loaded via ``use`qstats`` (tested on kdb+ 4.1 and PeachQ 0.94). It loads `src/load.q` quietly regardless of `QSTATS_QUIET` without mutating it, and exports all nine namespaces (`la`, `special`, `dist`, `desc`, `htest`, `lm`, `diag`, `opt`, `model`).
+- `init.q` follows the KDB-X / PeachQ (`>= 0.94`) module convention loaded via ``use`qstats`` (tested on kdb+ 4.1 and PeachQ 0.94). It loads `src/load.q` quietly regardless of `QSTATS_QUIET` without mutating it, and exports all ten namespaces (`la`, `special`, `dist`, `desc`, `htest`, `lm`, `diag`, `opt`, `model`, `mle`).
 - `qstats.q` is the whole library in one file, attached to each release. Load it with `\l`; it loads no other file and prints nothing.
 
 ### Git submodule, pinned to a tag
@@ -157,7 +157,7 @@ qs:use`qstats
 qs.dist.pnorm[1.96; 0f; 1f]
 ```
 
-``use`qstats`` loads quietly (no banner) regardless of `QSTATS_QUIET` without mutating it, defines the global namespaces, and returns a dictionary mapping each namespace name (`la`, `special`, `dist`, `desc`, `htest`, `lm`, `diag`, `opt`) to its namespace.
+``use`qstats`` loads quietly (no banner) regardless of `QSTATS_QUIET` without mutating it, defines the global namespaces, and returns a dictionary mapping each namespace name (`la`, `special`, `dist`, `desc`, `htest`, `lm`, `diag`, `opt`, `model`, `mle`) to its namespace.
 
 ### Pinning and upgrading
 
@@ -201,6 +201,7 @@ qstats uses a different PRNG than scipy / R, so deterministic tie-out tests are 
 | `.diag` | `src/diagnostics.q` | Regression diagnostics: VIF, Cook's distance, leverage, DFBETAS, DFFITS, Durbin-Watson (p-value via beta approximation, any alternative), Breusch-Pagan (Koenker), White's test, Jarque-Bera (residuals), R² / adjusted R², AIC, BIC, residual-plot data |
 | `.opt` | `src/optimize.q` | Numerical differentiation (`approx_fprime`, `grad`, `approx_hess1`, `approx_hess2`, `approx_hess3`, `hess`), 1D solvers (`brent`, `brentq_expanding`, `min1`), and multivariate optimisers (`newton`, `bfgs`, `lbfgs`, `nm`, `cg`, `ncg`, `powell`, `basinhopping`, `fit`) |
 | `.model` | `src/model.q` | Information criteria, error IQR, coefficient summaries, confidence intervals, t and Wald tests, design matrices and standardization |
+| `.mle` | `src/mle.q` | Maximum likelihood fit of a user log-likelihood with observed-information, outer-product and sandwich covariances |
 
 Every hypothesis-test function in `.htest` returns the same dictionary shape (`.htest.hl_shift` and `.htest.hl_pseudomedian` return scalar float estimates):
 
