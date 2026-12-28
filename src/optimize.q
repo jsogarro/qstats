@@ -564,6 +564,27 @@
   `float$x0
  };
 
+/ A full-width secant can vanish when both ends of the box have the same value.
+/ Extrapolate two feasible slopes to the current coordinate.
+.opt._edge_slope:{[fn;xv;ii;step;f0;bnds]
+  xi:xv ii;
+  lo:bnds[0;ii]; hi:bnds[1;ii];
+  if[.opt._eq[lo;hi]; :0f];
+  room:$[(hi-xi)>=xi-lo;hi-xi;lo-xi];
+  dx:(signum room)*step&0.5*abs room;
+  p1:lo|hi&xi+dx;
+  p2:lo|hi&xi+2f*dx;
+  if[0f=p2-xi; p2:$[room>0f;hi;lo]];
+  v2:.opt._try_eval[fn;@[xv;ii;:;p2]];
+  d2:.opt._diff_div[v2;f0;p2-xi];
+  if[(0f=p1-xi) or 0f=p2-p1; :d2];
+  v1:.opt._try_eval[fn;@[xv;ii;:;p1]];
+  d1:.opt._diff_div[v1;f0;p1-xi];
+  if[not .dist._is_finite_scalar d2; :d1];
+  if[not .dist._is_finite_scalar d1; :d2];
+  d1+((p1-xi)%p2-p1)*d1-d2
+ };
+
 / Evaluate gradient safely: signals invalid_arg on bad shape/type; returns `float$() on non-finite values.
 / When g is (::), computes centered FD with one-sided fallback if one side hits a non-finite boundary.
 .opt._try_fd_g:{[fn;xv;nn;eps_o;bnds]
@@ -575,25 +596,25 @@
   gr:nn#0f;
   ii:0;
   while[ii<nn;
-    hp:hm:hv ii;
-    if[count bnds;
-      up:bnds[1;ii]-xv ii;
-      dn:xv[ii]-bnds[0;ii];
-      if[.opt._lt[up&dn;hp];
-        hp:$[up>=dn;hp&up;0f];
-        hm:$[dn>up;hm&dn;0f]]];
+    hp:hv ii;
+    if[(0f=(xv[ii]+hp)-xv ii) or 0f=xv[ii]-(xv[ii]-hp);
+      hp:0.5*.opt._get_eps[xv ii;1b;3f;0n]];
     xp:xv; xp[ii]+:hp;
-    xm:xv; xm[ii]-:hm;
-    fp:$[hp>0f;.opt._try_eval[fn;xp];0n];
-    fm:$[hm>0f;.opt._try_eval[fn;xm];0n];
-    $[0f=hp|hm; gr[ii]:0f;
-      .dist._is_finite_scalar[fp] and .dist._is_finite_scalar fm;
-      gr[ii]:.opt._diff_div[fp;fm;2f*hv ii];
-      .dist._is_finite_scalar fp;
-      gr[ii]:.opt._diff_div[fp;f0;hp];
-      .dist._is_finite_scalar fm;
-      gr[ii]:.opt._diff_div[f0;fm;hm];
-      :`float$()];
+    xm:xv; xm[ii]-:hp;
+    edge:0b;
+    if[count bnds;
+      edge:.opt._lt[xm ii;bnds[0;ii]] or .opt._lt[bnds[1;ii];xp ii]];
+    $[edge;
+      gr[ii]:.opt._edge_slope[fn;xv;ii;hp;f0;bnds];
+      [fp:.opt._try_eval[fn;xp];
+       fm:.opt._try_eval[fn;xm];
+       gr[ii]:$[.dist._is_finite_scalar[fp] and .dist._is_finite_scalar fm;
+         .opt._diff_div[fp;fm;$[.opt._is_missing eps_o;2f*hp;xp[ii]-xm ii]];
+         .dist._is_finite_scalar fp;
+         .opt._diff_div[fp;f0;xp[ii]-xv ii];
+         .dist._is_finite_scalar fm;
+         .opt._diff_div[f0;fm;xv[ii]-xm ii];
+         0n]]];
     ii+:1];
   if[any (null gr) or 0w=abs gr; :`float$()];
   gr

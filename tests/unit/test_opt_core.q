@@ -322,3 +322,13 @@ r_bc2:.opt.lbfgs[f_sq;g_sq;5 5f;`bounds`pgtol`factr!(((::);0.5);1e-8;0f)];
 .tst.assert_throws["bfgs g wrong len";{.opt.bfgs[f_sq;{enlist 1f};0 0f;()!()]}];
 .tst.assert_throws["newton h wrong shape";{.opt.newton[f_sq;g_sq;{enlist 1 2f};0 0f;()!()]}];
 .tst.assert_throws["nm f returns vector";{.opt.nm[{x};0 0f;()!()]}];
+
+/ Numerical gradients must resolve an interior minimum even when the default step spans the box.
+f_offset:{d:(first x)-1000001f;d*d};
+r_offset:.opt.lbfgs[f_offset;(::);enlist 1e6;enlist[`bounds]!enlist 1000000 1000002f];
+.tst.assert_approx["lbfgs narrow box minimum";r_offset`fval;0f;1e-10];
+f_tiny:{if[first[x]<1e-30;'`outside];first x};
+r_tiny:.[.opt.lbfgs;(f_tiny;(::);enlist 1e-7;`bounds`pgtol!(1e-30 1e-7;1e-12));{x}];
+.tst.assert["lbfgs rounded probe inside tiny box";$[99h=type r_tiny;r_tiny`converged;0b]];
+r_eps:.opt.bfgs[{sum x*x};(::);enlist 1f;enlist[`epsilon]!enlist 1e-20];
+.tst.assert_approx["bfgs unrepresentable epsilon";r_eps`x;enlist 0f;1e-6];
