@@ -262,6 +262,17 @@ test_t_df each `df_1`df_2`df_5`df_10`df_30;
 .tst.assert_equal["qt(0.5, df=9) is exactly 0";.dist.qt_scalar[0.5;9f];0f];
 .tst.assert_approx["pt(qt(0.975, df=0.25), df=0.25) round trip";.dist.pt[.dist.qt_scalar[0.975;0.25];0.25];0.975;1e-9];
 
+/ Two-sided p-values 2*pt[-|t|;df] near t=0 and at large df (mpmath 50-digit references).
+.tst._rel:{[nm;a;e] .tst.assert_approx[nm;a;e;1e-9*abs e]};
+.tst._rel["2*pt(-1e-8, df=9) near t=0";2f*.dist.pt[-1e-8;9f];0.99999999223930182];
+.tst._rel["2*pt(-1e-5, df=1e5)";2f*.dist.pt[-1e-5;1e5];0.99999202117433919];
+.tst._rel["2*pt(-2, df=1e9) large df";2f*.dist.pt[-2f;1e9];0.045500264166313247];
+.tst._rel["pf(0.01; 1, 1e9) large df2";.dist.pf[0.01;1f;1e9];0.079655674534011859];
+.tst._rel["pf(1e-5; 1, 1e5)";.dist.pf[1e-5;1f;1e5];0.002523122008950639];
+.tst._rel["betainc(1e-9; 0.5, 4.5e8)";.special.betainc[1e-9;0.5;4.5e8];0.65721828883868179];
+/ Caller holds both x and 1-x: x=9/(9+s), y=s/(9+s) with s=t^2=1e-16 keeps the tiny complement.
+.tst._rel["betainc_xy near x=1 (Wald F p-value, stat=1e-16)";.special.betainc_xy[9f%9f+1e-16;1e-16%9f+1e-16;4.5;0.5];0.99999999223930182];
+
 /=============================================================================
 / F DISTRIBUTION TESTS
 /=============================================================================

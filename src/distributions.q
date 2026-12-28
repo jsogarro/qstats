@@ -291,11 +291,10 @@
 / @return float — CDF value(s)
 .dist.pt:{[xx;df]
   .dist.validate[df>0f;"df must be positive"];
-  z:df%(df+xx*xx);
-  a:df%2f;
-  b:0.5;
-  betacdf:0.5*.special.betainc[;a;b] each z;
-  ?[xx<0;betacdf;1f-betacdf]
+  / Both beta arguments come straight from the division: 1-z rounds away w when |x| << sqrt df.
+  dd:df+xx*xx;
+  tail:0.5*.special.betainc_xy[;;df%2f;0.5]'[df%dd;(xx*xx)%dd];
+  ?[xx<0;tail;1f-tail]
  };
 
 / Lower-tail quantile x<0 with pt[x;df]=q for 0<q<0.5. Brackets the root by
@@ -381,10 +380,8 @@
 .dist.pf:{[xx;df1;df2]
   .dist.validate[df1>0f;"df1 must be positive"];
   .dist.validate[df2>0f;"df2 must be positive"];
-  z:(df1*xx)%(df1*xx)+df2;
-  a:df1%2f;
-  b:df2%2f;
-  .special.betainc[;a;b] each z
+  dd:(df1*xx)+df2;
+  .special.betainc_xy[;;df1%2f;df2%2f]'[(df1*xx)%dd;df2%dd]
  };
 
 / @desc F-distribution quantile function via Newton-Raphson
