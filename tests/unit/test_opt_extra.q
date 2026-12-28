@@ -28,12 +28,13 @@ system "S 202605";
  } each `cg`ncg`powell;
 
 .tst.assert_approx["cg numerical gradient";(.opt.cg[f_sq;(::);0 0f;()!()])`x;1 2f;1e-6];
-{[scale;x0]
-  f:{[s;x] s*sum x*x}[scale;];
-  g:{[s;x] (2f*s)*x}[scale;];
-  r:.opt.cg[f;g;enlist x0;enlist[`gtol]!enlist 1e-16];
-  .tst.assert["cg scaled quadratic ",string scale;r[`converged] and (1e-16>=max abs g r`x) and 1e-6>=max abs r`x];
- }'[1e20 1e-10;1 1000000f];
+{[s;x0;tol]
+  f:{[s;x] s*sum x*x}[s;];
+  g:{[s;x] (2f*s)*x}[s;];
+  r:.opt.cg[f;g;enlist x0;enlist[`gtol]!enlist tol];
+  ok:r[`converged] and (tol>=max abs g r`x) and 1e-8>=r`fval;
+  .tst.assert["cg scaled quadratic from ",string x0;ok and ((tol=1e-5) or 1e-6>=max abs r`x)];
+ }'[1e20 1e-10 1e-17 1e-20 1e20;1 1e6 1e13 1e16 1e-9;1e-16 1e-16 1e-5 1e-5 1e-5];
 .tst.assert_approx["ncg numerical derivatives";(.opt.ncg[f_sq;(::);(::);0 0f;()!()])`x;1 2f;1e-6];
 .tst.assert_approx["ncg Hessian-vector differences";(.opt.ncg[exF;exG;(::);7 -3 0f;()!()])`x;exCenter;1e-6];
 exShiftF:{(exp first x)+((x[1]-2e9)*(x[1]-2e9))-2f*first x};
@@ -51,6 +52,8 @@ exTiny:.opt.ncg[{1e-200*sum x*x};{2e-200*x};{[x] enlist enlist 2e-200};enlist 1f
 .tst.assert_approx["powell finite domain";(.opt.powell[f_bar_inf;0.1 5f;()!()])`x;0.5 1f;1e-5];
 exNarrow:{$[any 0.1<abs x;0w;sum (x-0.02)*x-0.02]};
 .tst.assert_approx["powell inside two barriers";(.opt.powell[exNarrow;enlist 0f;()!()])`x;enlist 0.02;1e-5];
+exFar:.opt.powell[{sum (x-1.00000000000001e16)*x-1.00000000000001e16};enlist 1e16;()!()];
+.tst.assert["powell probes distinct floats";exFar[`converged] and 0f=exFar`fval];
 .tst.assert_equal["powell unbounded line";(.opt.powell[{neg first x};enlist 0f;()!()])`converged;0b];
 
 exLocal:.opt.basinhopping[f_sq;0 0f;`method`niter!(`nm;0)];

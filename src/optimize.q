@@ -723,15 +723,15 @@
  };
 
 / Strong Wolfe zoom (Nocedal & Wright Alg 3.6) with non-finite rejection.
-/ ctx: (fn; gfn; nn; eps_o; c2; amax); xvd: (xv; fx; dv; dg0)
+/ ctx: (fn; gfn; nn; eps_o; c2; cg); xvd: (xv; fx; dv; dg0)
 .opt._wolfe_zoom:{[ctx;xvd;alo;ahi;flo]
   fn:ctx 0; gfn:ctx 1; nn:ctx 2; eps_o:ctx 3;
   xv:xvd 0; fx:xvd 1; dv:xvd 2; dg0:xvd 3;
   kk:0;
-  while[kk<25;
+  while[(kk<25) or ctx[5] and (alo=0f) and ahi>1e-100;
     at:0.5*alo+ahi;
-    if[.opt._le[abs ahi-alo;1e-14*1f|abs alo]; kk:25];
-    if[kk<25;
+    if[(not ctx[5]) and .opt._le[abs ahi-alo;1e-14*1f|abs alo]; kk:25];
+    if[(kk<25) or ctx[5];
       xt:xv+at*dv;
       ft:$[any (null xt) or 0w=abs xt;0n;.opt._try_eval[fn;xt]];
       $[(not .dist._is_finite_scalar ft) or (.opt._lt[fx+1e-4*at*dg0;ft]) or .opt._le[flo;ft];
@@ -784,9 +784,9 @@
   xvd:(xv;fx;dv;dg0);
   ap:0f; fp:fx;
   / CG has no inverse-Hessian scaling, so flat objectives need longer steps.
-  ac:a1; amax:ctx 5; hit_bad:0b;
+  ac:a1; amax:$[ctx[5];1e100;1e6]; hit_bad:0b;
   kk:0;
-  while[(kk<25) or (not hit_bad) and (ac>1e6) and ap<ac;
+  while[(kk<25) or ctx[5] and (not hit_bad) and ap<ac;
     xt:xv+ac*dv;
     ft:$[any (null xt) or 0w=abs xt;0n;.opt._try_eval[fn;xt]];
     $[not .dist._is_finite_scalar ft;
@@ -807,7 +807,9 @@
             zr:.opt._wolfe_zoom[ctx;xvd;ac;ap;ft];
             :$[zr 0;zr;.opt._ls_fallback[ctx;xv;fx;dv;dg0;a1]]];
           ap:ac; fp:ft;
-          ac:$[hit_bad;0.5*ap+amax;amax&2f*ac]]]]];
+          / Once a long CG expansion changes slope appreciably, interpolate its zero.
+          grow:$[ctx[5] and (ac>1e6) and dgt>0.9*dg0;dg0%dg0-dgt;2f];
+          ac:$[hit_bad;0.5*ap+amax;amax&grow*ac]]]]];
     kk+:1];
   .opt._ls_fallback[ctx;xv;fx;dv;dg0;a1]
  };
@@ -927,7 +929,7 @@
   eps_o:.opt._get_opt[opts;`epsilon;0n];
   if[not .opt._is_missing eps_o; .opt._get_eps[xv;0b;3f;eps_o]];
   cb:.opt._opt_cb opts;
-  ctx:(f;g;nn;eps_o;0.9;1e6);
+  ctx:(f;g;nn;eps_o;0.9;0b);
   hinv:.la.eye nn;
   fx:.opt._try_eval[f;xv];
   if[not .dist._is_finite_scalar fx;
@@ -1091,7 +1093,7 @@
   .opt.validate[.opt._le[0f;factr];"factr must be >= 0"];
   bp:.opt._parse_bounds[.opt._get_opt[opts;`bounds;(::)];nn];
   cb:.opt._opt_cb opts;
-  ctx:(f;g;nn;0n;0.9;1e6);
+  ctx:(f;g;nn;0n;0.9;0b);
   if[bp 0; xv:(bp 1)|(bp 2)&xv];
   fx:.opt._try_eval[f;xv];
   if[not .dist._is_finite_scalar fx;
@@ -1199,6 +1201,15 @@
   `x`fval`converged`iterations`message!(xv;fx;ok;it;msg)
  };
 
+/ Leave room for a distinct midpoint when the line search bisects the step.
+.opt._probe_step:{[xv;dv]
+  a:1f;
+  while[not any 0f<>(xv+0.5*a*dv)-xv;
+    if[a>=1e100;:0n];
+    a:1e100&2f*a];
+  a
+ };
+
 .opt._pr_dir:{[dv;gx;gn]
   beta:(sum gn*gn-gx)%sum gx*gx;
   if[not beta>0f;:neg gn];
@@ -1253,7 +1264,7 @@
   maxit:.opt._opt_int_ge[opts;`maxiter;200;0];
   tol:.opt._opt_flt_gt[opts;tk;1e-5;0f];
   cb:.opt._opt_cb opts;
-  ctx:(f;g;nn;0n;$[newton;0.9;0.4];$[newton;1e6;1e100]);
+  ctx:(f;g;nn;0n;$[newton;0.9;0.4];not newton);
   fx:.opt._try_eval[f;xv];
   if[not .dist._is_finite_scalar fx;:.opt._result[xv;fx;0;0b;"non-finite initial function value"]];
   gx:.opt._try_eval_g[f;g;xv;nn;0n];
@@ -1267,7 +1278,8 @@
       if[0=count dv;:.opt._result[xv;fx;it;0b;"non-finite Hessian product"]]];
     / Scale only the search step so the PR recurrence keeps the original direction.
     dir:$[newton;dv;dv%1f|.la._norm2 dv];
-    ls:.opt._wolfe_ls[ctx;xv;fx;dir;sum gx*dir;1f];
+    a1:$[newton;1f;.opt._probe_step[xv;dir]];
+    ls:$[null a1;enlist 0b;.opt._wolfe_ls[ctx;xv;fx;dir;sum gx*dir;a1]];
     if[not ls 0;:.opt._result[xv;fx;it;0b;"line search failed to converge"]];
     step:sum abs (ls 2)-xv;
     if[not newton;dv:.opt._pr_dir[dv;gx;ls 4]];
@@ -1286,7 +1298,9 @@
 
 .opt._powell_line:{[f;xv;fx;dv;xtol]
   phi:.opt._powell_eval[f;xv;dv;];
-  a:0f; b:1f; fb:phi b; back:phi neg b;
+  a:0f; b:.opt._probe_step[xv;dv];
+  if[null b;:()];
+  fb:phi b; back:phi neg b;
   / Two infeasible probes can hide a narrow interval around the incumbent.
   while[(b>xtol) and (fb=0w) and back=0w;
     b*:0.5;fb:phi b;back:phi neg b];
