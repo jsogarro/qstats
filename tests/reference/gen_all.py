@@ -2673,6 +2673,56 @@ def gen_mle():
     sys.stdout.write("  mle.json: Normal (nm, bfgs), negative binomial loglikeobs, exponential analytic\n")
 
 
+def gen_substrate_cont():
+    psi = np.array([-12.25, -3.5, -1.75, -0.5, 0.25, 0.75, 1, 2, 7.9, 8, 12, 100, 1e5])
+    small = np.array([-0.99, -0.1, -1e-4, -1e-5, -1e-16, 0, 1e-16, 1e-5, 1e-4, 0.1, 2])
+    logits = np.array([-1000., -40, -1, 0, 1, 40, 1000])
+    p = np.array([0.001, 0.01, 0.1, 0.25, 0.49, 0.5, 0.51, 0.75, 0.9, 0.99, 0.999])
+    special = {}
+    for name, x, fn in (
+        ("digamma", psi, sp.digamma), ("trigamma", psi, lambda z: sp.polygamma(1, z)),
+        ("expit", logits, sp.expit), ("logit", p, sp.logit),
+        ("log1p", small, sp.log1p), ("expm1", small, sp.expm1),
+    ):
+        special[name] = {"x": x.tolist(), "y": fn(x).tolist()}
+    poly = {}
+    for n in (0, 1, 2, 3, 5, 10):
+        x = psi if n < 4 else np.array([1.5, 3., 8., 19.])
+        poly[f"order{n}"] = {"n": n, "x": x.tolist(), "y": sp.polygamma(n, x).tolist()}
+    k = np.array([0, 1, 2, 10, 50, 90, 99, 100])
+    lc = sp.gammaln(101) - sp.gammaln(k + 1) - sp.gammaln(101 - k)
+    grid = np.array([-12., -3, -0.1, 0, 0.001, 0.1, 0.5, 1, 1.5, 2, 2.01, 3, 5, 10, 25])
+    families = {}
+    for name, a, b, rv in (
+        ("logis", 1.5, 2., st.logistic(1.5, 2.)),
+        ("cauchy", -0.1, 1.2, st.cauchy(-0.1, 1.2)),
+        ("lnorm", 0.5, 0.75, st.lognorm(0.75, scale=np.exp(0.5))),
+        ("weibull", 1.5, 2., st.weibull_min(1.5, scale=2.)),
+        ("laplace", 1.5, 0.8, st.laplace(1.5, 0.8)),
+        ("gumbel", 1., 1.5, st.gumbel_r(1., 1.5)),
+        # scipy uses shape mu/lam and scale lam for mean mu.
+        ("invgauss", 2., 3., st.invgauss(2. / 3., scale=3.)),
+        ("invgaussSmall", 2., 0.02, st.invgauss(0.01, scale=0.02)),
+        ("invgaussLarge", 2., 1000., st.invgauss(0.002, scale=1000.)),
+    ):
+        families[name] = {
+            "a": a, "b": b, "pdf": rv.pdf(grid).tolist(), "cdf": rv.cdf(grid).tolist(),
+            "quantile": rv.ppf(p).tolist(),
+        }
+    mu = [1., -2., 0.5]
+    sigma = [[2., 0.6, -0.2], [0.6, 1., 0.3], [-0.2, 0.3, 1.5]]
+    points = [mu, [0., 0., 0.], [1.5, -3., 2.], [-50., 30., 0.]]
+    mvn = st.multivariate_normal(mu, sigma)
+    _write_json("substrate_cont.json", {
+        "special": special, "poly": poly, "lse": float(sp.logsumexp(logits)),
+        "choose": {"n": 100, "k": k.tolist(), "y": lc.tolist()},
+        "x": grid.tolist(), "p": p.tolist(), "families": families,
+        "mvn": {"mu": mu, "sigma": sigma, "x": points, "pdf": mvn.pdf(points).tolist(),
+                "logpdf": mvn.logpdf(points).tolist()},
+    })
+    sys.stdout.write("  substrate_cont.json: special functions, continuous distributions, MVN\n")
+
+
 if __name__ == "__main__":
     print("Generating qstats reference values...")
     with tempfile.TemporaryDirectory(dir=OUT_DIR) as tmp:
@@ -2694,6 +2744,7 @@ if __name__ == "__main__":
             gen_opt_extra()
             gen_model_helpers()
             gen_mle()
+            gen_substrate_cont()
         finally:
             _ACTIVE_DIR = OUT_DIR
         for staged in sorted(stage.glob("*.json")):
