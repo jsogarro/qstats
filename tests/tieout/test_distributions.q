@@ -248,6 +248,20 @@ test_t_df:{[df_key]
 
 test_t_df each `df_1`df_2`df_5`df_10`df_30;
 
+/ Reference values: mpmath 50-digit roots of the t CDF; SciPy agrees to <1e-10 relative.
+.tst._rel_qt:{[nm;p;df;e] .tst.assert_approx[nm;.dist.qt_scalar[p;df];e;1e-9*abs e]};
+.tst._rel_qt["qt(0.975, df=0.25) fractional df";0.975;0.25;43640.149267980318];
+.tst._rel_qt["qt(1-5e-13, df=9) extreme upper tail";1f-5e-13;9f;55.542894338571248];
+.tst._rel_qt["qt(5e-13, df=9) extreme lower tail";5e-13;9f;-55.543444415533474];
+.tst._rel_qt["qt(1e-12, df=9)";1e-12;9f;-51.414916023282231];
+.tst._rel_qt["qt(0.975, df=9)";0.975;9f;2.262157162798205];
+.tst._rel_qt["qt(0.999, df=1)";0.999;1f;318.30883898555016];
+.tst._rel_qt["qt(0.9, df=2.5)";0.9;2.5;1.7302509288071768];
+.tst._rel_qt["qt(0.6, df=0.1)";0.6;0.1;1.512976170677862];
+.tst._rel_qt["qt(0.999999, df=0.5)";0.999999;0.5;102849115625.71901];
+.tst.assert_equal["qt(0.5, df=9) is exactly 0";.dist.qt_scalar[0.5;9f];0f];
+.tst.assert_approx["pt(qt(0.975, df=0.25), df=0.25) round trip";.dist.pt[.dist.qt_scalar[0.975;0.25];0.25];0.975;1e-9];
+
 /=============================================================================
 / F DISTRIBUTION TESTS
 /=============================================================================
