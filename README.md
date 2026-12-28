@@ -4,9 +4,9 @@ Statistical testing and diagnostics library for Q/kdb+. Pure q, zero dependencie
 
 ## Why qstats?
 
-The kdb+ ecosystem has no lightweight statistics library. Everyone bridges to Python or writes ad-hoc functions. qstats provides production-quality implementations of the functions you need most — **161 functions across 8 namespaces** covering distributions, linear algebra, descriptive statistics, hypothesis tests, regression diagnostics, numerical differentiation, 1D/multivariate optimisation, and special functions — all in pure q.
+The kdb+ ecosystem has no lightweight statistics library. Everyone bridges to Python or writes ad-hoc functions. qstats provides production-quality implementations of the functions you need most — **180 functions across 9 namespaces** covering distributions, linear algebra, descriptive statistics, hypothesis tests, regression diagnostics, model inference, numerical differentiation, 1D/multivariate optimisation, and special functions — all in pure q.
 
-Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests (**5248 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
+Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests (**5396 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
 
 ## Quick Start
 
@@ -65,7 +65,7 @@ qstats is plain q source: install it where your project can `\l` `src/load.q` or
 There are three entry points. They define the same namespaces.
 
 - `src/load.q` loads the modules from its own directory via `\l`, whatever the working directory is. This is tested on kdb+ 4.1 on Linux and PeachQ 0.94. It prints a function summary unless `QSTATS_QUIET` is set to a non-empty value other than `0` or it is loaded inside a `.m` / `.m.*` module context.
-- `init.q` follows the KDB-X / PeachQ (`>= 0.94`) module convention loaded via ``use`qstats`` (tested on kdb+ 4.1 and PeachQ 0.94). It loads `src/load.q` quietly regardless of `QSTATS_QUIET` without mutating it, and exports all eight namespaces (`la`, `special`, `dist`, `desc`, `htest`, `lm`, `diag`, `opt`).
+- `init.q` follows the KDB-X / PeachQ (`>= 0.94`) module convention loaded via ``use`qstats`` (tested on kdb+ 4.1 and PeachQ 0.94). It loads `src/load.q` quietly regardless of `QSTATS_QUIET` without mutating it, and exports all nine namespaces (`la`, `special`, `dist`, `desc`, `htest`, `lm`, `diag`, `opt`, `model`).
 - `qstats.q` is the whole library in one file, attached to each release. Load it with `\l`; it loads no other file and prints nothing.
 
 ### Git submodule, pinned to a tag
@@ -181,7 +181,7 @@ cd tests/reference && python gen_all.py && cd ../..
 
 # Run the full tie-out + unit suite
 q tests/run_all.q
-# Expected: 5248 passed, 0 failed
+# Expected: 5396 passed, 0 failed
 ```
 
 ### Random-Variate Generators
@@ -200,6 +200,7 @@ qstats uses a different PRNG than scipy / R, so deterministic tie-out tests are 
 | `.lm` | `src/diagnostics.q` | `.lm.fit[X; y]` — minimal OLS, returns model dictionary consumed by `.diag.*` |
 | `.diag` | `src/diagnostics.q` | Regression diagnostics: VIF, Cook's distance, leverage, DFBETAS, DFFITS, Durbin-Watson (p-value via beta approximation, any alternative), Breusch-Pagan (Koenker), White's test, Jarque-Bera (residuals), R² / adjusted R², AIC, BIC, residual-plot data |
 | `.opt` | `src/optimize.q` | Numerical differentiation (`approx_fprime`, `grad`, `approx_hess1`, `approx_hess2`, `approx_hess3`, `hess`), 1D solvers (`brent`, `brentq_expanding`, `min1`), and multivariate optimisers (`newton`, `bfgs`, `lbfgs`, `nm`, `cg`, `ncg`, `powell`, `basinhopping`, `fit`) |
+| `.model` | `src/model.q` | Information criteria, error IQR, coefficient summaries, confidence intervals, t and Wald tests, design matrices and standardization |
 
 Every hypothesis-test function in `.htest` returns the same dictionary shape (`.htest.hl_shift` and `.htest.hl_pseudomedian` return scalar float estimates):
 
@@ -223,6 +224,7 @@ qstats is validated via automated reference comparisons against SciPy, NumPy, st
 | Random variates | Property-based (see Random-Variate Generators) | Box-Muller, Marsaglia-Tsang, log-space Knuth (`rpois`), transformation method |
 | Linear algebra (`.la`) | 1e-10 (`diag`, `trace`, `solve`, `det`, `eigen_jacobi`, `eigh`, `power_iter`, `chol`, `logdet`, `logdet_symm`, `matrix_sqrt`, `stationary_solve`, `transf_constraints`, `svd`, `solve_tri`, `solve_tri_lower`, `pinv_ext`, `fullrank`); 1e-12 (`qr`, `qr_full`, rank-deficient `lstsq`/`lstsq_rcond`/`pinv`); 1e-9 (Longley `qr`/`qr_full` and Longley & Hilbert `pinv`); 1e-8 (Longley & Hilbert componentwise `lstsq`, `matrix_sqrt` nullspace inverse); 1e-6 (`cond`, `cond ~ 2e10` near-singular `lstsq`/`lstsq_rcond`); 1e-5 (`cond ~ 2e10` `pinv_ext`); exact integer/boolean (`rank`, `matrix_rank`, `isestimable`) | `.la.cond` delegates to values-only `.la.svd` (with exact monomial fast path); NumPy/SciPy/statsmodels tie-outs in `tests/reference/linalg.json`, `tests/reference/la_core.json`, and `tests/reference/la_tools.json`; unit tests in `tests/unit/test_linalg.q`, `tests/unit/test_la_core.q`, and `tests/unit/test_la_tools.q` |
 | Descriptive statistics | 1e-12 absolute | Exact match on `mode` and table structures |
+| Model helpers (`.model`) | 1e-10 for criteria, IQR and standardization, 1e-9 for p-values, 1e-6 for statistics and confidence intervals | The Longley 95% intercept interval uses 1e-10 relative tolerance. Its standard error of 890420 amplifies the 5.6e-11 difference between `.dist.qt` and SciPy to 4.98e-5 in each bound. The 80% interval uses 1e-6 absolute tolerance for all coefficients. |
 | Parametric tests (statistic + p-value + CI) | 1e-10 statistics and two-sided p-values; 1e-9 CIs and one-sided p-values | Two-sided and one-sided `proptest` / `proptest_alt` p-values asserted at 1e-10 |
 | Nonparametric tests | 1e-10 statistic; 1e-10 (`jarque_bera`, `mannwhitney`, `wilcoxon`), 1e-9 (`ks_alt`), 5e-6 (`ks`) p-value; Hodges-Lehmann CI and estimate 1e-9 on committed R `wilcox.test` fixtures | Shapiro-Wilk (`4 ≤ n ≤ 5000`) W at 3e-4 (`n = 4`) and 1e-4 (`n ≥ 5`); p-value at 5e-3 (`n = 4..11` fixtures) and 1e-2 (`n = 15, 30, 50, 100` fixtures) |
 | Regression diagnostics | 1e-12 to 3e-7 | `1e-12` (`rsquared`), `1e-10` (fit, influence, LM/JB tests), `1e-8` (`rss`, `tss`, `aic`, `bic`, and ill-conditioned Longley), `1e-7` (`cond(X) ~ 2e8` near-collinear fit/diagnostics and `XtX_inv` diag/slope entries; `3e-7` for the four `XtX_inv` intercept cross-terms where the statsmodels float64 reference itself is `1.02e-7` from exact rational `(X'X)⁻¹`); Durbin-Watson p-value at `2e-3` on the `n = 30, p = 4` fixture and `1e-6` on `n = 1000`, doubled for two-sided |

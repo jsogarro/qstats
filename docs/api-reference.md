@@ -1,6 +1,6 @@
 # qstats API Reference
 
-Complete public-function index for qstats. **161 functions across 8 namespaces.**
+Complete public-function index for qstats. **180 functions across 9 namespaces.**
 
 Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests — see [Numerical Accuracy](../README.md#numerical-accuracy) for per-class tolerances.
 
@@ -317,6 +317,87 @@ show .opt.ncg[loss;score;hessian;0 0f;()!()]
 show .opt.powell[loss;0 0f;()!()]
 show .opt.basinhopping[loss;0 0f;`niter`method!(5;`nm)]
 show .opt.fit[loss;0 0f;`method`min_method`score!(`minimize;`cg;score)]
+```
+
+---
+
+## `.model` — Model helpers
+
+`src/model.q` uses row-major matrices and flat vectors. Invalid arguments and unknown option keys raise `invalid_arg`. Use `()!()` for default options.
+
+### Information criteria and error IQR
+
+`llf` is the finite log-likelihood. `nobs` is a positive integer and `k` is the nonnegative number of fitted parameters including the intercept. The variance forms take positive `sigma2`, or its finite natural logarithm when `islog` is `1b`. They return log variance plus the corresponding penalty divided by `nobs`. Both AICc forms return `0w` when `nobs − k − 1 ≤ 0`.
+
+| Function | Signature | Result |
+|---|---|---|
+| `ic` | `[llf;nobs;k]` | Dictionary with float values in `` `aic`bic`hqic`aicc `` order |
+| `aic` | `[llf;nobs;k]` | Akaike criterion |
+| `bic` | `[llf;nobs;k]` | Bayesian criterion |
+| `hqic` | `[llf;nobs;k]` | Hannan–Quinn criterion |
+| `aicc` | `[llf;nobs;k]` | Small-sample corrected Akaike criterion |
+| `aic_sigma` | `[sigma2;nobs;k;islog]` | Variance AIC |
+| `bic_sigma` | `[sigma2;nobs;k;islog]` | Variance BIC |
+| `hqic_sigma` | `[sigma2;nobs;k;islog]` | Variance HQIC |
+| `aicc_sigma` | `[sigma2;nobs;k;islog]` | Variance AICc |
+| `eval_iqr` | `[x1;x2]` | Scalar IQR of `x1-x2` for equal-length nonempty finite vectors. Sorted zero-based quartile indices round to nearest, with ties to even. |
+
+```q
+.model.ic[-42.5;16;7]
+.model.aic[-42.5;16;7]
+.model.bic[-42.5;16;7]
+.model.hqic[-42.5;16;7]
+.model.aicc[-42.5;16;7]
+.model.aic_sigma[2.75;16;7;0b]
+.model.bic_sigma[log 2.75;16;7;1b]
+.model.hqic_sigma[2.75;16;7;0b]
+.model.aicc_sigma[2.75;16;7;0b]
+.model.eval_iqr[til 7;7#0f]
+```
+
+### Inference from a results dictionary
+
+`m` supplies a length-`p` vector `params`. Intervals use `bse`, summaries also use symbol `names`, `tvalues` and `pvalues`, and contrasts use a `p × p` matrix `cov_params`. By default, inference uses normal and chi-square distributions. With `use_t` set to `1b`, t and F inference requires positive `df_resid_inference` if present, otherwise positive `df_resid`.
+
+For `R beta = r`, `R` is a length-`p` vector or a matrix with `p` columns. `r` has one entry per restriction, or `0f` for all zeros. Widths must match. Individual tests require positive contrast variances and the joint test requires nonzero covariance rank.
+
+| Function | Signature | Result |
+|---|---|---|
+| `conf_int` | `[m;alpha]` | `p × 2` matrix of lower and upper bounds at confidence level `1 − alpha`, with `0 < alpha < 1` |
+| `summary` | `[m]` | Table with columns `` `name`coef`std_err`stat`p_value`ci_lo`ci_hi `` and 95% intervals |
+| `t_test` | `[m;R;r]` | Dictionary of `effect`, `sd`, `tvalue` and two-sided `pvalue` vectors, two-column 95% `ci` for the effects, `df` and `use_t` |
+| `wald_test` | `[m;R;r]` | Standard test dictionary with `df` equal to the contrast covariance rank, plus `df_denom` (`0n` for chi-square) and `use_f` |
+
+```q
+m:`params`bse`cov_params`df_resid!(1 3f;1 2f;(1 0f;0 4f);24f)
+m:m,`names`tvalues`pvalues!(`Intercept`x;1 1.5;0.3173105 0.1336144)
+.model.conf_int[m;0.05]
+.model.summary m
+.model.t_test[m;0 1f;0f]
+.model.wald_test[m;(1 0f;0 1f);0f]
+```
+
+### Design matrices and standardization
+
+`design[t;ycol;xcols]` and `design_opts[t;ycol;xcols;opts]` take a table, a numeric or boolean response column symbol and predictor symbols. Numeric predictors retain their order. Symbol, string, character and boolean predictors expand into `column_level` indicators in sorted level order. By default `add_const` prepends an `Intercept` column, `drop_first` omits each first level and `drop_na` removes rows with nulls or empty strings in the selected columns. All three options are boolean and default to `1b`. Missing columns, duplicate terms and an empty sample raise `invalid_arg`.
+
+The result contains float matrix `X`, response vector `y`, symbol vector `names`, zero-based `const_idx` (`0N` if absent) and a `levels` dictionary including reference levels. `term_slices` maps terms to zero-based column indices. `term_factors` maps terms to their factor symbols, with an empty list for the intercept.
+
+| Function | Signature | Result |
+|---|---|---|
+| `standardize` | `[X;opts]` | Dictionary `` `mean`scale`const_idx`demean`ddof`X `` with fitted shifts and scales and a transformed matrix of the same shape |
+| `standardize_apply` | `[tr;X]` | Matrix of new observations transformed with the stored shifts and scales |
+| `unstandardize_params` | `[tr;params]` | Coefficient vector on the original scale, with the intercept adjusted when present |
+
+`X` must be a nonempty finite numeric matrix. `ddof` selects sample (`1`, default) or population (`0`) standard deviation and must be below the row count. `const_idx` defaults to `0N` for automatic detection. An explicit zero-based index leaves that column unchanged. Any other zero-scale column raises `invalid_arg`. `demean` defaults to `1b`. With `0b` the stored shifts are zero. New rows and coefficient vectors must match the fitted width.
+
+```q
+t:([] y:3 5 7 8;x:1 2 3 4;g:`b`a`a`b)
+d:.model.design[t;`y;`x`g]
+.model.design_opts[t;`y;`x`g;`add_const`drop_first!00b]
+tr:.model.standardize[d`X;()!()]
+.model.standardize_apply[tr;enlist 1 5 0f]
+.model.unstandardize_params[tr;2 1 0.5]
 ```
 
 ---
