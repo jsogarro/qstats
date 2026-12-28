@@ -421,8 +421,8 @@ The optimiser minimises `−loglike / nobs`, as statsmodels does, so `gtol`, `xt
 
 | Option | Default | Meaning |
 |---|---|---|
-| `method` | `` `nm `` | One of `` `nm`powell`bfgs`lbfgs`cg`ncg`newton `` |
-| `maxiter` | `500` | Iteration limit, a nonnegative integer |
+| `method` | `` `nm `` | One of `` `nm`powell`bfgs`lbfgs`cg`ncg`newton`basinhopping`minimize `` |
+| `maxiter` | `500` | Nonnegative iteration limit. For `` `basinhopping `` this sets the number of hops (`niter`). |
 | `score` | `(::)` | `score[params]`: gradient of `loglike`, length `p` |
 | `hess` | `(::)` | `hess[params]` returns a finite `p × p` Hessian of `loglike`. The fit converts each row to floats. |
 | `loglikeobs` | `(::)` | `loglikeobs[params]` returns a finite vector of length `nobs` at every evaluation. Enables `` `opg `` and `` `sandwich `` covariances and the `covjac`/`covjhj` results |
@@ -432,7 +432,7 @@ The optimiser minimises `−loglike / nobs`, as statsmodels does, so `gtol`, `xt
 | `k_constant` | `0` | Number of constants in the model, a nonnegative integer |
 | `names` | `(::)` | Symbol vector with one name per parameter. Default `` `par0`par1… `` |
 | `cov_type` | `` `nonrobust `` | `` `nonrobust ``, `` `oim `` (both `cov_oim`), `` `opg `` or `` `sandwich `` |
-| `gtol` | `1e-5` | Gradient tolerance for `` `bfgs `` and `` `cg ``; `pgtol` for `` `lbfgs `` |
+| `gtol` | `1e-5` | Gradient tolerance for `` `bfgs ``, `` `cg `` and `` `minimize `` (BFGS). Sets `pgtol` for `` `lbfgs ``. |
 | `xtol`, `ftol` | `1e-4` | Parameter and function tolerances for `` `nm `` and `` `powell `` |
 
 The information criteria use `df_model + k_constant + k_extra` parameters. Subtracting this count from `nobs` gives `df_resid` for models with regressors. For a model without regressors, set `k_extra` to `p`. As in statsmodels 0.14.6, the default `df_model` is then `p`, `df_resid` is `nobs − p`, and the criteria count `2p` parameters.
@@ -448,7 +448,7 @@ The result holds the 17 standard keys `` `params`bse`tvalues`pvalues`cov_params`
 | `hessv` | Hessian of `loglike` at the estimate |
 | `cov_type`, `cov_kwds` | Selected covariance and a dictionary with its `description` |
 | `mle_retvals` | The `.opt.fit` result: `` `x`fval`converged`iterations`message `` |
-| `mle_settings` | `optimizer`, `start_params`, `maxiter` and the tolerances passed to the optimiser |
+| `mle_settings` | `optimizer`, `start_params`, `maxiter` (`niter` for basin hopping) and the tolerances passed to the optimiser |
 | `covjac`, `bsejac`, `covjhj`, `bsejhj` | Outer-product and sandwich covariances with their standard errors. Present only with `loglikeobs` |
 
 ```q

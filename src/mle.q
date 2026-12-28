@@ -5,7 +5,7 @@
   if[not chk;'`$"invalid_arg: ",msg]
  };
 
-.mle._METHODS:`newton`nm`bfgs`lbfgs`cg`ncg`powell;
+.mle._METHODS:`newton`nm`bfgs`lbfgs`cg`ncg`powell`basinhopping`minimize;
 .mle._DEFS:`method`maxiter`score`hess`loglikeobs`nobs`df_model`k_constant`k_extra`names`cov_type`gtol`xtol`ftol!(`nm;500;(::);(::);(::);0n;0n;0;0;(::);`nonrobust;1e-5;1e-4;1e-4);
 .mle._DESC:`nonrobust`oim`opg`sandwich!(
   "Standard errors from the inverse of the negative Hessian of the log-likelihood";
@@ -72,12 +72,13 @@
 / Optimiser options statsmodels passes for the method; the others use the .opt defaults.
 .mle._optimiser_opts:{[o]
   m:o`method;
-  base:enlist[`maxiter]!enlist .opt._opt_int_ge[o;`maxiter;500;0];
+  limit:$[m=`basinhopping;`niter;`maxiter];
+  base:enlist[limit]!enlist .opt._opt_int_ge[o;`maxiter;500;0];
   gt:.opt._opt_flt_gt[o;`gtol;1e-5;0f];
   xt:.opt._opt_flt_gt[o;`xtol;1e-4;0f];
   ft:.opt._opt_flt_gt[o;`ftol;1e-4;0f];
   $[m in `nm`powell;base,`xtol`ftol!(xt;ft);
-    m in `bfgs`cg;base,enlist[`gtol]!enlist gt;
+    m in `bfgs`cg`minimize;base,enlist[`gtol]!enlist gt;
     m=`lbfgs;base,enlist[`pgtol]!enlist gt;
     base]
  };
