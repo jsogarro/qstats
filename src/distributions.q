@@ -977,7 +977,7 @@
 .dist.dinvgauss:{[x;mu;lam]
   .dist._eval_cont[{[x;m;l]
     if[(x<=0f) or x=0w; :0f];
-    a:(sqrt l%x)*(x-m)%m;
+    a:$[0f=x-m;0f;((sqrt l)%sqrt x)*(x-m)%m];
     exp 0.5*((log l%2f*.special.PI)-3f*log x)-a*a
    };x;mu;lam;1b]
  };
@@ -987,8 +987,8 @@
 .dist._ig_prob:{[x;m;l;rightTail]
   if[x<=0f; :$[rightTail;1f;0f]];
   if[x=0w; :$[rightTail;0f;1f]];
-  w:sqrt l%x;
-  a:w*(x-m)%m;
+  w:(sqrt l)%sqrt x;
+  a:$[0f=x-m;0f;w*(x-m)%m];
   / For b=a+2w expand phi(a)*(M(a)-M(b)), where the normal Mills
   / ratio satisfies M'(a)=a*M(a)-1. Subtracting the tails loses digits.
   if[rightTail and w<1e-6;

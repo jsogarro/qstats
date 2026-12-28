@@ -32,6 +32,8 @@
 .tst.assert_equal["lognormal negative";.dist.plnorm[-1;0;1];0f];
 .tst.assert_approx["inverse Gaussian tails";.dist.pinvgauss[.dist.qinvgauss[1e-8 0.99999999;2;0.02];2;0.02];1e-8 0.99999999;1e-10];
 .tst.assert_throws["inverse Gaussian mean";{.dist.dinvgauss[1;0;1]}];
+.tst.assert_equal["inverse Gaussian CDF at concentrated mean";.dist.pinvgauss[1e-155;1e-155;1e155];0.5];
+.tst.assert_approx["inverse Gaussian density at concentrated mean";.dist.dinvgauss[1e-100;1e-100;1e210]%3.989422804014327e254;1f;1e-10];
 / SciPy's inverse Gaussian ppf loses precision here. References solve the
 / erfc survival equation with 90-digit mpmath using the binary64 inputs.
 .tst.assert_approx["inverse Gaussian upper quantile";.dist.qinvgauss[0.999999999999;2;1e-12]%304779504747.4798;1f;1e-10];
