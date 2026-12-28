@@ -2793,6 +2793,28 @@ def gen_noncentral():
                 }
         data[name] = rows
 
+    # Use the smaller beta argument directly where SciPy's distribution
+    # wrappers overflow or lose the complement. For F(2,b), SF=(1+2x/b)^(-b/2).
+    data["edge_cdf"] = {
+        "ncx2": [[199000, 199000, 0, float(st.ncx2.cdf(199000, 199000, 0))]],
+        "nct": [[1e155, 0.01, 0, 1 - sp.betainc(0.005, 0.5, 1e-312) / 2]],
+        "ncf": [
+            [1e308, 2, 0.02, 0, 1 - 10**-3.1],
+            [1, 1e12, 3000, 0, 1 - sp.betainc(1500, 5e11, 3000 / (1e12 + 3000))],
+        ],
+    }
+    data["edge_quantile"] = {
+        "ncx2": [[0.25, 0.01, 1, float(st.ncx2.ppf(0.25, 0.01, 1))]],
+        "nct": [[0.95, 0.01, 1, float(st.nct.ppf(0.95, 0.01, 1))]],
+        "ncf": [
+            [0.25, 0.01, 10, 1, float(st.ncf.ppf(0.25, 0.01, 10, 1))],
+            [0.95, 2, 0.02, 0, (20**100 - 1) / 100],
+        ],
+    }
+    x = float(st.nct.ppf(1e-100, 1000000, -200))
+    root = brentq(residual, -210, -190, args=(st.nct, x, (1000000,), 1e-100))
+    data["reflected_nct"] = [x, 1000000, 1e-100, root]
+
     data["ncx2_nc"] = [
         [x, df, prob, float(sp.chndtrinc(x, df, prob))]
         for x, df, prob in [(3, 2, 0.5), (25, 5, 0.25), (110, 10, 0.5),

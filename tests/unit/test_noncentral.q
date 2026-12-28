@@ -21,6 +21,8 @@
 .tst.assert_equal["ncf outside support";.dist.pncf[-1 0;3;5;1];0 0f];
 .tst.assert_equal["ncx2_nc boundary";.dist.ncx2_nc[1;4;0.8];0f];
 .tst.assert_equal["ncf_nc boundary";.dist.ncf_nc[1;4;10;0.8];0f];
+.tst.assert_equal["ncx2_nc rounded boundary";.dist.ncx2_nc[80;5;.dist.pncx2[80;5;0]];0f];
+.tst.assert_equal["ncf_nc rounded boundary";.dist.ncf_nc[180;5;20;.dist.pncf[180;5;20;0]];0f];
 {[v]
   .tst.assert_equal["ncx2 limits";.dist.pncx2[v;3;5];0 1f];
   .tst.assert_equal["nct limits";.dist.pnct[v;3;5];0 1f];
