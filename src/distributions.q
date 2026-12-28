@@ -1505,8 +1505,8 @@
   shapes:a+j;
   / Below the normal float range I_y(b,a) reduces to y^b / (b B(b,a)).
   if[1=count xy;
-    upper:sum w*exp (b*first xy)+(.special._lnbeta_inv[;b] each shapes)-log b;
-    :$[isSF;upper;1f-upper]];
+    upperTail:sum w*exp (b*first xy)+(.special._lnbeta_inv[;b] each shapes)-log b;
+    :$[isSF;upperTail;1f-upperTail]];
   (x;y):xy;
   edge:$[isSF;first shapes;last shapes];
   base:.dist._nc_base[edge;b;x;y;isSF];
