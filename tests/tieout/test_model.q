@@ -24,9 +24,10 @@ mh:.j.k raze read0 `:tests/reference/model_helpers.json;
   tag:string nm; c:mh nm; m:c`model; m[`names]:`$m`names;
   .tst.assert_approx[tag," 80% CI";.model.conf_int[m;0.2];c`ci80;1e-6];
   ci:.model.conf_int[m;0.05];
-  / Longley's intercept SE is 890420. SciPy and qt differ by 5.6e-11 at p=.975.
+  / Longley's intercept SE is 890420. SciPy's t quantile is off at p=.975, df=9, so q vs the stored
+  / reference differs by up to 3.4e-11 per endpoint (measured); the check is per-endpoint relative error.
   start:`long$nm=`longley;
-  if[start;.tst.assert_approx[tag," intercept CI rel";.tst._max_rel[first ci;first c`ci];0f;1e-10]];
+  if[start;.tst.assert_approx[tag," intercept CI rel";max abs[(first ci)-first c`ci]%abs first c`ci;0f;1e-10]];
   .tst.assert_approx[tag," 95% CI";start _ ci;start _ c`ci;1e-6];
   tab:.model.summary m;
   .tst.assert_equal[tag," summary";tab;([] name:m`names;coef:m`params;std_err:m`bse;stat:m`tvalues;p_value:m`pvalues;ci_lo:ci[;0];ci_hi:ci[;1])];
