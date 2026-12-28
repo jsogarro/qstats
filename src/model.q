@@ -178,3 +178,44 @@
   X:$[count data;flip data;n#enlist `float$()];
   `X`y`names`const_idx`levels`term_slices`term_factors!(X;`float$t ycol;names;$[flags`add_const;0;0N];levels;terms!slices;terms!factors)
  };
+
+.model._const_idx:{[idx;n]
+  if[idx~0N;:0N];
+  .model.validate[.opt._is_fin_int idx;"const_idx must be an integer or 0N"];
+  .model.validate[idx within 0,n-1;"const_idx out of range"];
+  `long$idx
+ };
+.model.standardize:{[X;opts]
+  A:.la._check_rect_finite[X;"expected a numeric matrix"];
+  o:.la._parse_opts[opts;`ddof`const_idx`demean!(1;0N;1b)];
+  dm:.la._check_bool[o`demean;"demean"];
+  d:o`ddof;
+  .model.validate[.opt._is_fin_int d;"ddof must be an integer"];
+  .model.validate[(d in 0 1) and d<count A;"ddof must be 0 or 1 and less than nobs"];
+  n:count first A;
+  idx:.model._const_idx[o`const_idx;n];
+  sc:$[d=1;sdev A;dev A];
+  mu:$[dm;avg A;n#0f];
+  if[null idx;idx:first where sc=0f];
+  if[not null idx;mu[idx]:0f;sc[idx]:1f];
+  .model.validate[all sc>0f;"multiple or unprotected constant columns"];
+  `mean`scale`const_idx`demean`ddof`X!(mu;sc;idx;dm;`long$d;(A-\:mu)%\:sc)
+ };
+.model._transform:{[tr;n]
+  .model._require[tr;`mean`scale`const_idx];
+  mu:.model._vector[tr`mean;n];
+  sc:.model._vector[tr`scale;n];
+  .model.validate[all sc>0f;"scale must be positive"];
+  (mu;sc;.model._const_idx[tr`const_idx;n])
+ };
+.model.standardize_apply:{[tr;X]
+  A:.la._check_rect_finite[X;"expected a numeric matrix"];
+  (mu;sc;idx):.model._transform[tr;count first A];
+  (A-\:mu)%\:sc
+ };
+.model.unstandardize_params:{[tr;params]
+  (mu;sc;idx):.model._transform[tr;count params];
+  beta:.model._vector[params;count params]%sc;
+  if[not null idx;beta[idx]-:sum beta*mu];
+  beta
+ };
