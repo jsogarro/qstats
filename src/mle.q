@@ -16,13 +16,23 @@
 .mle._jacobian:{[J] .la._check_rect_finite[J;"score_obs must be a finite observations x parameters matrix"]};
 .mle._outer:{[J] (flip J) mmu J};
 
+/ A coefficient is unidentified if its axis projects onto the discarded singular vectors.
+.mle._information:{[A]
+  k:count A; tol:k*.la._EPS;
+  sd:.la._svd_raw[A;1b];
+  rk:.la._eff_rank[sd`s;tol];
+  missing:$[rk=k;`long$();where tol<max each abs rk _/: sd`v];
+  C:.la._pinv_from_svd[sd;k;k;tol];
+  (0.5*C+flip C;missing)
+ };
+.mle._bse:{[C;missing] @[sqrt .la.diag C;missing;:;0n]};
+
 / @desc Covariance from the observed information, pinv(-H)
 / @param hessv:float[][] — Hessian of the log-likelihood at the estimate
 / @return float[][] — symmetric p x p covariance
 .mle.cov_oim:{[hessv]
   H:.la._check_sq_invalid[hessv;"hessv must be a square finite matrix"];
-  C:.la.pinv neg H;
-  0.5*C+flip C
+  first .mle._information neg H
  };
 
 / @desc Covariance from the outer product of the score contributions, pinv(J'J)
@@ -105,14 +115,19 @@
   llf:`float$ll xo;
   hv:$[hs~(::);.opt.approx_hess3[ll;xo;()!()];hs xo];
   J:$[lg~(::);();.opt.approx_fprime[lg;xo;enlist[`centered]!enlist 1b]];
-  cv:$[ct in `nonrobust`oim;.mle.cov_oim hv;ct=`opg;.mle.cov_opg J;.mle.cov_sandwich[hv;J]];
-  se:sqrt .la.diag cv;
+  (cv;missing):.mle._information neg .la._check_sq_invalid[hv;"hessv must be a square finite matrix"];
+  if[not lg~(::);
+    outer:.mle._outer .mle._jacobian J;
+    (cj;missingJ):.mle._information outer;
+    ch:(cv mmu outer) mmu cv;
+    if[ct=`opg;cv:cj];
+    if[ct=`sandwich;cv:ch]];
+  se:.mle._bse[cv;$[ct=`opg;missingJ;missing]];
   tv:xo%se;
   ic:.model.ic[llf;n;dm+kc];
   res:`params`bse`tvalues`pvalues`cov_params`nobs`df_model`df_resid`llf`aic`bic`scale`fittedvalues`resid`converged`method`names!(xo;se;tv;2f*.dist.pnorm[neg abs tv;0f;1f];cv;n;`float$dm;`float$n-dm+kc;llf;ic`aic;ic`bic;1f;();();r`converged;m;nm);
   res,:`hqic`aicc`use_t`k_constant`hessv`cov_type`cov_kwds`mle_retvals`mle_settings!(ic`hqic;ic`aicc;0b;kc;hv;ct;enlist[`description]!enlist .mle._DESC ct;r;(`optimizer`start_params!(m;x)),ro);
   if[not lg~(::);
-    cj:.mle.cov_opg J; ch:.mle.cov_sandwich[hv;J];
-    res,:`covjac`bsejac`covjhj`bsejhj!(cj;sqrt .la.diag cj;ch;sqrt .la.diag ch)];
+    res,:`covjac`bsejac`covjhj`bsejhj!(cj;.mle._bse[cj;missingJ];ch;.mle._bse[ch;missing])];
   res
  };

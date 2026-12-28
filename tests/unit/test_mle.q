@@ -66,8 +66,13 @@ r3:.mle.fit[(::);enlist 0f;`loglikeobs`method`cov_type!(loObs;`bfgs;`sandwich)];
 flat:{[p] neg ((p 0)-1f)*((p 0)-1f)};
 r:.mle.fit[flat;0.5 0.5;`nobs`method!(10;`bfgs)];
 .tst.assert_approx["singular Hessian: covariance";r`cov_params;(0.5 0f;0 0f);1e-5];
-.tst.assert_approx["singular Hessian: bse";r`bse;(sqrt 0.5;0f);1e-5];
-.tst.assert_equal["singular Hessian: flat tvalue";r[`tvalues] 1;0w];
+.tst.assert_approx["singular Hessian: identified bse";first r`bse;sqrt 0.5;1e-5];
+.tst.assert_equal["singular Hessian: unavailable inference";last each r `bse`tvalues`pvalues;3#0n];
+aliasFit:.mle.fit[{[p] neg 0.5*(sum p) xexp 2};1 -1f;`nobs`hess!(10;{[p] (-1 -1f;-1 -1f)})];
+.tst.assert_equal["only the sum is identified";aliasFit`bse;2#0n];
+flatSummary:.model.summary r;
+.tst.assert_equal["singular summary retains coefficients";flatSummary`coef;r`params];
+.tst.assert_equal["singular summary leaves flat inference null";(last flatSummary) `std_err`stat`p_value`ci_lo`ci_hi;5#0n];
 
 / Inference helpers take the results dictionary directly.
 .tst.assert_equal["t_test df is the residual df";(.model.t_test[r;(1 0f);0f])`df;8f];
