@@ -989,6 +989,13 @@
   if[x=0w; :$[rightTail;0f;1f]];
   w:sqrt l%x;
   a:w*(x-m)%m;
+  / For b=a+2w expand phi(a)*(M(a)-M(b)), where the normal Mills
+  / ratio satisfies M'(a)=a*M(a)-1. Subtracting the tails loses digits.
+  if[rightTail and w<1e-6;
+    if[a>=38.5; :0f];
+    q:.dist._pnorm_scalar[neg a;0f;1f];
+    d:.dist.dnorm[a;0f;1f]-a*q;
+    :2f*w*d-w*q-a*d];
   b:w*1f+x%m;
   y:b%.special._SQRT2;
   corr:$[y<=0.46875;

@@ -32,6 +32,10 @@
 .tst.assert_equal["lognormal negative";.dist.plnorm[-1;0;1];0f];
 .tst.assert_approx["inverse Gaussian tails";.dist.pinvgauss[.dist.qinvgauss[1e-8 0.99999999;2;0.02];2;0.02];1e-8 0.99999999;1e-10];
 .tst.assert_throws["inverse Gaussian mean";{.dist.dinvgauss[1;0;1]}];
+/ SciPy's inverse Gaussian ppf loses precision here. References solve the
+/ erfc survival equation with 90-digit mpmath using the binary64 inputs.
+.tst.assert_approx["inverse Gaussian upper quantile";.dist.qinvgauss[0.999999999999;2;1e-12]%304779504747.4798;1f;1e-10];
+.tst.assert_approx["inverse Gaussian tiny shape quantile";.dist.qinvgauss[0.9999999999;2;1e-16]%6366.190304002466;1f;1e-10];
 .tst.assert_throws["Weibull shape";{.dist.pweibull[1;-1;1]}];
 .tst.assert_throws["nonfinite location";{.dist.qlogis[0.5;0w;1]}];
 
