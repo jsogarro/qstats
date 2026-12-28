@@ -2,6 +2,10 @@
 
 .tst.assert_equal["AICc zero effective df";.model.aicc[-4f;5;4];0w];
 .tst.assert_equal["AICc negative effective df";.model.aicc_sigma[1f;3;4;0b];0w];
+.tst.assert_equal["AICc zero df above float integer range";.model.aicc[-1f;9007199254740994;9007199254740993];0w];
+.tst.assert_equal["AICc zero df with huge llf";.model.aicc[1e308;5;4];0w];
+.tst.assert_equal["AICc zero df with huge negative llf";.model.aicc[-1e308;5;4];0w];
+.tst.assert_approx["AICc df one above float integer range";.tst._max_rel[.model.aicc[-1f;9007199254740995;9007199254740993];2f+2f*9007199254740993f*9007199254740995f];0f;1e-12];
 .tst.assert_throws["IC invalid n";{.model.ic[-4f;0;1]}];
 .tst.assert_throws["IC negative k";{.model.aic[-4f;12;-1]}];
 .tst.assert_throws["IC fractional n";{.model.bic[-4f;10.5;2]}];

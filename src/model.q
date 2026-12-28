@@ -10,13 +10,18 @@
   .model.validate[.opt._is_fin_int k;"k must be an integer"];
   .model.validate[(nobs>0) and k>=0;"expected nobs > 0 and k >= 0"];
   n:`float$nobs; p:`float$k;
-  d:(n-p)-1f;
-  `aic`bic`hqic`aicc!(2f*p;p*log n;2f*p*log log n;$[d>0f;2f*p*n%d;0w])
+  / Integer subtraction keeps the count exact beyond 2^53.
+  d:(nobs-k)-1;
+  `aic`bic`hqic`aicc!(2f*p;p*log n;2f*p*log log n;$[d>0;2f*p*n%`float$d;0w])
  };
 
 .model.ic:{[llf;nobs;k]
   .model.validate[.dist._is_finite_scalar llf;"llf must be finite"];
-  .model._penalties[nobs;k]-2f*llf
+  pen:.model._penalties[nobs;k];
+  r:pen-2f*llf;
+  / 0w minus an infinite 2*llf would be 0n; the boundary does not depend on llf.
+  if[0w=pen`aicc;r[`aicc]:0w];
+  r
  };
 .model.aic:{[llf;nobs;k] .model.ic[llf;nobs;k]`aic};
 .model.bic:{[llf;nobs;k] .model.ic[llf;nobs;k]`bic};
