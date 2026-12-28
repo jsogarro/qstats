@@ -1072,3 +1072,387 @@
   Z:(`long$n;d)#.dist.rnorm[(`long$n)*d;0f;1f];
   (Z mmu flip L)+\:m
  };
+
+/ Discrete distributions use the leftmost support point at a CDF jump.
+.dist._disc_eval:{[fn;k;mass]
+  .special._unary_num[{[fn;mass;x]
+    if[null x; :0n];
+    if[(-7h=type x) and 0W<>abs x; :fn x];
+    x:.special._to_float x;
+    if[0w=abs x; :$[mass or x<0f;0f;1f]];
+    i:$[abs[x]>=4503599627370496f;x;floor x];
+    if[mass and 0f<>x-i; :0f];
+    fn $[0f>x-i;i-1;i]
+   }[fn;mass;];k;"k must be numeric"]
+ };
+
+.dist._quantiles:{[fn;u;discrete]
+  .dist.validate[.dist._is_num_arg u;"probability must be numeric"];
+  if[0=count u; :$[discrete;`long$();`float$()]];
+  u:`float$u;
+  .dist.validate[all $[discrete;(u>=0f) and (1f-u)>=0f;(u>0f) and (1f-u)>0f];"invalid probability"];
+  fn each u
+ };
+
+.dist._success:{[p]
+  .dist.validate[.dist._is_pos_finite p;"p must be positive and finite"];
+  .dist.validate[0f<=1f-p;"p must be at most one"];
+  `float$p
+ };
+
+.dist._geom_mass:{[p;k]
+  $[k<1;0f;k=1;p;0f=1f-p;0f;p*exp (k-1)*.special._log1p_one neg p]
+ };
+.dist._geom_cdf:{[p;k]
+  $[k<1;0f;0f=1f-p;1f;neg .special._expm1_one k*.special._log1p_one neg p]
+ };
+.dist._geom_quant:{[p;u]
+  if[(0f=u) or 0f=1f-p; :1];
+  if[0f=1f-u; :0W];
+  t:.special._log1p_one[neg u]%.special._log1p_one neg p;
+  if[t>=9223372036854775808f; :0W];
+  k:1|floor t;
+  if[0f<=.dist._geom_cdf[p;k-1]-u; :k-1];
+  k+`long$0f>.dist._geom_cdf[p;k]-u
+ };
+.dist.dgeom:{[k;p] .dist._disc_eval[.dist._geom_mass[.dist._success p;];k;1b]};
+.dist.pgeom:{[k;p] .dist._disc_eval[.dist._geom_cdf[.dist._success p;];k;0b]};
+.dist.qgeom:{[u;p] .dist._quantiles[.dist._geom_quant[.dist._success p;];u;1b]};
+.dist.rgeom:{[num;p] .dist.qgeom[.dist._uniform num;p]};
+
+.dist._disc_quant:{[tail;lo;hi;u]
+  if[0f=u; :lo];
+  if[0f=1f-u; :hi];
+  isSF:u>0.5;
+  target:$[isSF;u-1f;u];
+  if[hi=0W;
+    hi:1;
+    while[0f>tail[hi;isSF]-target;
+      if[hi=9223372036854775806; :0W];
+      hi:$[hi>=4611686018427387904;9223372036854775806;2*hi]]];
+  while[lo<hi;
+    mid:lo+(hi-lo) div 2;
+    $[0f>tail[mid;isSF]-target;lo:mid+1;hi:mid]];
+  lo
+ };
+
+/ Positive half of the 32-point Gauss-Legendre rule on [-1,1].
+.dist._glx:0.048307665687738324 0.14447196158279652 0.23928736225213706 0.33186860228212767 0.42135127613063533 0.50689990893222936 0.5877157572407623 0.66304426693021523 0.73218211874028971 0.79448379596794239 0.84936761373256997 0.89632115576605209 0.93490607593773967 0.96476225558750639 0.98561151154526827 0.99726386184948157;
+.dist._glw:0.096540088514727854 0.095638720079274847 0.093844399080804483 0.091173878695763919 0.087652093004403894 0.08331192422694686 0.078193895787070269 0.072345794108848435 0.065822222776361697 0.058684093478535621 0.050998059262376265 0.042835898022226898 0.034273862913021563 0.02539206530926193 0.016274394730906284 0.0070186100094691405;
+.dist._gl32:{[lo;hi]
+  d:0.5*hi-lo;
+  ((lo+d)+d*(neg .dist._glx),.dist._glx;d*.dist._glw,.dist._glw)
+ };
+
+/ Subtract the linear term before rounding when the density is concentrated.
+.dist._log1pmx:{[u]
+  $[0.001>abs u;u*u*-0.5+u*((1f%3f)+u*(-0.25+u*(0.2-u%6f)));.special._log1p[u]-u]
+ };
+
+/ For two large shapes the incomplete beta fraction runs out of iterations.
+/ Integrate the same beta density in standard deviations about a/(a+b).
+.dist._large_beta:{[a;b;p;isSF]
+  total:a+b;
+  x:a%total; y:b%total;
+  z:$[p<0.5;(p-x)%sqrt x*y%total;(y-1f-p)%sqrt x*y%total];
+  fromRight:z>0f;
+  area:0f;
+  / Follow the tail from z, stopping at the beta support. With both shapes
+  / above 1024 even the slower gamma limit underflows beyond 60 deviations.
+  edge:$[fromRight;sqrt b%x;sqrt a%y];
+  if[(60f&edge)>abs z;
+    (t;w):.dist._panels[abs z;edge&14f+abs z;4f];
+    if[not fromRight;t:neg t];
+    u:t*sqrt y%a; v:neg t*sqrt x%b;
+    adj:(.dist._stirlerr total)-(.dist._stirlerr a)+.dist._stirlerr b;
+    lp:adj+(a*.dist._log1pmx each u)+b*.dist._log1pmx each v;
+    area:(sum w*(exp lp)%(1f+u)*1f+v)%sqrt 2f*.special.PI];
+  $[isSF=fromRight;area;1f-area]
+ };
+
+.dist._nb_params:{[n;p]
+  .dist.validate[.dist._is_pos_finite n;"n must be positive and finite"];
+  (`float$n;.dist._success p)
+ };
+.dist._nb_mass:{[n;p;k]
+  if[k<0; :0f];
+  if[0f=1f-p; :$[k=0;1f;0f]];
+  if[k=0; :exp n*log p];
+  k:`float$k;
+  if[64f<n&k;
+    total:n+k;
+    se:(.dist._stirlerr total)-(.dist._stirlerr n)+.dist._stirlerr k;
+    dv:.dist._bd0_comp[n;total;p]+.dist._bd0_comp[k;total;1f-p];
+    :exp (se-dv)+0.5*log (n%total)%2f*.special.PI*k];
+  lp:(.special._lnbeta_inv[n;k]-log k)+(n*log p)+k*.special._log1p_one neg p;
+  exp lp
+ };
+
+/ When b is huge the reflected continued fraction subtracts nearly equal
+/ numbers. Integrate the upper tail in s=b*x, where its width stays finite.
+.dist._beta_skew:{[a;b;x;isSF]
+  start:b*x;
+  if[start<=a+1f;
+    c:.special._betainc_side[x;1f-x;a;b];
+    :$[isSF;1f-c;c]];
+  if[start>3500f; :$[isSF;0f;1f]];
+  (s;w):.dist._panels[start;start+48f+12f*sqrt a;4f+sqrt a];
+  norm:((.special._lgamma_diff[b;a]-a*log b)-.special.lgamma a);
+  lp:norm+((a-1f)*log s)+(b-1f)*.special._log1p each neg s%b;
+  sf:sum w*exp lp;
+  $[isSF;sf;1f-sf]
+ };
+
+/ Return -SF for upper-tail comparisons so both branches increase with k.
+.dist._nb_tail:{[n;p;k;isSF]
+  if[k<0; :$[isSF;-1f;0f]];
+  if[0f=1f-p; :$[isSF;0f;1f]];
+  b:1f+k;
+  if[1f=n; :$[isSF;neg exp b*.special._log1p_one neg p;.dist._geom_cdf[p;b]]];
+  / A fair trial gives an exact dyadic CDF while the counts fit in 53 bits.
+  if[0f=p-0.5;
+    if[0f=n-b; :$[isSF;-0.5;0.5]];
+    if[(53>=n+k) and 0f=n-floor n;
+      trials:`long$n+k;
+      row:trials {(0,x)+x,0}/ enlist 1;
+      c:(sum (`long$b)#row)%sum row;
+      :$[isSF;c-1f;c]]];
+  if[1024f<n&b; :$[isSF;-1f;1f]*.dist._large_beta[n;b;p;isSF]];
+  if[1e6<n|b;
+    tail:$[n<b;.dist._beta_skew[n;b;p;isSF];.dist._beta_skew[b;n;1f-p;not isSF]];
+    :$[isSF;neg tail;tail]];
+  $[isSF;neg .special.betainc_xy[1f-p;p;b;n];.special.betainc[p;n;b]]
+ };
+.dist.dnbinom:{[k;n;p]
+  (n;p):.dist._nb_params[n;p];
+  .dist._disc_eval[.dist._nb_mass[n;p;];k;1b]
+ };
+.dist.pnbinom:{[k;n;p]
+  (n;p):.dist._nb_params[n;p];
+  .dist._disc_eval[.dist._nb_tail[n;p;;0b];k;0b]
+ };
+.dist.qnbinom:{[u;n;p]
+  (n;p):.dist._nb_params[n;p];
+  hi:$[0f=1f-p;0;0W];
+  .dist._quantiles[.dist._disc_quant[.dist._nb_tail[n;p;;];0;hi;];u;1b]
+ };
+.dist.rnbinom:{[num;n;p] .dist.qnbinom[.dist._uniform num;n;p]};
+
+.dist._hyper_params:{[M;n;N]
+  .dist.validate[all .opt._is_fin_int each (M;n;N);"M, n and N must be finite integers"];
+  (M;n;N):`long$(M;n;N);
+  .dist.validate[(M>0) and (n within 0,M) and N within 0,M;"M must be positive with n and N in [0,M]"];
+  (M;n;N;0|N-M-n;n&N)
+ };
+
+.dist._hyper_mass:{[h;k]
+  (M;n;N;lo;hi):h;
+  if[(k<lo) or k>hi; :0f];
+  if[lo=hi; :1f];
+  / Conditioning independent binomials on their total avoids subtracting
+  / three large log binomial coefficients at a large population size.
+  if[10000<M;
+    if[N>M div 2; N:M-N; k:n-k];
+    p:N%M;
+    :(.dist.dbinom[k;n;p]*.dist.dbinom[N-k;M-n;p])%.dist.dbinom[N;M;p]];
+  exp .special.lchoose[n;k]+.special.lchoose[M-n;N-k]-.special.lchoose[M;N]
+ };
+
+.dist._hyper_tail:{[h;k;isSF]
+  (M;n;N;lo;hi):h;
+  if[k<lo; :$[isSF;-1f;0f]];
+  if[k>=hi; :$[isSF;0f;1f]];
+  / Reflection about the midpoint pairs equal masses in a balanced population
+  / or half sample. An odd support span puts the midpoint between two jumps.
+  if[((n=M-n) or N=M-N) and (1=(hi-lo) mod 2) and (k-lo)=(hi-lo) div 2;
+    :$[isSF;-0.5;0.5]];
+  fromRight:k>=n*N%M;
+  i:`long$k+fromRight;
+  term:.dist._hyper_mass[h;i];
+  area:term;
+  / Sum away from the mode using adjacent mass ratios.
+  while[(i<>$[fromRight;hi;lo]) and term>1e-16*area;
+    rest:(M-n)-N-i;
+    term*:$[fromRight;((n-i)%(i+1))*(N-i)%rest+1;(i%(n-i)+1)*rest%(N-i)+1];
+    area+:term;
+    i+:$[fromRight;1;-1]];
+  $[fromRight;$[isSF;neg area;1f-area];$[isSF;area-1f;area]]
+ };
+.dist.dhyper:{[k;M;n;N]
+  .dist._disc_eval[.dist._hyper_mass[.dist._hyper_params[M;n;N];];k;1b]
+ };
+.dist.phyper:{[k;M;n;N]
+  .dist._disc_eval[.dist._hyper_tail[.dist._hyper_params[M;n;N];;0b];k;0b]
+ };
+.dist.qhyper:{[u;M;n;N]
+  h:.dist._hyper_params[M;n;N];
+  .dist._quantiles[.dist._disc_quant[.dist._hyper_tail[h;;];h 3;h 4;];u;1b]
+ };
+.dist.rhyper:{[num;M;n;N] .dist.qhyper[.dist._uniform num;M;n;N]};
+
+/ Limiting two-sided Kolmogorov probabilities. At the switch the first
+/ omitted term of either series is below 1e-40.
+.dist._kolm:{[isSF;x]
+  if[null x; :0n];
+  x:.special._to_float x;
+  if[x<0.04; :$[isSF;1f;0f]];
+  if[x<1.18;
+    a:.special.PI%x;
+    prob:((sqrt 2f*.special.PI)%x)*sum exp (-0.125*a*a)*1 9 25 49 81;
+    :$[isSF;1f-prob;prob]];
+  tail:2f*sum 1 -1 1 -1 1*exp (-2f*x*x)*1 4 9 16 25;
+  $[isSF;tail;1f-tail]
+ };
+.dist.pkolmogorov:{[x] .special._unary_num[.dist._kolm[0b;];x;"x must be numeric"]};
+.dist.skolmogorov:{[x] .special._unary_num[.dist._kolm[1b;];x;"x must be numeric"]};
+
+.dist._tail_root:{[prob;p]
+  hi:4f;
+  isSF:p>0.5;
+  target:$[isSF;1f-p;p];
+  f:{[prob;isSF;target;x]
+    ans:prob[isSF;x];
+    $[isSF;target-ans;ans-target]
+   }[prob;isSF;target;];
+  while[f[hi]<0f;
+    hi*:2f;
+    if[0w=hi; :0w]];
+  res:.opt.brent[f;0f;hi;()!()];
+  .dist.validate[res`converged;"quantile did not converge"];
+  res`x
+ };
+.dist.qkolmogorov:{[p] .dist._quantiles[.dist._tail_root[.dist._kolm;];p;0b]};
+
+/ Studentized range. Condition on the largest of r independent standard
+/ normals, then average over the independent chi scale for finite v.
+.dist._panels:{[lo;hi;step]
+  n:1|ceiling (hi-lo)%step;
+  d:(hi-lo)%n;
+  (x;w):.dist._gl32[0f;d];
+  (raze (lo+d*til n)+\:x;(32*n)#w)
+ };
+
+.dist._range_params:{[r;v]
+  .dist.validate[.opt._is_fin_int r;"r must be a finite integer"];
+  .dist.validate[r>=2;"r must be at least two"];
+  .dist.validate[.opt._is_num_atom v;"v must be numeric"];
+  v:.special._to_float v;
+  .dist.validate[v>0f;"v must be positive"];
+  (z;w):.dist._panels[-12f;12f;$[r>1000;1f;r>15;2f;4f]];
+  cdf:.dist.pnorm[z;0;1];
+  sf:.dist.pnorm[neg z;0;1];
+  w*:r*.dist.dnorm[z;0;1]*exp (r-1)*.special._log1p each neg sf;
+  idx:where w>0f;
+  w:w idx;
+  (v;(r-1;z idx;cdf idx;w%sum w))
+ };
+
+.dist._range_power:{[y;m]
+  / Evaluate log(1-y) before multiplication by a large group count.
+  exp m*?[y<1e-4;(neg y)*1f+y*0.5+y*((1f%3f)+0.25*y);log 1f-y]
+ };
+
+/ In the lower tail the interval probability peaks sharply at z=t/2.
+/ Scale by its log curvature and pair nodes on either side of the peak.
+.dist._range_lower:{[h;m;outside]
+  if[1f<=outside; :0f];
+  scale:1f%sqrt 1f+(2f*m*h*.dist.dnorm[h;0;1])%1f-outside;
+  (u;w):.dist._gl32[0f;12f*scale];
+  y:1f&.dist.pnorm[u-h;0;1]+.dist.pnorm[neg u+h;0;1];
+  density:.dist.dnorm[h+u;0;1]+.dist.dnorm[h-u;0;1];
+  (m+1)*sum w*density*.dist._range_power[y;m]
+ };
+
+/ Given the maximum z, the other r-1 values independently fall within
+/ distance t with probability 1 - Phi(z-t)/Phi(z).
+.dist._range_inner:{[grid;isSF;t]
+  / Even the union bound over all pairs underflows at t=60.
+  if[t>=60f; :$[isSF;0f;1f]];
+  (m;z;cdf;w):grid;
+  if[isSF and m=1; :.special._erfc_scalar 0.5*t];
+  / A distant pair concentrates around opposite endpoints +/- t/2.
+  if[isSF and t>12f;
+    h:0.5*t;
+    (z;w):.dist._panels[h-10f;h+10f;$[m>1000;1f;2f]];
+    cdf:.dist.pnorm[z;0;1];
+    w*:(m+1)*.dist.dnorm[z;0;1]*.dist._range_power[.dist.pnorm[neg z;0;1];m]];
+  if[(not isSF) and m>15;
+    outside:2f*.dist.pnorm[neg 0.5*t;0;1];
+    if[16f<m*outside; :.dist._range_lower[0.5*t;m;outside]]];
+  y:1f&(0.5*.special._erfc_scalar each (t-z)%.special._SQRT2)%cdf;
+  a:.dist._range_power[y;m];
+  if[not isSF; :sum w*a];
+  / Keep the leading terms when 1-(1-y)^m would lose the entire tail.
+  small:(m*y)*1f-((m-1)*y)*0.5-((m-2)*y)%6f;
+  sum w*?[(m*y)<1e-4;small;1f-a]
+ };
+
+/ The chi density at sqrt(v) tends to 1/sqrt(pi). Stirling's correction
+/ keeps the normalising constant accurate without differencing large logs.
+.dist._chi_peak:{[v]
+  if[v>128f; :(exp neg .dist._stirlerr 0.5*v)%sqrt .special.PI];
+  a:0.5*v;
+  exp ((1f-a)*log 2f)+((a-0.5)*log v)-a+.special.lgamma a
+ };
+
+/ On the first panel, s=b*u^(8/v) removes the singularity at zero.
+/ As v shrinks the mass concentrates near u=1, so halve the last panel.
+.dist._chi_origin:{[b;v;root]
+  n:1|2+ceiling neg (log v)%log 2f;
+  cuts:(1f-0.5 xexp til n),1f;
+  panels:.dist._gl32'[-1 _ cuts;1 _ cuts];
+  u:raze panels[;0];
+  a:8f%v;
+  w:(raze panels[;1])*b*a*((b%root) xexp v-1f)*u xexp 7f;
+  (b*u xexp a;w)
+ };
+
+.dist._range_mix:{[v;grid;q;isSF]
+  root:sqrt v;
+  step:5f&6f*root%q;
+  / If the conditional SF underflows inside the chi grid, integrate the
+  / SF even for a CDF request.
+  fromRight:isSF or q>60f*root%root+10f;
+  if[v<=100f;
+    hi:(root+10f)&60f*root%q;
+    (s;w):.dist._panels[0f;hi;step];
+    w*:(s%root) xexp v-1f;
+    if[(v<8f) and not .opt._is_fin_int v;
+      (s0;w0):.dist._chi_origin[hi%count[s] div 32;v;root];
+      s:s0,32 _ s;
+      w:w0,32 _ w];
+    w*:exp 0.5*v-s*s;
+    t:q*s%root];
+  if[v>100f;
+    hi:10f&root*(-1f)+60f%q;
+    / The pair tail exp(-t^2/4) shifts the chi peak toward zero.
+    shift:root*((1f%sqrt 1f+0.5*(q%root) xexp 2)-1f);
+    lo:(neg root)|shift-10f;
+    if[hi<=lo; :$[isSF;0f;1f]];
+    (d;w):.dist._panels[lo;hi;step];
+    u:d%root;
+    w*:exp ((v-1f)*.dist._log1pmx each u)-u+0.5*d*d;
+    t:q*1f+u];
+  prob:.dist._chi_peak[v]*sum w*.dist._range_inner[grid;fromRight;] each t;
+  prob:0f|1f&prob;
+  $[isSF=fromRight;prob;1f-prob]
+ };
+
+.dist._range_prob:{[params;isSF;q]
+  if[null q; :0n];
+  q:.special._to_float q;
+  if[q<=0f; :$[isSF;1f;0f]];
+  if[q=0w; :$[isSF;0f;1f]];
+  (v;grid):params;
+  $[v=0w;0f|1f&.dist._range_inner[grid;isSF;q];.dist._range_mix[v;grid;q;isSF]]
+ };
+.dist.ptukey:{[q;r;v]
+  .special._unary_num[.dist._range_prob[.dist._range_params[r;v];0b;];q;"q must be numeric"]
+ };
+.dist.psturng:{[q;r;v]
+  .special._unary_num[.dist._range_prob[.dist._range_params[r;v];1b;];q;"q must be numeric"]
+ };
+.dist.qsturng:{[p;r;v]
+  prob:.dist._range_prob[.dist._range_params[r;v];;];
+  .dist._quantiles[.dist._tail_root[prob;];p;0b]
+ };

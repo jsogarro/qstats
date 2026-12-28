@@ -1,6 +1,6 @@
 # qstats API Reference
 
-Complete public-function index for qstats. **224 functions across 10 namespaces.**
+Complete public-function index for qstats. **242 functions across 10 namespaces.**
 
 Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests — see [Numerical Accuracy](../README.md#numerical-accuracy) for per-class tolerances.
 
@@ -99,6 +99,57 @@ These seven families return a float for a scalar and a float vector for a vector
 .dist.rgumbel[3;0;1]
 ```
 
+### Negative binomial, geometric and hypergeometric
+
+| Distribution | Probability mass and CDF | Quantile | Random draws |
+|---|---|---|---|
+| Negative binomial | `dnbinom[k;n;p]`, `pnbinom[k;n;p]` | `qnbinom[u;n;p]` | `rnbinom[num;n;p]` |
+| Geometric | `dgeom[k;p]`, `pgeom[k;p]` | `qgeom[u;p]` | `rgeom[num;p]` |
+| Hypergeometric | `dhyper[k;M;n;N]`, `phyper[k;M;n;N]` | `qhyper[u;M;n;N]` | `rhyper[num;M;n;N]` |
+
+The negative binomial counts failures before `n` successes, starting at zero. Its shape `n` can be any positive finite real number. The geometric counts trials through the first success, starting at one. Both take a success probability `0 < p ≤ 1`. The hypergeometric counts successes in `N` draws without replacement from `M` items containing `n` successes. These three parameters are finite integers with `M > 0` and `0 ≤ n,N ≤ M`.
+
+For a numeric scalar or vector `k`, the PMF and CDF return floats of the same shape. The PMF is zero off the integer support. The CDF includes all outcomes up to and including `k`. Quantiles return longs for scalar or vector probabilities `u ∈ [0,1]`. They select the first support point whose CDF reaches `u`, with the lower endpoint at zero probability and `0W` at probability one for unbounded support. Random draws form a long vector of length `num`, a nonnegative int or long. Invalid arguments signal `invalid_arg`.
+
+```q
+.dist.dnbinom[0 1 2;2;0.5]
+.dist.pnbinom[1;2;0.5]
+.dist.qnbinom[0.25 0.5 0.6875;2;0.5]
+.dist.rnbinom[3;2;0.5]
+.dist.dgeom[1 2 3;0.5]
+.dist.pgeom[2;0.5]
+.dist.qgeom[0.5 0.75;0.5]
+.dist.rgeom[3;0.5]
+.dist.dhyper[4 5 6;40;13;18]
+.dist.phyper[5;40;13;18]
+.dist.qhyper[0.5;40;13;18]
+.dist.rhyper[3;40;13;18]
+```
+
+### Kolmogorov and Studentized range
+
+| Function | Result |
+|---|---|
+| `pkolmogorov[x]` | CDF of the limiting two-sided Kolmogorov statistic |
+| `skolmogorov[x]` | Upper-tail probability, evaluated directly for large `x` |
+| `qkolmogorov[p]` | Lower-tail quantile |
+| `ptukey[q;r;v]` | Studentized range CDF at `q` |
+| `psturng[q;r;v]` | Upper-tail probability of exceeding `q` |
+| `qsturng[p;r;v]` | Studentized range quantile at cumulative probability `p` |
+
+These functions return a float for a numeric scalar and a float vector for a numeric vector. Both quantiles require `0 < p < 1` and use Brent's method. The range takes an integer group count `r ≥ 2` and positive degrees of freedom `v`. Positive infinity (`0w`, `0W`, `0Wi` or `0Wh`) gives the known-scale limit. Invalid inputs signal `invalid_arg`.
+
+The range uses 32-point Gauss–Legendre quadrature over the normal maximum and, for finite `v`, the independent chi scale. The reference is SciPy's `studentized_range`. The statsmodels 0.14.6 `libqsturng` approximation clamps upper tails to [0.001, 0.9]. Here `psturng[3.5;4;20]` returns 0.09495845 (approximately 0.09493009 in `libqsturng`) and `qsturng[0.95;3;3]` returns 5.90959845 (approximately 5.90375797 in `libqsturng`).
+
+```q
+.dist.pkolmogorov 0.5 1
+.dist.skolmogorov 2
+.dist.qkolmogorov 0.95
+.dist.ptukey[3.5;4;20]
+.dist.psturng[3.5;4;20]
+.dist.qsturng[0.95;3;3]
+```
+
 ### Multivariate normal
 
 | Function | Signature | Result |
@@ -126,7 +177,7 @@ sigma:(2 0.7;0.7 1)
 - `qnorm` computes the normal quantile via `.special.erfcinv` (Acklam initial guess refined by Halley / log-`erfcx` steps, matching `scipy.stats.norm.ppf` within `1e-12` relative error across `(0, 1)` including extreme tails down to `1e-300`); validates numeric scalar or 1-D numeric vector `p` with elements strictly in `(0, 1)`, finite scalar `mu`, and finite positive scalar `sigma` (raising `'invalid_arg` otherwise), and returns `` `float$() `` on empty input.
 - `qbinom`, `qpois` use binary search on the CDF.
 - `rnorm` uses Box-Muller; `rgamma` uses Marsaglia-Tsang (2000) with cancellation-free acceptance and direct Wilson-Hilferty expansion for `alpha ≥ 1e15`; `rchisq` fast-paths `df = 1` (squared normals) and `df = 2` (`rexp[n; 0.5]`) and otherwise draws from `rgamma[n; df/2; 0.5]` (supporting any finite `df > 0`, inherited by `rt` and `rf`, with log-space draws for `df < 2` to avoid underflow); `rbinom` is sum-of-Bernoullis; `rpois` implements Knuth's algorithm in log space (`O(λ)` per draw).
-- **Domains:** `d*`, `p*`, and `q*` accept scalar or vector inputs (`x`/`k`/`p`). Quantiles require `p ∈ (0, 1)` except `qexp` (`p ∈ [0, 1)`) and `qunif`, `qbinom`, `qpois` (`p ∈ [0, 1]`); `r*` requires integer count `n ≥ 0`. Out-of-range parameters raise `'invalid_arg`.
+- The first argument of `d*`, `p*` and `q*` can be a scalar or vector. Quantiles require probabilities strictly between zero and one. `qexp` also accepts zero, and `qunif`, `qbinom`, `qpois`, `qnbinom`, `qgeom` and `qhyper` accept both endpoints. Random generators require a nonnegative integer count. Out-of-range parameters raise `'invalid_arg`.
 
 ---
 

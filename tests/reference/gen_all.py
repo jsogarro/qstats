@@ -2724,6 +2724,43 @@ def gen_substrate_cont():
     sys.stdout.write("  substrate_cont.json: special functions, continuous distributions, MVN\n")
 
 
+def gen_substrate_disc_test():
+    p = np.array([1e-8, 0.001, 0.05, 0.25, 0.5, 0.75, 0.95, 0.999, 1 - 1e-8])
+    k = [-2, 0, 0.5, 1, 2, 3.7, 4, 7, 10, 20, 50, 100]
+    discrete = {}
+    for name, args, grid, rv in (
+        ("nbinom", [2.5, 0.35], k, st.nbinom(2.5, 0.35)),
+        ("nbinomLarge", [150, 0.04], [0, 1000, 3000, 3600, 4000, 6000], st.nbinom(150, 0.04)),
+        ("geom", [0.3], k, st.geom(0.3)),
+        ("hyper", [40, 13, 18], k, st.hypergeom(40, 13, 18)),
+        ("hyperShift", [30, 25, 23], [17, 18, 18.5, 19, 20, 22, 23, 24], st.hypergeom(30, 25, 23)),
+    ):
+        discrete[name] = {
+            "args": args, "k": grid, "pmf": rv.pmf(grid).tolist(),
+            "cdf": rv.cdf(np.floor(grid)).tolist(),
+            "quantile": rv.ppf(p).tolist(),
+        }
+    x = [-1, 0, 0.05, 0.1, 0.2, 0.5, 0.8, 1, 1.179999, 1.18, 1.180001, 1.5, 2, 4, 8, 15]
+    kp = np.r_[1e-100, p, 1 - 1e-12]
+    kolmogorov = {
+        "x": x, "cdf": st.kstwobign.cdf(x).tolist(), "sf": st.kstwobign.sf(x).tolist(),
+        "p": kp.tolist(), "quantile": st.kstwobign.ppf(kp).tolist(),
+    }
+    ranges = {}
+    for r, v, prob in ((2, 1, 0.95), (3, 3, 0.95), (4, 20, 0.5), (10, 1000, 0.99),
+                       (50, 12, 0.025), (5, np.inf, 0.999), (100, np.inf, 0.9)):
+        rv = st.studentized_range(r, v)
+        q = [0.1, 1, 2, 3.5, 5, 8, 12]
+        ranges[f"r{r}"] = {
+            "r": r, "v": None if np.isinf(v) else v, "q": q, "cdf": rv.cdf(q).tolist(),
+            "sf": rv.sf(q).tolist(), "p": prob, "quantile": float(rv.ppf(prob)),
+        }
+    _write_json("substrate_disc_test.json", {
+        "discrete": discrete, "p": p.tolist(), "kolmogorov": kolmogorov, "ranges": ranges,
+    })
+    sys.stdout.write("  substrate_disc_test.json: discrete, Kolmogorov, Studentized range\n")
+
+
 if __name__ == "__main__":
     print("Generating qstats reference values...")
     with tempfile.TemporaryDirectory(dir=OUT_DIR) as tmp:
@@ -2746,6 +2783,7 @@ if __name__ == "__main__":
             gen_model_helpers()
             gen_mle()
             gen_substrate_cont()
+            gen_substrate_disc_test()
         finally:
             _ACTIVE_DIR = OUT_DIR
         for staged in sorted(stage.glob("*.json")):
