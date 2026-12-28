@@ -880,17 +880,18 @@
         if[0<count gn;
           small:1b;
           ls:(1b;1f;xn;fn;gn)]]];
-    if[not small; ls:.opt._armijo_ls[ctx;xv;fx;dv;gd;1f]];
-    if[(not ls 0) and is_nw;
-      ls:.opt._armijo_ls[ctx;xv;fx;neg gx;neg sum gx*gx;1f%1f|.la._norm2 gx]];
-    if[not ls 0;
-      :`x`fval`converged`iterations`message`gopt!(xv;fx;0b;it;"line search failed to find descent step";gx)];
-    step:max abs (ls 2)-xv;
+    if[not small;
+      ls:.opt._armijo_ls[ctx;xv;fx;dv;gd;1f];
+      if[(not ls 0) and is_nw;
+        ls:.opt._armijo_ls[ctx;xv;fx;neg gx;neg sum gx*gx;1f%1f|.la._norm2 gx]];
+      if[not ls 0;
+        :`x`fval`converged`iterations`message`gopt!(xv;fx;0b;it;"line search failed to find descent step";gx)];
+      small:(.opt._le[1e-4;ls 1]) and .opt._le[max abs (ls 2)-xv;tol]];
     xv:ls 2; fx:ls 3; gx:ls 4;
     it+:1;
     if[not cb~(::); cb xv];
-    small:small or (.opt._le[1e-4;ls 1]) and .opt._le[step;tol];
-    if[(it<maxit) and (.opt._le[max abs gx;gtol]) or (0f=gtol) and small;
+    done:(.opt._le[max abs gx;gtol]) or (0f=gtol) and small;
+    if[(it<maxit) and done;
       :`x`fval`converged`iterations`message`gopt!(xv;fx;1b;it;"converged";gx)]];
   `x`fval`converged`iterations`message`gopt!(xv;fx;0b;maxit;"maximum iterations reached";gx)
  };
