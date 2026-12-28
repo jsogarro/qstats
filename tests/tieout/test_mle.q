@@ -42,9 +42,10 @@ mleRef:.j.k raze read0 `:tests/reference/mle.json;
 
 nbY:`float$mleRef[`negbin;`y]; nbX:`float$/:mleRef[`negbin;`X];
 nbc:mleRef`negbin;
-nbo:`method`loglikeobs`k_constant`gtol`names!(`bfgs;.tst._mle_nb[nbY;nbX;];1;1e-8;`b0`b1`b2`lnalpha);
+nbo:`method`loglikeobs`k_constant`k_extra`gtol`names!(`bfgs;.tst._mle_nb[nbY;nbX;];1;1;1e-8;`b0`b1`b2`lnalpha);
 nbr:.mle.fit[(::);`float$nbc`x0;nbo];
 .tst._mle_check["negbin";nbr;nbc;1e-5];
+.tst.assert_equal["negbin excludes dispersion from model df";nbr `df_model`df_resid;2 76f];
 .tst.assert_equal["negbin names";nbr`names;`b0`b1`b2`lnalpha];
 .tst.assert_approx["negbin covjac";nbr`covjac;nbc`covjac;1e-5];
 .tst.assert_approx["negbin bsejac";nbr`bsejac;nbc`bsejac;1e-5];

@@ -2609,7 +2609,7 @@ def _mle_summary(fit, k_constant):
     return {
         "params": fit.params.tolist(), "bse": fit.bse.tolist(), "tvalues": fit.tvalues.tolist(),
         "pvalues": fit.pvalues.tolist(), "cov_params": np.asarray(fit.cov_params()).tolist(),
-        "nobs": nobs, "df_model": k - k_constant, "df_resid": float(nobs - k),
+        "nobs": nobs, "df_model": int(fit.df_model), "df_resid": float(fit.df_resid),
         "llf": llf, "aic": ic[0], "bic": ic[1], "hqic": ic[2], "aicc": ic[3],
         "hessv": np.asarray(fit.hessv).tolist(), "ci": np.asarray(fit.conf_int()).tolist(),
         "converged": bool(fit.mle_retvals["converged"]),

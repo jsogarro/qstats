@@ -6,7 +6,7 @@
  };
 
 .mle._METHODS:`newton`nm`bfgs`lbfgs`cg`ncg`powell;
-.mle._DEFS:`method`maxiter`score`hess`loglikeobs`nobs`df_model`k_constant`names`cov_type`gtol`xtol`ftol!(`nm;500;(::);(::);(::);0n;0n;0;(::);`nonrobust;1e-5;1e-4;1e-4);
+.mle._DEFS:`method`maxiter`score`hess`loglikeobs`nobs`df_model`k_constant`k_extra`names`cov_type`gtol`xtol`ftol!(`nm;500;(::);(::);(::);0n;0n;0;0;(::);`nonrobust;1e-5;1e-4;1e-4);
 .mle._DESC:`nonrobust`oim`opg`sandwich!(
   "Standard errors from the inverse of the negative Hessian of the log-likelihood";
   "Standard errors from the inverse of the negative Hessian of the log-likelihood";
@@ -79,7 +79,7 @@
 / @desc Maximum likelihood fit of a user log-likelihood (GenericLikelihoodModel.fit)
 / @param loglike:fn — loglike[params] returns the log-likelihood; (::) when loglikeobs is given
 / @param x0:float[] — start parameters
-/ @param opts:dict — method (`nm), maxiter (500), score, hess, loglikeobs, nobs, df_model, k_constant (0), names, cov_type (`nonrobust), gtol, xtol, ftol
+/ @param opts:dict — method (`nm), maxiter (500), score, hess, loglikeobs, nobs, df_model, k_constant (0), k_extra (0), names, cov_type (`nonrobust), gtol, xtol, ftol
 / @return dict — the standard results dictionary plus hqic, aicc, use_t, k_constant, hessv, cov_type, cov_kwds, mle_retvals, mle_settings
 .mle.fit:{[loglike;x0;opts]
   o:.la._parse_opts[opts;.mle._DEFS];
@@ -103,7 +103,10 @@
     if[not .opt._is_missing o`nobs;lg x]];
   ll:$[loglike~(::);{[g;p] sum g p}[lg;];loglike];
   kc:.mle._count[o`k_constant;"k_constant";0];
-  dm:$[.opt._is_missing o`df_model;k-kc;.mle._count[o`df_model;"df_model";0]];
+  ke:.mle._count[o`k_extra;"k_extra";0];
+  .mle.validate[ke<=k;"k_extra exceeds parameter count"];
+  dm:$[.opt._is_missing o`df_model;k-kc+ke;.mle._count[o`df_model;"df_model";0]];
+  df:dm+kc+ke;
   nm:o`names;
   nm:$[nm~(::);`$"par",/:string til k;(),nm];
   .mle.validate[(11h=type nm) and k=count nm;"names must be one symbol per parameter"];
@@ -127,8 +130,8 @@
     if[ct=`sandwich;cv:ch]];
   se:.mle._bse[cv;$[ct=`opg;missingJ;missing]];
   tv:xo%se;
-  ic:.model.ic[llf;n;dm+kc];
-  res:`params`bse`tvalues`pvalues`cov_params`nobs`df_model`df_resid`llf`aic`bic`scale`fittedvalues`resid`converged`method`names!(xo;se;tv;2f*.dist.pnorm[neg abs tv;0f;1f];cv;n;`float$dm;`float$n-dm+kc;llf;ic`aic;ic`bic;1f;();();r`converged;m;nm);
+  ic:.model.ic[llf;n;df];
+  res:`params`bse`tvalues`pvalues`cov_params`nobs`df_model`df_resid`llf`aic`bic`scale`fittedvalues`resid`converged`method`names!(xo;se;tv;2f*.dist.pnorm[neg abs tv;0f;1f];cv;n;`float$dm;`float$n-df;llf;ic`aic;ic`bic;1f;();();r`converged;m;nm);
   res,:`hqic`aicc`use_t`k_constant`hessv`cov_type`cov_kwds`mle_retvals`mle_settings!(ic`hqic;ic`aicc;0b;kc;hv;ct;enlist[`description]!enlist .mle._DESC ct;r;(`optimizer`start_params!(m;x)),ro);
   if[not lg~(::);
     res,:`covjac`bsejac`covjhj`bsejhj!(cj;.mle._bse[cj;missingJ];ch;.mle._bse[ch;missing])];

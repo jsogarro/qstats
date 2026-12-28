@@ -427,14 +427,15 @@ The optimiser minimises `−loglike / nobs`, as statsmodels does, so `gtol`, `xt
 | `hess` | `(::)` | `hess[params]`: `p × p` Hessian of `loglike` |
 | `loglikeobs` | `(::)` | `loglikeobs[params]` returns a finite vector of length `nobs` at every evaluation. Enables `` `opg `` and `` `sandwich `` covariances and the `covjac`/`covjhj` results |
 | `nobs` | `0n` | Number of observations. Defaults to `count loglikeobs[x0]` when available and is required otherwise |
-| `df_model` | `0n` | Model degrees of freedom. Default is `p − k_constant` |
+| `df_model` | `0n` | Model degrees of freedom. Default is `p − k_constant − k_extra` |
+| `k_extra` | `0` | Fitted parameters outside the regression design, such as negative-binomial dispersion |
 | `k_constant` | `0` | Number of constants in the model, a nonnegative integer |
 | `names` | `(::)` | Symbol vector with one name per parameter. Default `` `par0`par1… `` |
 | `cov_type` | `` `nonrobust `` | `` `nonrobust ``, `` `oim `` (both `cov_oim`), `` `opg `` or `` `sandwich `` |
 | `gtol` | `1e-5` | Gradient tolerance for `` `bfgs `` and `` `cg ``; `pgtol` for `` `lbfgs `` |
 | `xtol`, `ftol` | `1e-4` | Parameter and function tolerances for `` `nm `` and `` `powell `` |
 
-`` `newton `` and `` `ncg `` use the `.opt` tolerances. `df_resid` is `nobs − df_model − k_constant` and the information criteria use `df_model + k_constant` parameters. Inference is normal: `use_t` is `0b`, so `.model.summary`, `.model.conf_int`, `.model.t_test` and `.model.wald_test` accept the result directly.
+`` `newton `` and `` `ncg `` use the `.opt` tolerances. The information criteria use `df_model + k_constant + k_extra` parameters. Subtracting this count from `nobs` gives `df_resid`. Inference is normal: `use_t` is `0b`, so `.model.summary`, `.model.conf_int`, `.model.t_test` and `.model.wald_test` accept the result directly.
 
 The result holds the 17 standard keys `` `params`bse`tvalues`pvalues`cov_params`nobs`df_model`df_resid`llf`aic`bic`scale`fittedvalues`resid`converged`method`names `` with `scale` `1f` and empty `fittedvalues` and `resid`, plus:
 

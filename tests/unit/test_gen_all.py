@@ -60,6 +60,16 @@ def _load_gen_all():
 gen_all = _load_gen_all()
 
 
+class TestMleReference(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.fixture = json.loads(GEN_ALL_PATH.with_name("mle.json").read_text())
+
+    def test_negbin_degrees_of_freedom(self):
+        fit = self.fixture["negbin"]
+        self.assertEqual((fit["df_model"], fit["df_resid"]), (2, 76))
+
+
 class TestRejectNanAndWriteJson(unittest.TestCase):
     def test_rejects_python_nan(self):
         with self.assertRaisesRegex(ValueError, r"NaN not allowed.*a\.b\[1\]"):
