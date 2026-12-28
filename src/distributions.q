@@ -1619,6 +1619,9 @@
 
 / Both inversions solve against the smaller tail to preserve 1-p.
 .dist._nc_root:{[family;df;fixed;quant;p]
+  / The rounded public CDF can differ from one minus the survival tail.
+  bounded:(not quant) and family<>`nct;
+  if[bounded; if[.opt._le[.dist._nc_prob[family;df;0f;0b;fixed];p]; :0f]];
   isSF:p>0.5;
   target:$[isSF;1f-p;p];
   prob:$[quant;.dist._nc_prob[family;df;fixed;isSF;];.dist._nc_prob[family;df;;isSF;fixed]];
@@ -1627,10 +1630,7 @@
     $[isSF;target-tail;tail-target]
    }[prob;isSF;target;];
   opts:`increasing`xtol!(quant;1e-12);
-  if[family<>`nct;
-    / Nonnegative noncentralities cannot raise the CDF above its central value.
-    if[not quant; if[0f>=f 0f; :0f]];
-    opts[`low]:0f];
+  if[family<>`nct; opts[`low]:0f];
   .opt.brentq_expanding[f;opts]
  };
 
