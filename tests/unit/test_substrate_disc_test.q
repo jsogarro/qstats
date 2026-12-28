@@ -11,6 +11,11 @@
 .tst.assert_approx["nbinom lower tail";.dist.pnbinom[7214;10000;0.5]%1.0005743851026997e-100;1f;1e-10];
 .tst.assert_approx["nbinom large PMF";.dist.dnbinom[1000000;1000000;0.5];0.0002820947565120314;1e-10];
 .tst.assert_approx["nbinom small p";.dist.pnbinom[999999999999;1;1e-12];0.6321205588287423;1e-10];
+/ 80-digit mpmath regularized beta at the binary64 success probabilities.
+nbWide:.dist.pnbinom[3999999999999997+til 8;2;1e-15];
+.tst.assert_approx["nbinom tiny p asymmetric CDF";nbWide;8#0.9084218055563294;1e-10];
+.tst.assert["nbinom tiny p monotone";all 0f<=1 _ deltas nbWide];
+.tst.assert_approx["nbinom large n asymmetric CDF";.dist.pnbinom[90;1e12;0.9999999999];0.17138491191082055;1e-10];
 .tst.assert_approx["nbinom finite long median";.dist.qnbinom[0.5;1;1e-19]%1e19;0.6931471805599453;1e-14];
 .tst.assert_equal["nbinom median beyond long";.dist.qnbinom[0.5;1;1e-20];0W];
 .tst.assert_equal["geom certain success";.dist.dgeom[0 1 2;1];0 1 0f];

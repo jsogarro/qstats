@@ -1188,6 +1188,21 @@
   exp lp
  };
 
+/ When b is huge the reflected continued fraction subtracts nearly equal
+/ numbers. Integrate the upper tail in s=b*x, where its width stays finite.
+.dist._beta_skew:{[a;b;x;isSF]
+  start:b*x;
+  if[start<=a+1f;
+    c:.special._betainc_side[x;1f-x;a;b];
+    :$[isSF;1f-c;c]];
+  if[start>3500f; :$[isSF;0f;1f]];
+  (s;w):.dist._panels[start;start+48f+12f*sqrt a;4f+sqrt a];
+  norm:((.special._lgamma_diff[b;a]-a*log b)-.special.lgamma a);
+  lp:norm+((a-1f)*log s)+(b-1f)*.special._log1p each neg s%b;
+  sf:sum w*exp lp;
+  $[isSF;sf;1f-sf]
+ };
+
 / Return -SF for upper-tail comparisons so both branches increase with k.
 .dist._nb_tail:{[n;p;k;isSF]
   if[k<0; :$[isSF;-1f;0f]];
@@ -1203,6 +1218,9 @@
       c:(sum (`long$b)#row)%sum row;
       :$[isSF;c-1f;c]]];
   if[1024f<n&b; :$[isSF;-1f;1f]*.dist._large_beta[n;b;p;isSF]];
+  if[1e6<n|b;
+    tail:$[n<b;.dist._beta_skew[n;b;p;isSF];.dist._beta_skew[b;n;1f-p;not isSF]];
+    :$[isSF;neg tail;tail]];
   $[isSF;neg .special.betainc_xy[1f-p;p;b;n];.special.betainc[p;n;b]]
  };
 .dist.dnbinom:{[k;n;p]
