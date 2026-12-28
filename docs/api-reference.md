@@ -1,6 +1,6 @@
 # qstats API Reference
 
-Complete public-function index for qstats. **184 functions across 10 namespaces.**
+Complete public-function index for qstats. **224 functions across 10 namespaces.**
 
 Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests — see [Numerical Accuracy](../README.md#numerical-accuracy) for per-class tolerances.
 
@@ -21,12 +21,23 @@ Source: `src/special.q`
 | `erfc` | `[x]` | Complementary error function `erfc(x) = 1 − erf(x)` (numeric scalar or 1-D numeric vector) sharing the Cody (1969) rational Chebyshev core with `.dist.pnorm`; maps `+0w` and positive integer infinities (`0W`/`0Wi`/`0Wh`) to `0f`, `-0w` and negative integer infinities to `2f`, propagates `0n`, and returns `` `float$() `` on empty input |
 | `erfinv` | `[y]` | Inverse error function `erfinv(y)` for `y ∈ [-1, 1]` (numeric scalar or 1-D numeric vector) via Acklam initial guess refined by Halley / log-`erfcx` steps; returns `±0w` at `±1f`, propagates `0n`, returns `` `float$() `` on empty input, and raises `'invalid_arg` on infinities or values outside `[-1, 1]` |
 | `erfcinv` | `[y]` | Inverse complementary error function `erfcinv(y)` for `y ∈ [0, 2]` (numeric scalar or 1-D numeric vector) via Acklam initial guess refined by Halley / log-`erfcx` steps (handling positive subnormals without `0.5·y` underflow); returns `0w` at `0f`, `-0w` at `2f`, propagates `0n`, returns `` `float$() `` on empty input, and raises `'invalid_arg` on infinities or values outside `[0, 2]` |
+| `digamma` | `[x]` | First derivative of log absolute gamma. Example `.special.digamma 1f` |
+| `trigamma` | `[x]` | Second derivative of log absolute gamma. Example `.special.trigamma 1f` |
+| `polygamma` | `[n; x]` | Derivative of order `n` of digamma, for integer `n ≥ 0`. Example `.special.polygamma[2;1 2f]` |
+| `expit` | `[x]` | Logistic sigmoid, evaluated without exponential overflow. Example `.special.expit -2 0 2f` |
+| `logit` | `[p]` | Log odds for `0 ≤ p ≤ 1`, with infinite limits at 0 and 1. Example `.special.logit 0.25 0.5 0.75` |
+| `log1p` | `[x]` | `log(1+x)` for `x ≥ -1`, with `-0w` at `-1`. Example `.special.log1p 1e-16` |
+| `expm1` | `[x]` | `exp(x)-1`, using a series near zero. Example `.special.expm1 -1e-16` |
+| `logsumexp` | `[x]` | Scalar log of the sum of exponentials, shifted by the maximum. Empty input gives `-0w`. Example `.special.logsumexp 900 901f` |
+| `lchoose` | `[n; k]` | Log binomial coefficient for integer `n ≥ 0` and integer `0 ≤ k ≤ n`. Example `.special.lchoose[10;2 3]` |
+
+The functions from `digamma` through `lchoose` take a numeric scalar or vector as their last argument and return floats of the same shape, except for the scalar reduction `logsumexp`. Orders and the first argument of `lchoose` are scalars. The gamma derivatives exclude nonpositive integer poles and negative infinity. Invalid shapes, types and domains signal `invalid_arg`.
 
 ---
 
 ## `.dist` — Probability distributions
 
-Source: `src/distributions.q`. Every distribution exposes four functions following R's naming convention:
+Source: `src/distributions.q`. Univariate distributions follow R's naming convention.
 
 - `d<dist>` — PDF (continuous) or PMF (discrete)
 - `p<dist>` — CDF
@@ -45,8 +56,70 @@ Source: `src/distributions.q`. Every distribution exposes four functions followi
 | Binomial | `dbinom`, `pbinom`, `qbinom`, `rbinom` | `[k or p or num; n; p]` | scipy.stats.binom |
 | Poisson | `dpois`, `ppois`, `qpois`, `rpois` | `[k or p or n; lambda]` | scipy.stats.poisson |
 | Exponential | `dexp`, `pexp`, `qexp`, `rexp` | `[x or p or n; rate]` | scipy.stats.expon |
+| Logistic | `dlogis`, `plogis`, `qlogis`, `rlogis` | `[x or p or n; loc; scale]` | scipy.stats.logistic |
+| Cauchy | `dcauchy`, `pcauchy`, `qcauchy`, `rcauchy` | `[x or p or n; loc; scale]` | scipy.stats.cauchy |
+| Lognormal | `dlnorm`, `plnorm`, `qlnorm`, `rlnorm` | `[x or p or n; mu; sigma]` | scipy.stats.lognorm |
+| Weibull | `dweibull`, `pweibull`, `qweibull`, `rweibull` | `[x or p or n; shape; scale]` | scipy.stats.weibull_min |
+| Laplace | `dlaplace`, `plaplace`, `qlaplace`, `rlaplace` | `[x or p or n; loc; scale]` | scipy.stats.laplace |
+| Inverse Gaussian | `dinvgauss`, `pinvgauss`, `qinvgauss`, `rinvgauss` | `[x or p or n; mu; lam]` | scipy.stats.invgauss |
+| Gumbel (maximum) | `dgumbel`, `pgumbel`, `qgumbel`, `rgumbel` | `[x or p or n; loc; scale]` | scipy.stats.gumbel_r |
 
-**Algorithm notes:**
+For logistic, Cauchy, Laplace and Gumbel, `loc` is the location and `scale` is positive. The lognormal takes the mean and positive standard deviation of the underlying normal. Weibull uses positive shape and scale. Inverse Gaussian takes positive mean `mu` and shape `lam`, equivalent to `scipy.stats.invgauss(mu / lam, scale=lam)`. All parameters are finite scalars.
+
+These seven families return a float for a scalar and a float vector for a vector, including empty input. Quantiles take probabilities strictly between 0 and 1. Random generators return a float vector of length `n` for an integer count `n ≥ 0`. Invalid arguments signal `invalid_arg`.
+
+```q
+.dist.dlogis[1 2f;0;1]
+.dist.plogis[1 2f;0;1]
+.dist.qlogis[0.25 0.75;0;1]
+.dist.rlogis[3;0;1]
+.dist.dcauchy[1 2f;0;1]
+.dist.pcauchy[1 2f;0;1]
+.dist.qcauchy[0.25 0.75;0;1]
+.dist.rcauchy[3;0;1]
+.dist.dlnorm[1 2f;0;1]
+.dist.plnorm[1 2f;0;1]
+.dist.qlnorm[0.25 0.75;0;1]
+.dist.rlnorm[3;0;1]
+.dist.dweibull[1 2f;2;3]
+.dist.pweibull[1 2f;2;3]
+.dist.qweibull[0.25 0.75;2;3]
+.dist.rweibull[3;2;3]
+.dist.dlaplace[1 2f;0;1]
+.dist.plaplace[1 2f;0;1]
+.dist.qlaplace[0.25 0.75;0;1]
+.dist.rlaplace[3;0;1]
+.dist.dinvgauss[1 2f;2;3]
+.dist.pinvgauss[1 2f;2;3]
+.dist.qinvgauss[0.25 0.75;2;3]
+.dist.rinvgauss[3;2;3]
+.dist.dgumbel[1 2f;0;1]
+.dist.pgumbel[1 2f;0;1]
+.dist.qgumbel[0.25 0.75;0;1]
+.dist.rgumbel[3;0;1]
+```
+
+### Multivariate normal
+
+| Function | Signature | Result |
+|---|---|---|
+| `dmvnorm` | `[x; mu; sigma]` | Density at each observation |
+| `ldmvnorm` | `[x; mu; sigma]` | Log density computed by a triangular solve, including where the density underflows |
+| `rmvnorm` | `[n; mu; sigma]` | Matrix of `n` independent draws, one per row, or `()` for zero draws |
+
+`mu` is a finite vector of length `d ≥ 1` and `sigma` is a finite symmetric positive-definite `d × d` covariance matrix. Both density functions return a float for one finite length-`d` vector and a float vector for a nonempty matrix of observations with `d` columns. Invalid dimensions, nonfinite inputs, invalid covariance matrices and counts other than nonnegative integers signal `invalid_arg`.
+
+```q
+mu:1 -2f
+sigma:(2 0.7;0.7 1)
+.dist.dmvnorm[1 -2f;mu;sigma]
+.dist.ldmvnorm[(1 -2f;0 0f);mu;sigma]
+.dist.rmvnorm[3;mu;sigma]
+```
+
+### Univariate algorithms
+
+- `pinvgauss` uses the Chhikara–Folks normal CDF formula with a scaled normal tail. `qinvgauss` applies Brent's method in log space to the smaller tail.
 
 - `qchisq` solves in `log(x)` via safeguarded **Halley's method** (3rd-order) with Wilson-Hilferty (`df >= 2`) or small-`x` gamma-series initial guess, bisection fallback, Temme (1979) uniform asymptotic `gammainc` for `a ≥ 1e5`, direct upper-tail `Q` residuals for `p > 0.5`, and a direct Wilson-Hilferty return for `df ≥ 1e12`. Supports all finite scalar `df > 0` (absolute error ≤ 1e-10 vs scipy for `df ∈ [0.1, 20]`, relative error ≤ 1e-9 across tested `df` up to `1e10` and `p ∈ [1e-12, 1 - 1e-12]`, returning `0f` when the true quantile underflows IEEE-754 float64). `qt` uses Halley's method with normal or Cornish-Fisher initial guesses and a Newton fallback near a zero Halley denominator. `qf`, `qbeta`, and `qgamma` use safeguarded **Newton-Raphson** with bisection fallback (tie-out tolerance ≤ 1e-6; ≤ 5e-8 on `qt` extreme tails).
 - `pnorm` shares the Cody (1969) piecewise rational Chebyshev `erfc` core in `.special` with split-exponent scaling (≤ 1e-15 absolute error in `[-4, 4]` and accurate extreme tails out to `z = -37`, matching `scipy.stats.norm.cdf` within `1e-12` relative error); validates finite scalar `mu` and finite positive scalar `sigma` (raising `'invalid_arg` otherwise), maps `±0w` and integer infinities (`±0W`/`±0Wi`/`±0Wh`) to `1f`/`0f`, and propagates `0n`. `dbinom` validates finite non-negative integer scalar `n` and finite scalar `p ∈ [0, 1]` (raising `'invalid_arg` otherwise), returns the exact point-mass PMF at `p = 0` (`1` at `k = 0`) and `p = 1` (`1` at `k = n`), returns `0f` outside integer support `{0, …, n}` (negative, `> n`, non-integer, or infinite `k`), and propagates `0n`.
