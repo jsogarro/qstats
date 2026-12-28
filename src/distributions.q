@@ -1629,9 +1629,16 @@
     tail:prob v;
     $[isSF;target-tail;tail-target]
    }[prob;isSF;target;];
-  opts:`increasing`xtol!(quant;1e-12);
-  if[family<>`nct; opts[`low]:0f];
-  .opt.brentq_expanding[f;opts]
+  opts:`increasing`xtol!(quant;1e-14);
+  if[bounded; opts[`low]:0f];
+  if[not quant; :.opt.brentq_expanding[f;opts]];
+  / A log coordinate gives relative resolution near zero. The signed
+  / log1p coordinate also spans both tails of the t distribution.
+  scale:$[family=`nct;{(signum x)*.special._expm1_one abs x};{exp x}];
+  root:.opt.brentq_expanding[{[f;scale;v] f scale v}[f;scale;];opts];
+  result:scale root;
+  .dist.validate[1e-9>=abs (f result)%target;"quantile probability residual too large"];
+  result
  };
 
 .dist._nc_quant:{[family;df;nc;p]
