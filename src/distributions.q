@@ -1338,11 +1338,13 @@
   .dist.validate[.opt._is_num_atom v;"v must be numeric"];
   v:.special._to_float v;
   .dist.validate[v>0f;"v must be positive"];
-  (z;w):.dist._panels[-12f;12f;$[r>15;2f;4f]];
+  (z;w):.dist._panels[-12f;12f;$[r>1000;1f;r>15;2f;4f]];
   cdf:.dist.pnorm[z;0;1];
-  w*:r*.dist.dnorm[z;0;1]*cdf xexp r-1;
+  sf:.dist.pnorm[neg z;0;1];
+  w*:r*.dist.dnorm[z;0;1]*exp (r-1)*.special._log1p each neg sf;
   idx:where w>1e-35;
-  (v;(r-1;z idx;cdf idx;w idx))
+  w:w idx;
+  (v;(r-1;z idx;cdf idx;w%sum w))
  };
 
 / Given the maximum z, the other r-1 values independently fall within
@@ -1351,7 +1353,8 @@
   if[t>=24f; :$[isSF;0f;1f]];
   (m;z;cdf;w):grid;
   y:1f&(0.5*.special._erfc_scalar each (t-z)%.special._SQRT2)%cdf;
-  a:(1f-y) xexp m;
+  / Evaluate log(1-y) before multiplication by a large group count.
+  a:exp m*?[y<1e-4;(neg y)*1f+y*0.5+y*((1f%3f)+0.25*y);log 1f-y];
   if[not isSF; :sum w*a];
   / Keep the leading terms when 1-(1-y)^m would lose the entire tail.
   small:(m*y)*1f-((m-1)*y)*0.5-((m-2)*y)%6f;

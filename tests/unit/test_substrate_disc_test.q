@@ -90,6 +90,11 @@ system "S ",string discSeed;
 .tst.assert_approx["range half df";.dist.psturng[1;2;0.5];0.6831128993256383;1e-10];
 .tst.assert_approx["range eighth df";.dist.psturng[1;2;0.125];0.8394848761660677;1e-10];
 .tst.assert_approx["range tiny SF";.dist.psturng[12;2;0w]%2.1519736712498913e-17;1f;1e-10];
+/ 55-digit mpmath integral of r*phi(z)*(Phi(z)-Phi(z-q))^(r-1).
+/ SciPy 1.13.1 loses about 6e-10 at this group count.
+rangeLarge:.dist.ptukey[12;100000000;0w];
+.tst.assert_approx["range large groups CDF";rangeLarge;0.9580865708774297;1e-10];
+.tst.assert_approx["range large groups normalized";rangeLarge+.dist.psturng[12;100000000;0w];1f;1e-10];
 .tst.assert_approx["range Cauchy tail";.dist.qsturng[0.9999;2;1];9003.163087524003;1e-6];
 .tst.assert_approx["range vector round trip";.dist.ptukey[.dist.qsturng[0.05 0.95;4;20];4;20];0.05 0.95;1e-10];
 .tst.assert_equal["range empty";.dist.psturng[();3;3];`float$()];
