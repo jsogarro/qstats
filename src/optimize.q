@@ -761,7 +761,8 @@
       ft:.opt._try_eval[fn;xt];
       if[(.dist._is_finite_scalar ft) and .opt._le[ft;fx+etol];
         gt:.opt._try_eval_g[fn;gfn;xt;nn;eps_o];
-        if[(0<count gt) and .opt._le[abs sum gt*dv;-0.9*dg0]; :(1b;al;xt;ft;gt)]]];
+        if[count gt;
+          if[.opt._le[abs sum gt*dv;-0.9*dg0]; :(1b;al;xt;ft;gt)]]]];
     al*:0.5;
     kk+:1];
   (0b;0f;xv;fx;`float$())

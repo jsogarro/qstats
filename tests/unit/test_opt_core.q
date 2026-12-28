@@ -323,6 +323,10 @@ r_bc2:.opt.lbfgs[f_sq;g_sq;5 5f;`bounds`pgtol`factr!(((::);0.5);1e-8;0f)];
 .tst.assert_throws["newton h wrong shape";{.opt.newton[f_sq;g_sq;{enlist 1 2f};0 0f;()!()]}];
 .tst.assert_throws["nm f returns vector";{.opt.nm[{x};0 0f;()!()]}];
 
+g_noise:{$[0f=first x;enlist 1f;enlist 0n]};
+.tst.assert_equal["bfgs rejects missing fallback gradient";@[{(.opt.bfgs[f_noise;g_noise;enlist 0f;()!()])`converged};0;{x}];0b];
+.tst.assert_equal["lbfgs rejects missing fallback gradient";@[{(.opt.lbfgs[f_noise;g_noise;enlist 0f;()!()])`converged};0;{x}];0b];
+
 / Numerical gradients must resolve an interior minimum even when the default step spans the box.
 f_offset:{d:(first x)-1000001f;d*d};
 r_offset:.opt.lbfgs[f_offset;(::);enlist 1e6;enlist[`bounds]!enlist 1000000 1000002f];
