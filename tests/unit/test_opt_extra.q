@@ -26,6 +26,12 @@
  } each `cg`ncg`powell;
 
 .tst.assert_approx["cg numerical gradient";(.opt.cg[f_sq;(::);0 0f;()!()])`x;1 2f;1e-6];
+{[scale;x0]
+  f:{[s;x] s*sum x*x}[scale;];
+  g:{[s;x] (2f*s)*x}[scale;];
+  r:.opt.cg[f;g;enlist x0;enlist[`gtol]!enlist 1e-16];
+  .tst.assert["cg scaled quadratic ",string scale;r[`converged] and (1e-16>=max abs g r`x) and 1e-6>=max abs r`x];
+ }'[1e20 1e-10;1 1000000f];
 .tst.assert_approx["ncg numerical derivatives";(.opt.ncg[f_sq;(::);(::);0 0f;()!()])`x;1 2f;1e-6];
 .tst.assert_approx["ncg Hessian-vector differences";(.opt.ncg[exF;exG;(::);7 -3 0f;()!()])`x;exCenter;1e-6];
 .tst.assert_approx["ncg negative curvature";(.opt.ncg[f_dw;g_dw;h_dw;0.3 0f;()!()])`x;1 0f;1e-6];

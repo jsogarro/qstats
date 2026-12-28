@@ -723,7 +723,7 @@
  };
 
 / Strong Wolfe zoom (Nocedal & Wright Alg 3.6) with non-finite rejection.
-/ ctx: (fn; gfn; nn; eps_o; c2); xvd: (xv; fx; dv; dg0)
+/ ctx: (fn; gfn; nn; eps_o; c2; amax); xvd: (xv; fx; dv; dg0)
 .opt._wolfe_zoom:{[ctx;xvd;alo;ahi;flo]
   fn:ctx 0; gfn:ctx 1; nn:ctx 2; eps_o:ctx 3;
   xv:xvd 0; fx:xvd 1; dv:xvd 2; dg0:xvd 3;
@@ -783,9 +783,10 @@
   fn:ctx 0; gfn:ctx 1; nn:ctx 2; eps_o:ctx 3;
   xvd:(xv;fx;dv;dg0);
   ap:0f; fp:fx;
-  ac:a1; amax:1e6; hit_bad:0b;
+  / CG has no inverse-Hessian scaling, so flat objectives need longer steps.
+  ac:a1; amax:ctx 5; hit_bad:0b;
   kk:0;
-  while[kk<25;
+  while[(kk<25) or (not hit_bad) and (ac>1e6) and ap<ac;
     xt:xv+ac*dv;
     ft:$[any (null xt) or 0w=abs xt;0n;.opt._try_eval[fn;xt]];
     $[not .dist._is_finite_scalar ft;
@@ -926,7 +927,7 @@
   eps_o:.opt._get_opt[opts;`epsilon;0n];
   if[not .opt._is_missing eps_o; .opt._get_eps[xv;0b;3f;eps_o]];
   cb:.opt._opt_cb opts;
-  ctx:(f;g;nn;eps_o;0.9);
+  ctx:(f;g;nn;eps_o;0.9;1e6);
   hinv:.la.eye nn;
   fx:.opt._try_eval[f;xv];
   if[not .dist._is_finite_scalar fx;
@@ -1090,7 +1091,7 @@
   .opt.validate[.opt._le[0f;factr];"factr must be >= 0"];
   bp:.opt._parse_bounds[.opt._get_opt[opts;`bounds;(::)];nn];
   cb:.opt._opt_cb opts;
-  ctx:(f;g;nn;0n;0.9);
+  ctx:(f;g;nn;0n;0.9;1e6);
   if[bp 0; xv:(bp 1)|(bp 2)&xv];
   fx:.opt._try_eval[f;xv];
   if[not .dist._is_finite_scalar fx;
@@ -1248,7 +1249,7 @@
   maxit:.opt._opt_int_ge[opts;`maxiter;200;0];
   tol:.opt._opt_flt_gt[opts;tk;1e-5;0f];
   cb:.opt._opt_cb opts;
-  ctx:(f;g;nn;0n;$[newton;0.9;0.4]);
+  ctx:(f;g;nn;0n;$[newton;0.9;0.4];$[newton;1e6;1e100]);
   fx:.opt._try_eval[f;xv];
   if[not .dist._is_finite_scalar fx;:.opt._result[xv;fx;0;0b;"non-finite initial function value"]];
   gx:.opt._try_eval_g[f;g;xv;nn;0n];
@@ -1260,7 +1261,9 @@
     if[newton;
       dv:.opt._ncg_dir[ctx;h;xv;gx];
       if[0=count dv;:.opt._result[xv;fx;it;0b;"non-finite Hessian product"]]];
-    ls:.opt._wolfe_ls[ctx;xv;fx;dv;sum gx*dv;1f];
+    / Scale only the search step so the PR recurrence keeps the original direction.
+    dir:$[newton;dv;dv%1f|.la._norm2 dv];
+    ls:.opt._wolfe_ls[ctx;xv;fx;dir;sum gx*dir;1f];
     if[not ls 0;:.opt._result[xv;fx;it;0b;"line search failed to converge"]];
     step:sum abs (ls 2)-xv;
     if[not newton;dv:.opt._pr_dir[dv;gx;ls 4]];
