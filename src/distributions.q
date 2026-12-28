@@ -1027,9 +1027,14 @@
   n:`long$n;
   / Michael-Schucany-Haas, rationalized to retain the smaller root.
   z:.dist.rnorm[n;0f;1f];
-  v:(0.5*mu%lam)*z*z;
-  r:1f%1f+v+sqrt v*2f+v;
-  ?[(n?1f)<1f%1f+r;mu*r;mu%r]
+  / Scale the denominator by lam/mu when mu is larger, so even a
+  / ratio beyond the float range leaves a representable smaller root.
+  scale:mu|lam;
+  h:lam%scale;
+  v:(0.5*mu%scale)*z*z;
+  small:?[z=0f;`float$mu;(mu&lam)%h+v+sqrt v*(2f*h)+v];
+  r:small%mu;
+  ?[(n?1f)<1f%1f+r;small;mu%r]
  };
 
 / Multivariate normal. Each observation is a row.

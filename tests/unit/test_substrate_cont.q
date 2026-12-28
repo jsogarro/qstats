@@ -41,6 +41,10 @@
 
 contSeed:system "S";
 system "S 208";
+{[m;l]
+  sample:.dist.rinvgauss[128;m;l];
+  .tst.assert["inverse Gaussian positive draws at mean ",string m;all (sample>0f) and sample<0w];
+ }'[1e160 1e200;1 1e-150];
 {[nm]
   tag:string nm;
   pdf:get `$(".dist.d",tag); cdf:get `$(".dist.p",tag);
