@@ -937,7 +937,7 @@
 .dist.dweibull:{[x;shape;scale]
   .dist._eval_cont[{[x;k;s]
     if[(x<0f) or x=0w; :0f];
-    if[x=0f; :$[k<1f;0w;k=1f;1f%s;0f]];
+    if[x=0f; :$[0f>k-1f;0w;0f=k-1f;1f%s;0f]];
     z:x%s;
     exp ((log k%s)+(k-1f)*log z)-z xexp k
    };x;shape;scale;1b]
