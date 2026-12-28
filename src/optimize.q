@@ -1272,20 +1272,24 @@
 .opt.cg:{[f;g;x0;opts] .opt._cg_run[f;g;(::);x0;opts;0b]};
 .opt.ncg:{[f;g;h;x0;opts] .opt._cg_run[f;g;h;x0;opts;1b]};
 
-/ min1 requires finite trials. A barrier keeps out-of-domain probes above the incumbent.
-.opt._powell_eval:{[f;xv;dv;a] 1.7976931348623157e308&.opt._nm_eval[f;xv+a*dv]};
+.opt._powell_eval:{[f;xv;dv;a] .opt._nm_eval[f;xv+a*dv]};
 
 .opt._powell_line:{[f;xv;fx;dv;xtol]
   phi:.opt._powell_eval[f;xv;dv;];
-  a:0f; b:1f; fb:phi b;
-  if[not .opt._lt[fb;fx];b:-1f;fb:phi b];
+  a:0f; b:1f; fb:phi b; back:phi neg b;
+  / Two infeasible probes can hide a narrow interval around the incumbent.
+  while[(b>xtol) and (fb=0w) and back=0w;
+    b*:0.5;fb:phi b;back:phi neg b];
+  if[.opt._lt[back;fb];b:neg b;fb:back];
   $[.opt._lt[fb;fx];
     [c:2f*b;fc:phi c;
      while[.opt._lt[fc;fb];
        if[(abs c)>=1e100;:()];
        a:b;b:c;fb:fc;c*:2f;fc:phi c]];
-    [a:-1f;b:0f;fb:fx;c:1f]];
-  r:.opt.min1[phi;a&c;a|c;enlist[`xatol]!enlist xtol];
+    [c:abs b;a:neg c;b:0f;fb:fx]];
+  / min1 stops on non-finite values, so give invalid probes a finite penalty.
+  bounded:{[fn;t] 1.7976931348623157e308&fn t}[phi;];
+  r:.opt.min1[bounded;a&c;a|c;enlist[`xatol]!enlist xtol];
   if[not r`converged;:()];
   if[.opt._lt[r`fval;fb];b:r`x;fb:r`fval];
   (xv+b*dv;fb)
