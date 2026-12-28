@@ -6,6 +6,9 @@
 .tst.assert_equal["nbinom exact half jump";.dist.qnbinom[0.5 0.5000000000000001;10;0.5];9 10];
 .tst.assert_equal["hyper exact half jump";.dist.qhyper[0.5 0.5000000000000001;10;5;9];4 5];
 .tst.assert_approx["nbinom large shape";.dist.pnbinom[1000000;1000000;0.5];0.500282094756512;1e-10];
+.tst.assert_equal["nbinom extreme lower quantiles";.dist.qnbinom[1e-100 1e-80 1e-50;10000;0.5];7214 7492 7998];
+/ 80-digit mpmath sum of the negative binomial masses.
+.tst.assert_approx["nbinom lower tail";.dist.pnbinom[7214;10000;0.5]%1.0005743851026997e-100;1f;1e-10];
 .tst.assert_approx["nbinom large PMF";.dist.dnbinom[1000000;1000000;0.5];0.0002820947565120314;1e-10];
 .tst.assert_approx["nbinom small p";.dist.pnbinom[999999999999;1;1e-12];0.6321205588287423;1e-10];
 .tst.assert_approx["nbinom finite long median";.dist.qnbinom[0.5;1;1e-19]%1e19;0.6931471805599453;1e-14];

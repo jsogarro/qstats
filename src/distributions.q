@@ -1157,8 +1157,11 @@
   z:$[p<0.5;(p-x)%sqrt x*y%total;(y-1f-p)%sqrt x*y%total];
   fromRight:z>0f;
   area:0f;
-  if[14f>abs z;
-    (t;w):.dist._gl32[abs z;14f];
+  / Follow the tail from z, stopping at the beta support. With both shapes
+  / above 1024 even the slower gamma limit underflows beyond 60 deviations.
+  edge:$[fromRight;sqrt b%x;sqrt a%y];
+  if[(60f&edge)>abs z;
+    (t;w):.dist._panels[abs z;edge&14f+abs z;4f];
     if[not fromRight;t:neg t];
     u:t*sqrt y%a; v:neg t*sqrt x%b;
     adj:(.dist._stirlerr total)-(.dist._stirlerr a)+.dist._stirlerr b;
