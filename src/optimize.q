@@ -860,18 +860,17 @@
  };
 
 / Symmetric BFGS inverse-Hessian update with scale-invariant curvature safeguard.
-.opt._bfgs_update:{[hinv;sv_;yv;is_first]
+.opt._bfgs_update:{[hinv;sv_;yv]
   sy:sum sv_*yv;
   sn:sqrt sum sv_*sv_;
   yn:sqrt sum yv*yv;
   if[(not (sn>0f) and yn>0f) or not .opt._lt[1e-14*sn*yn;sy]; :hinv];
   rho:1f%sy;
   if[not .dist._is_finite_scalar rho; :hinv];
-  hh:$[is_first; (sy%sum yv*yv)*.la.eye count sv_; hinv];
-  hy:hh mmu yv;
+  hy:hinv mmu yv;
   yhy:sum yv*hy;
   cc:(1f+rho*yhy)*rho;
-  hn:(hh+cc*sv_*\:sv_)-rho*(sv_*\:hy)+hy*\:sv_;
+  hn:(hinv+cc*sv_*\:sv_)-rho*(sv_*\:hy)+hy*\:sv_;
   if[any {any (null x) or 0w=abs x} each hn; :hinv];
   0.5*hn+flip hn
  };
@@ -903,6 +902,7 @@
     :`x`fval`converged`iterations`message`gopt`Hinv!(xv;fx;0b;0;"non-finite initial gradient";nn#0n;hinv)];
   if[.opt._le[max abs gx;gtol];
     :`x`fval`converged`iterations`message`gopt`Hinv!(xv;fx;1b;0;"converged";gx;hinv)];
+  prev_fx:fx;
   it:0;
   while[it<maxit;
     dv:neg hinv mmu gx;
@@ -910,14 +910,17 @@
     reset:0b;
     if[(not .dist._is_finite_scalar gd) or not .opt._lt[gd;0f];
       hinv:.la.eye nn; dv:neg gx; gd:neg sum gx*gx; reset:1b];
-    a1:$[(it=0) or reset; 1f&1f%1f|sqrt sum gx*gx; 1f];
+    / SciPy seeds Wolfe from the last decrease, initially half the gradient norm.
+    a1:$[(it=0) or reset;1f&1.01%.la._norm2 gx;1f&2.02*(fx-prev_fx)%gd];
+    if[not a1>0f; a1:1f];
     ls:.opt._wolfe_ls[ctx;xv;fx;dv;gd;a1];
     if[(not ls 0) and not reset;
       hinv:.la.eye nn; dv:neg gx; gd:neg sum gx*gx;
       ls:.opt._wolfe_ls[ctx;xv;fx;dv;gd;1f&1f%1f|sqrt sum gx*gx]];
     if[not ls 0;
       :`x`fval`converged`iterations`message`gopt`Hinv!(xv;fx;0b;it;"line search failed to converge";gx;hinv)];
-    hinv:.opt._bfgs_update[hinv;(ls 2)-xv;(ls 4)-gx;it=0];
+    hinv:.opt._bfgs_update[hinv;(ls 2)-xv;(ls 4)-gx];
+    prev_fx:fx;
     xv:ls 2; fx:ls 3; gx:ls 4;
     it+:1;
     if[not cb~(::); cb xv];

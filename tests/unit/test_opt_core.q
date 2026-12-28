@@ -137,6 +137,9 @@ r_nc_nw:.opt.newton[f_rb2;g_rb2;h_rb2;-1.2 1f;enlist[`maxiter]!enlist 1];
 r_nc_bf:.opt.bfgs[f_rb2;g_rb2;-1.2 1f;enlist[`maxiter]!enlist 1];
 .tst.assert_equal["bfgs maxiter=1 converged=0b";r_nc_bf`converged;0b];
 .tst.assert_equal["bfgs maxiter=1 iterations=1";r_nc_bf`iterations;1];
+r_first_bf:.opt.bfgs[f_sq;g_sq;0 0f;enlist[`maxiter]!enlist 1];
+.tst.assert_approx["bfgs SciPy first Wolfe trial";r_first_bf`x;1 2f*1.01%sqrt 5f;1e-12];
+.tst.assert_approx["bfgs preserves orthogonal initial curvature";r_first_bf[`Hinv] mmu 2 -1f;2 -1f;1e-12];
 
 r_nc_lb:.opt.lbfgs[f_rb2;g_rb2;-1.2 1f;enlist[`maxiter]!enlist 1];
 .tst.assert_equal["lbfgs maxiter=1 converged=0b";r_nc_lb`converged;0b];
