@@ -69,6 +69,8 @@ system "S ",string discSeed;
 / For two groups Q = sqrt(2) |T_v|. 80-digit mpmath betainc, erfc and tan
 / avoid SciPy's infinite-df shortcut, SF cancellation and missed Cauchy tail.
 .tst.assert_approx["range large finite df";.dist.ptukey[2;2;1e6];0.8427004816191653;1e-10];
+.tst.assert_approx["range half df";.dist.psturng[1;2;0.5];0.6831128993256383;1e-10];
+.tst.assert_approx["range eighth df";.dist.psturng[1;2;0.125];0.8394848761660677;1e-10];
 .tst.assert_approx["range tiny SF";.dist.psturng[12;2;0w]%2.1519736712498913e-17;1f;1e-10];
 .tst.assert_approx["range Cauchy tail";.dist.qsturng[0.9999;2;1];9003.163087524003;1e-6];
 .tst.assert_approx["range vector round trip";.dist.ptukey[.dist.qsturng[0.05 0.95;4;20];4;20];0.05 0.95;1e-10];
