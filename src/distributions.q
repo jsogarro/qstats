@@ -1059,7 +1059,7 @@
   .dist.validate[count[m]=count first X;"x and mu dimensions must match"];
   Z:flip .la.solve_tri_lower[L;flip X-\:m];
   base:(count[m]*log 2f*.special.PI)+.la.logdet sigma;
-  lp:-0.5*base+sum each Z*Z;
+  lp:(-0.5*base)-sum each (0.5*Z)*Z;
   $[single;first lp;lp]
  };
 .dist.dmvnorm:{[x;mu;sigma] exp .dist.ldmvnorm[x;mu;sigma]};

@@ -83,6 +83,7 @@ system "S 208";
  } each `logis`cauchy`lnorm`weibull`laplace`invgauss`gumbel;
 
 contMu:1 -2f;
+.tst.assert_approx["MVN finite large log density";.dist.ldmvnorm[enlist 1.5e154;enlist 0f;enlist enlist 1f]%-1.125e308;1f;1e-10];
 contCov:(2 0.7;0.7 1);
 contDraw:.dist.rmvnorm[20000;contMu;contCov];
 .tst.assert_equal["MVN shape";.tst._shape contDraw;20000 2];
