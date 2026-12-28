@@ -284,7 +284,7 @@ Source: `src/optimize.q`. Trailing `opts` dictionaries accept `()!()` (or `` (`$
 
 ### Multivariate optimisers
 
-The reference tests compare final parameters and objective values. Damped Newton, bisection in the Wolfe search, and projected L-BFGS can take different steps and iteration counts from statsmodels and SciPy. Near a nonzero objective's rounding floor, the unbounded Wolfe search can accept an increase of at most `1e-12 * abs f` if the absolute directional derivative falls to at most 90% of its initial magnitude. An increase cannot satisfy the L-BFGS `factr` test.
+The reference tests compare final parameters and objective values. Damped Newton, bisection in the Wolfe search, projected L-BFGS and Powell's bounded line minimisation can take different steps and iteration counts from statsmodels and SciPy. Near a nonzero objective's rounding floor, the unbounded Wolfe search can accept an increase of at most `1e-12 * abs f` if the absolute directional derivative falls to at most 40% of its initial magnitude for CG or 90% for the other methods. An increase cannot satisfy the L-BFGS `factr` test.
 
 A positive iteration limit takes precedence over convergence on the last step. With `maxiter` set to zero, gradient methods still check the starting point. Nelder-Mead counts its initial simplex as iteration one for positive budgets and calls back after each simplex update and on the successful tolerance check.
 
@@ -305,6 +305,8 @@ For `cg`, `ncg`, `powell` and `basinhopping`, `f` takes a nonempty float vector 
 The three local methods accept a nonnegative integer `maxiter` (default `200`). Tolerances and `stepsize` must be positive. `niter` is a nonnegative integer and `T` is nonnegative. An optional `callback` receives the current vector after each iteration or hop.
 
 All four return `` `x`fval`converged`iterations`message `` (float vector, float, boolean, long, string). A non-finite initial objective or failed search sets `converged` to `0b`. Basin hopping counts hops after the initial local solve. Its success flag indicates completion and gives no guarantee of global optimality.
+
+Basin hopping uses q's random generator. Set the seed with `system "S 202605"` before a call to reproduce a run on the same engine. The `seed` option is unsupported. The step size stays fixed throughout the run.
 
 ```q
 loss:{sum (x-1 2f)*x-1 2f}
