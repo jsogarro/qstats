@@ -120,7 +120,7 @@
   .model.validate[k>0;"zero rank contrast covariance"];
   stat:sum diff*fit`x;
   $[student;
-    [stat%:k;pv:.special.betainc[df%df+k*stat;df%2f;k%2f]];
+    [stat%:k;pv:.special.betainc_xy[df%df+k*stat;(k*stat)%df+k*stat;df%2f;k%2f]];
     pv:last .special._gammainc_pq[k%2f;stat%2f]];
   method:$[student;"Wald F-test";"Wald chi-square test"];
   `statistic`df`p_value`method`alternative`ci`df_denom`use_f!(stat;k;pv;method;"two.sided";0n 0n;$[student;df;0n];student)

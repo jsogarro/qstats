@@ -39,6 +39,9 @@ muW:.model.wald_test[muN;(1 0f;0 1f);0f];
 muW:.model.wald_test[muN,`use_t`df_resid!(1b;10f);(1 0f;0 1f);0f];
 .tst.assert_approx["tiny variance F df";muW`df;2;0f];
 .tst.assert_approx["tiny variance F p";muW`p_value;0.6209213230591549;1e-9];
+/ At df 1e9 a tiny statistic leaves df%df+stat within one rounding step of 1.
+muL:`params`cov_params`use_t`df_resid!(enlist 3.1622776601683795e-5;enlist enlist 1f;1b;1e9);
+.tst.assert_approx["Wald F p tiny statistic large df";.model.wald_test[muL;enlist 1f;0f]`p_value;0.999974768674784;1e-9];
 .tst.assert_throws["CI alpha";{.model.conf_int[muM;1f]}];
 .tst.assert_throws["summary missing fields";{.model.summary muM}];
 .tst.assert_throws["wrong R width";{.model.t_test[muM;1 2 3;0f]}];
