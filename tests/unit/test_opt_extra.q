@@ -1,0 +1,68 @@
+-1 "\n--- Secondary Multivariate Optimisers Unit Tests ---";
+
+/ Reuse the quadratic, double well, barriers and callback probes from test_opt_core.q.
+{[m]
+  label:string m;
+  .tst._cb_log:();
+  opts:`method`score`hess`callback!(m;g_sq;h_sq;cb_rec);
+  if[m=`basinhopping;opts,:enlist[`niter]!enlist 3];
+  r:.opt.fit[f_sq;0 0;opts];
+  .tst.assert_equal[label," result types";type each r `x`fval`converged`iterations`message;9 -9 -1 -7 10h];
+  .tst.assert_equal[label," default convergence";r`converged;1b];
+  .tst.assert_approx[label," default x";r`x;1 2f;1e-5];
+  .tst.assert[label," callback count";(0<r`iterations) and r[`iterations]=count .tst._cb_log];
+  .tst.assert[label," callback vectors";all {9h=type x} each .tst._cb_log];
+  .tst.assert_equal[label," nonfinite start";(.opt.fit[f_init_nan;0 0f;opts])`converged;0b];
+ } each `cg`ncg`powell`basinhopping;
+
+{[m]
+  opts:`method`score`hess`maxiter!(m;g_rb2;h_rb2;1);
+  r:.opt.fit[f_rb2;-1.2 1f;opts];
+  .tst.assert_equal[string[m]," budget";(r`converged;r`iterations);(0b;1)];
+  opts[`maxiter]:0;
+  r:.opt.fit[f_rb2;-1.2 1f;opts];
+  .tst.assert_equal[string[m]," zero budget";(r`converged;r`iterations);(0b;0)];
+  if[m<>`powell;.tst.assert_equal[string[m]," stationary start";(.opt.fit[f_rb2;1 1f;opts])`converged;1b]];
+ } each `cg`ncg`powell;
+
+.tst.assert_approx["cg numerical gradient";(.opt.cg[f_sq;(::);0 0f;()!()])`x;1 2f;1e-6];
+.tst.assert_approx["ncg numerical derivatives";(.opt.ncg[f_sq;(::);(::);0 0f;()!()])`x;1 2f;1e-6];
+.tst.assert_approx["ncg Hessian-vector differences";(.opt.ncg[exF;exG;(::);7 -3 0f;()!()])`x;exCenter;1e-6];
+.tst.assert_approx["ncg negative curvature";(.opt.ncg[f_dw;g_dw;h_dw;0.3 0f;()!()])`x;1 0f;1e-6];
+.tst.assert_approx["cg rejects null trial";(.opt.cg[f_bar_nan;g_bar_nan;0.8 5f;()!()])`x;0.2 1f;1e-6];
+.tst.assert_equal["cg nonfinite gradient";(.opt.cg[f_sq;g_bad;0 0f;()!()])`converged;0b];
+.tst.assert_equal["ncg nonfinite Hessian";(.opt.ncg[f_sq;g_sq;{(0n 0f;0 1f)};0 0f;()!()])`converged;0b];
+.tst.assert_equal["ncg propagates callback";.tst._throws_msg[{.opt.ncg[f_sq;g_sq;h_sq;0 0f;enlist[`callback]!enlist cb_sep]}];"perfect_separation"];
+.tst.assert_approx["powell expands negative bracket";(.opt.powell[{sum (x+150f)*x+150f};enlist 10f;()!()])`x;enlist -150f;1e-5];
+.tst.assert_approx["powell finite domain";(.opt.powell[f_bar_inf;0.1 5f;()!()])`x;0.5 1f;1e-5];
+.tst.assert_equal["powell unbounded line";(.opt.powell[{neg first x};enlist 0f;()!()])`converged;0b];
+
+exLocal:.opt.basinhopping[f_sq;0 0f;`method`niter!(`nm;0)];
+.tst.assert_equal["zero hops local nm";exLocal`x;(.opt.nm[f_sq;0 0f;()!()])`x];
+.tst.assert_equal["zero hops iterations";exLocal`iterations;0];
+exCold:.opt.basinhopping[f_sq;1 2f;`T`niter!(0f;4)];
+.tst.assert_equal["zero temperature keeps best";exCold`fval;0f];
+
+{[m]
+  opts:`method`score`hess`maxiter!(m;g_rb2;h_rb2;2);
+  direct:.opt.fit[f_rb2;-1.2 1f;opts];
+  sub:opts,`method`min_method!`minimize,m;
+  .tst.assert_equal["minimize routes ",string m;.opt.fit[f_rb2;-1.2 1f;sub];direct];
+ } each `bfgs`lbfgs`nm`powell`cg`ncg;
+.tst.assert_equal["minimize defaults to bfgs";.opt.fit[f_sq;0 0f;enlist[`method]!enlist `minimize];.opt.bfgs[f_sq;(::);0 0f;()!()]];
+.tst.assert_throws["minimize excludes newton";{.opt.fit[f_sq;0 0f;`method`min_method!`minimize`newton]}];
+.tst.assert_throws["minimize bad submethod type";{.opt.fit[f_sq;0 0f;`method`min_method!(`minimize;"cg")]}];
+.tst.assert_throws["minimize wrong option";{.opt.fit[f_sq;0 0f;`method`min_method`gtol!(`minimize;`powell;1e-5)]}];
+.tst.assert_throws["min_method requires minimize";{.opt.fit[f_sq;0 0f;`method`min_method!`cg`nm]}];
+.tst.assert_throws["cg bad g";{.opt.cg[f_sq;42;0 0f;()!()]}];
+.tst.assert_throws["cg gtol";{.opt.cg[f_sq;g_sq;0 0f;enlist[`gtol]!enlist 0f]}];
+.tst.assert_throws["ncg bad h";{.opt.ncg[f_sq;g_sq;42;0 0f;()!()]}];
+.tst.assert_throws["ncg Hessian shape";{.opt.ncg[f_sq;g_sq;{1 2f};0 0f;()!()]}];
+.tst.assert_throws["ncg avextol";{.opt.ncg[f_sq;g_sq;h_sq;0 0f;enlist[`avextol]!enlist -1f]}];
+.tst.assert_throws["powell xtol";{.opt.powell[f_sq;0 0f;enlist[`xtol]!enlist 0f]}];
+.tst.assert_throws["powell ftol";{.opt.powell[f_sq;0 0f;enlist[`ftol]!enlist 0n]}];
+.tst.assert_throws["basinhopping method";{.opt.basinhopping[f_sq;0 0f;enlist[`method]!enlist `cg]}];
+.tst.assert_throws["basinhopping niter";{.opt.basinhopping[f_sq;0 0f;enlist[`niter]!enlist 1.5]}];
+.tst.assert_throws["basinhopping stepsize";{.opt.basinhopping[f_sq;0 0f;enlist[`stepsize]!enlist -1f]}];
+.tst.assert_throws["basinhopping T";{.opt.basinhopping[f_sq;0 0f;enlist[`T]!enlist -1f]}];
+.tst.assert_throws["basinhopping unknown key";{.opt.basinhopping[f_sq;0 0f;enlist[`seed]!enlist 1]}];
