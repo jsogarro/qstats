@@ -224,6 +224,11 @@ f_box_only:{if[not (x[0] within 0 2f) and x[1]=0f;'`outside]; f_sq x};
 r_box_fd:.opt.lbfgs[f_box_only;(::);0 0f;enlist[`bounds]!enlist (0 2f;0 0f)];
 .tst.assert_approx["lbfgs finite differences respect bounds";r_box_fd`x;1 0f;1e-6];
 
+f_steep:{1e12*sum (x-1e6)*x-1e6};
+g_steep:{2e12*x-1e6};
+r_steep:.opt.lbfgs[f_steep;g_steep;enlist 1e6+1e-8;enlist[`bounds]!enlist 0 2e6];
+.tst.assert_equal["lbfgs resolves small steps at a large offset";r_steep`fval;0f];
+
 / Bounds with (::) and 0n for unbounded sides, and m=1
 r_unb:.opt.lbfgs[f_sq;g_sq;0 0f;`bounds`m`pgtol`factr!((((::);0.5);(0n;(::)));1;1e-8;0f)];
 .tst.assert_equal["lbfgs (::)/0n bounds m=1 converged";r_unb`converged;1b];

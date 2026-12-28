@@ -686,7 +686,7 @@
   while[kk<60;
     xt:xv+al*dv;
     if[not any (null xt) or 0w=abs xt;
-      if[not xt~xv;
+      if[any 0f<>xt-xv;
         ft:.opt._try_eval[fn;xt];
         if[(.dist._is_finite_scalar ft) and .opt._le[ft;fx+1e-4*al*gd];
           gt:.opt._try_eval_g[fn;gfn;xt;nn;eps_o];
@@ -721,7 +721,7 @@
     kk+:1];
   if[alo>0f;
     xt:xv+alo*dv;
-    if[(not xt~xv) and (.dist._is_finite_scalar flo) and .opt._le[flo;fx];
+    if[(any 0f<>xt-xv) and (.dist._is_finite_scalar flo) and .opt._le[flo;fx];
       gt:.opt._try_eval_g[fn;gfn;xt;nn;eps_o];
       if[0<count gt; :(1b;alo;xt;flo;gt)]]];
   (0b;0f;xv;fx;`float$())
@@ -736,7 +736,7 @@
   kk:0;
   while[kk<20;
     xt:xv+al*dv;
-    if[(not xt~xv) and not any (null xt) or 0w=abs xt;
+    if[(any 0f<>xt-xv) and not any (null xt) or 0w=abs xt;
       ft:.opt._try_eval[fn;xt];
       if[(.dist._is_finite_scalar ft) and .opt._le[ft;fx+etol];
         gt:.opt._try_eval_g[fn;gfn;xt;nn;eps_o];
@@ -995,11 +995,10 @@
     st:xt-xv;
     gs:sum gx*st;
     if[not .opt._lt[gs;0f]; :(0b;0f;xv;fx;`float$())];
-    if[not xt~xv;
-      ft:.opt._try_eval[fn;xt];
-      if[(.dist._is_finite_scalar ft) and .opt._le[ft;fx+1e-4*gs];
-        gt:$[gfn~(::);.opt._try_fd_g[fn;xt;nn;0n;bnds];.opt._try_eval_g[fn;gfn;xt;nn;0n]];
-        if[0<count gt; :(1b;al;xt;ft;gt)]]];
+    ft:.opt._try_eval[fn;xt];
+    if[(.dist._is_finite_scalar ft) and .opt._le[ft;fx+1e-4*gs];
+      gt:$[gfn~(::);.opt._try_fd_g[fn;xt;nn;0n;bnds];.opt._try_eval_g[fn;gfn;xt;nn;0n]];
+      if[0<count gt; :(1b;al;xt;ft;gt)]];
     al*:0.5;
     if[al<1e-18; :(0b;0f;xv;fx;`float$())];
     kk+:1];
