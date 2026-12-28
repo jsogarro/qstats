@@ -1479,7 +1479,9 @@
 / difference, which can be far from the Poisson mode in the tails.
 .dist._nc_step:{[a;b;x;y]
   if[b=0f;
-    if[a>64f; :((exp neg (.dist._bd0_comp[a;x;1f])+.dist._stirlerr a)%sqrt 2f*.special.PI*a)];
+    if[a>64f;
+      dv:.dist._bd0_comp[a;x;1f];
+      :(exp neg dv+.dist._stirlerr a)%sqrt 2f*.special.PI*a];
     :exp ((a*log x)-x)-.special._lgamma1p a];
   if[64f<a&b;
     total:a+b;
@@ -1509,6 +1511,12 @@
   / Add positive increments from the small end of the requested tail.
   probs:$[isSF;sums base,step;reverse sums base,reverse step];
   1f&sum w*probs
+ };
+
+/ Retain the smaller beta argument when the other rounds to one.
+.dist._nc_beta_args:{[r]
+  y:1f%1f+r;
+  ($[r<1f;r*y;1f-y];y)
  };
 
 / For x and nc of opposite sign the two t series nearly cancel.
@@ -1546,8 +1554,7 @@
     upperTail:.dist._nct_opposite[df;x;neg nc];
     :$[isSF;upperTail;1f-upperTail]];
   r:x%sqrt df;
-  y:1f%1f+r*r;
-  z:$[r<1f;y*r*r;1f-y];
+  (z;y):.dist._nc_beta_args r*r;
   if[y=0f; :$[isSF;0f;1f]];
   lam:0.5*nc*nc;
   even:.dist._nc_mix[.dist._nc_weights[lam;0b];0.5;0.5*df;z;y;isSF];
@@ -1567,9 +1574,7 @@
   if[x<=0f; :$[isSF;1f;0f]];
   w:.dist._nc_weights[0.5*nc;0b];
   if[family=`ncx2; :.dist._nc_mix[w;0.5*df;0f;0.5*x;0f;isSF]];
-  r:x*df[0]%df 1;
-  y:1f%1f+r;
-  z:$[r<1f;r*y;1f-y];
+  (z;y):.dist._nc_beta_args x*df[0]%df 1;
   if[y=0f; :$[isSF;0f;1f]];
   .dist._nc_mix[w;0.5*df 0;0.5*df 1;z;y;isSF]
  };
@@ -1601,7 +1606,8 @@
    }[prob;isSF;target;];
   opts:`increasing`xtol!(quant;1e-12);
   if[family<>`nct;
-    if[(not quant) and 0f>=f 0f; :0f];
+    / Nonnegative noncentralities cannot raise the CDF above its central value.
+    if[not quant; if[0f>=f 0f; :0f]];
     opts[`low]:0f];
   .opt.brentq_expanding[f;opts]
  };
