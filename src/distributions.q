@@ -1127,8 +1127,8 @@
   if[hi=0W;
     hi:1;
     while[0f>tail[hi;isSF]-target;
-      if[hi>=4611686018427387904; :0W];
-      hi*:2]];
+      if[hi=9223372036854775806; :0W];
+      hi:$[hi>=4611686018427387904;9223372036854775806;2*hi]]];
   while[lo<hi;
     mid:lo+(hi-lo) div 2;
     $[0f>tail[mid;isSF]-target;lo:mid+1;hi:mid]];

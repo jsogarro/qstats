@@ -8,6 +8,8 @@
 .tst.assert_approx["nbinom large shape";.dist.pnbinom[1000000;1000000;0.5];0.500282094756512;1e-10];
 .tst.assert_approx["nbinom large PMF";.dist.dnbinom[1000000;1000000;0.5];0.0002820947565120314;1e-10];
 .tst.assert_approx["nbinom small p";.dist.pnbinom[999999999999;1;1e-12];0.6321205588287423;1e-10];
+.tst.assert_approx["nbinom finite long median";.dist.qnbinom[0.5;1;1e-19]%1e19;0.6931471805599453;1e-14];
+.tst.assert_equal["nbinom median beyond long";.dist.qnbinom[0.5;1;1e-20];0W];
 .tst.assert_equal["geom certain success";.dist.dgeom[0 1 2;1];0 1 0f];
 .tst.assert_equal["geom endpoints";.dist.qgeom[0 1;0.3];1 0W];
 .tst.assert_equal["geom jumps";.dist.qgeom[0.5 0.75 0.875;0.5];1 2 3];
