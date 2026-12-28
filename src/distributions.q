@@ -1222,6 +1222,7 @@
   / Conditioning independent binomials on their total avoids subtracting
   / three large log binomial coefficients at a large population size.
   if[10000<M;
+    if[N>M div 2; N:M-N; k:n-k];
     p:N%M;
     :(.dist.dbinom[k;n;p]*.dist.dbinom[N-k;M-n;p])%.dist.dbinom[N;M;p]];
   exp .special.lchoose[n;k]+.special.lchoose[M-n;N-k]-.special.lchoose[M;N]
