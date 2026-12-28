@@ -125,3 +125,56 @@
   method:$[student;"Wald F-test";"Wald chi-square test"];
   `statistic`df`p_value`method`alternative`ci`df_denom`use_f!(stat;k;pv;method;"two.sided";0n 0n;$[student;df;0n];student)
  };
+
+.model._missing:{[v]
+  $[0h=type v;
+    [.model.validate[all 10h=type each v;"expected a string column"];0=count each v];
+    [.model.validate[(type v) in 1 5 6 7 8 9 10 11h;"unsupported design column"];null v]]
+ };
+
+.model._encode:{[col;v;na;drop]
+  lv:asc distinct v where not na;
+  keep:(`long$drop) _ til count lv;
+  labels:$[0h=type lv;lv;string lv];
+  names:`$((string col),"_"),/:labels keep;
+  codes:lv?v;
+  data:{[codes;na;j] ?[na;0n;`float$codes=j]}[codes;na;] each keep;
+  (lv;names;data)
+ };
+/ xcols is a q operator, so the positional xcols argument is called xs here.
+.model.design:{[t;ycol;xs] .model.design_opts[t;ycol;xs;()!()]};
+.model.design_opts:{[t;ycol;xs;opts]
+  flags:.la._parse_opts[opts;`add_const`drop_first`drop_na!111b];
+  .model.validate[1h=type value flags;"design options must be boolean"];
+  .model.validate[98h=type t;"expected a table"];
+  .model.validate[-11h=type ycol;"ycol must be a symbol"];
+  xs:(),xs;
+  .model.validate[(11h=type xs) or 0=count xs;"xcols must be symbols"];
+  .model.validate[all (ycol,xs) in cols t;"unknown column"];
+  .model.validate[(type t ycol) in 1 5 6 7 8 9h;"response must be numeric"];
+  terms:$[flags`add_const;`Intercept,xs;xs];
+  .model.validate[(count terms)=count distinct terms;"duplicate term"];
+  missing:.model._missing each t ycol,xs;
+  rows:$[flags`drop_na;where not any missing;til count t];
+  .model.validate[0<count rows;"no observations"];
+  .model._design[t rows;ycol;xs;terms;flags]
+ };
+.model._design:{[t;ycol;xs;terms;flags]
+  n:count t;
+  names:`symbol$(); data:(); slices:(); factors:(); levels:names!();
+  if[flags`add_const;
+    names,:`Intercept; data,:enlist n#1f;
+    slices,:enlist enlist 0; factors,:enlist `symbol$()];
+  i:0;
+  while[i<count xs;
+    col:xs i; v:t col; start:count names;
+    $[(type v) in 0 1 10 11h;
+      [enc:.model._encode[col;v;.model._missing v;flags`drop_first];
+       levels[col]:enc 0; names,:enc 1; data,:enc 2];
+      [names,:col; data,:enlist `float$v]];
+    slices,:enlist start+til (count names)-start;
+    factors,:enlist enlist col;
+    i+:1];
+  X:$[count data;flip data;n#enlist `float$()];
+  `X`y`names`const_idx`levels`term_slices`term_factors!(X;`float$t ycol;names;$[flags`add_const;0;0N];levels;terms!slices;terms!factors)
+ };
