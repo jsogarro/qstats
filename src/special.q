@@ -506,12 +506,16 @@
   .special._unary_num[.special._erfcinv_scalar;y;"y must be a numeric scalar or 1-D numeric vector"]
  };
 
+.special._pole_distance:{[x]
+  r:x-`long$x;
+  .special.validate[(0f<abs r) and (abs r)<=0.5;"polygamma pole"];
+  r
+ };
+
 / Bernoulli expansion after shifting away from the poles.
 .special._digamma:{[x]
   if[x<0f;
-    r:x-floor x;
-    .special.validate[r>0f;"digamma pole"];
-    if[r>0.5; r-:1f];
+    r:.special._pole_distance x;
     :.special._digamma[1f-x]-.special.PI%tan .special.PI*r];
   .special.validate[x>0f;"digamma pole"];
   s:0f;
@@ -547,12 +551,11 @@
   if[n=0; :.special._digamma x];
   if[x>0f; :.special._poly_pos[n;x]];
   / Split at the nearest poles to avoid a shift loop proportional to |x|.
-  r:x-floor x;
-  .special.validate[r>0f;"polygamma pole"];
+  r:.special._pole_distance x;
   / At half-integers the two infinite series cancel exactly for even n.
-  if[(0=n mod 2) and 0f=r-0.5; :.special._poly_pos[n;1f-x]];
-  d:.special._poly_pos[n;1f-r]-.special._poly_pos[n;1f-x];
-  .special._poly_pos[n;r]+$[n mod 2;d;neg d]
+  if[(0=n mod 2) and 0f=0.5-abs r; :.special._poly_pos[n;1f-x]];
+  d:.special._poly_pos[n;$[r<0f;neg r;1f-r]]-.special._poly_pos[n;1f-x];
+  .special._poly_pos[n;$[r<0f;1f+r;r]]+$[n mod 2;d;neg d]
  };
 
 .special.polygamma:{[n;x]

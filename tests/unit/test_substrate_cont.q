@@ -16,6 +16,9 @@
 .tst.assert_throws["polygamma negative order";{.special.polygamma[-1;2]}];
 .tst.assert_throws["polygamma fractional order";{.special.polygamma[1.5;2]}];
 .tst.assert_throws["digamma pole";{.special.digamma -2}];
+.tst.assert_approx["digamma near zero";(.special.digamma -1e-20)%1e20;1f;1e-10];
+.tst.assert_approx["trigamma near zero";(.special.trigamma -1e-20)%1e40;1f;1e-10];
+.tst.assert_approx["polygamma near zero";.special.polygamma[2;-1e-20]%2e60;1f;1e-10];
 .tst.assert_throws["trigamma pole";{.special.trigamma 0}];
 .tst.assert_throws["log1p domain";{.special.log1p -2}];
 .tst.assert_throws["logit domain";{.special.logit 0.1 1.1}];
