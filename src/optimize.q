@@ -1206,9 +1206,9 @@
   $[.opt._lt[sum gn*dir;0f];dir;neg gn]
  };
 
-/ Scale the perturbation independently of the length of the inner CG direction.
+/ Bound the largest relative perturbation along v, ignoring inactive coordinates.
 .opt._hess_vec:{[ctx;xv;gx;v]
-  eps:((sqrt .opt._EPS)*1f|max abs xv)%max abs v;
+  eps:(sqrt .opt._EPS)%max (abs v)%1f|abs xv;
   gp:.opt._try_eval_g[ctx 0;ctx 1;xv+eps*v;ctx 2;0n];
   $[count gp;(gp-gx)%eps;()]
  };
@@ -1217,13 +1217,17 @@
   nn:count xv;
   hm:$[h~(::);();.opt._try_eval_h[ctx 0;h;xv;nn]];
   if[(not h~(::)) and 0=count hm;:()];
-  p:nn#0f; r:neg gx; v:r;
-  mag:sum abs gx;
-  stop:mag*0.5&sqrt mag;
+  / Rescale both sides of the Newton system before residual dot products underflow.
+  scale:max abs gx;
+  if[scale within 1e-100 1e100;scale:1f];
+  p:nn#0f; r:neg gx%scale; v:r;
+  mag:sum abs r;
+  stop:mag*0.5&sqrt mag*scale;
   rr:sum r*r;
   ii:0;
   while[(ii<20*nn) and (sum abs r)>stop;
     hv:$[count hm;hm mmu v;.opt._hess_vec[ctx;xv;gx;v]];
+    if[scale<>1f;hv%:scale];
     if[not .opt._is_fin_vec hv;:()];
     curv:sum v*hv;
     / Negative curvature truncates the solve. The first step still needs descent.
