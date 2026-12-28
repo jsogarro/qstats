@@ -573,9 +573,14 @@
  };
 .special.expit:{[x] .special._unary_num[.special._expit;x;"x must be numeric"]};
 
+.special._to_float:{[x]
+  inf:.special._inf_sign x;
+  $[0f=inf;`float$x;inf*0w]
+ };
+
 .special._log1p_one:{[x]
   if[null x; :0n];
-  x:`float$x;
+  x:.special._to_float x;
   .special.validate[0f<=1f+x;"x must be at least -1"];
   $[1e-4>abs x;x*1f-x*0.5-x*(1f%3f)-x*0.25-x%5f;abs[x]<0.5;.special._log1p x;log 1f+x]
  };
@@ -600,7 +605,7 @@
   .special.validate[.special._is_num_arg x;"x must be numeric"];
   if[0=count x; :-0w];
   if[any null x; :0n];
-  x:`float$x;
+  x:$[.la._has_int_inf x;.special._to_float each x;`float$x];
   a:max x;
   $[0w=abs a;a;a+log sum exp x-a]
  };

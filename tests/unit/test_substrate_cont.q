@@ -7,6 +7,11 @@
 .tst.assert_equal["logsumexp empty";.special.logsumexp ();-0w];
 .tst.assert_equal["logsumexp negative infinities";.special.logsumexp -0w -0w;-0w];
 .tst.assert_equal["logsumexp positive infinity";.special.logsumexp 0w 0f;0w];
+{[v]
+  .tst.assert_equal["logsumexp integer infinity";.special.logsumexp v;0w];
+  .tst.assert_equal["logsumexp negative integer infinity";.special.logsumexp neg first v;-0w];
+  .tst.assert_equal["log1p integer infinity";.special.log1p first v;0w];
+ } each (0W 1;0W 1i;0W 1h);
 .tst.assert_approx["logsumexp shift";.special.logsumexp -900 -900;(log 2f)-900f;1e-10];
 .tst.assert_approx["lchoose symmetry";.special.lchoose[1000000;999999];log 1e6;1e-10];
 .tst.assert_equal["polygamma empty";.special.polygamma[2;()];`float$()];
