@@ -26,6 +26,7 @@ exH:{[x] exA};
 .tst._extra_check["coupled quadratic";exq;exF;exG;exH];
 
 exBasin:{sum (x*x)+2f*sin 5f*x};
+exBasinSeed:system "S";
 {[c]
   system "S 202605";
   x0:`float$c`x0;
@@ -36,3 +37,4 @@ exBasin:{sum (x*x)+2f*sin 5f*x};
   .tst.assert[label," improves on local basin";r[`fval]<=c`local_min];
   .tst.assert_equal[label," hops";r`iterations;60];
  } each extra`basinhopping;
+system "S ",string exBasinSeed;

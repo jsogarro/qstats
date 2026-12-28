@@ -1,6 +1,8 @@
 -1 "\n--- Secondary Multivariate Optimisers Unit Tests ---";
 
 / Reuse the quadratic, double well, barriers and callback probes from test_opt_core.q.
+exUnitSeed:system "S";
+system "S 202605";
 {[m]
   label:string m;
   .tst._cb_log:();
@@ -50,6 +52,15 @@ exLocal:.opt.basinhopping[f_sq;0 0f;`method`niter!(`nm;0)];
 .tst.assert_equal["zero hops iterations";exLocal`iterations;0];
 exCold:.opt.basinhopping[f_sq;1 2f;`T`niter!(0f;4)];
 .tst.assert_equal["zero temperature keeps best";exCold`fval;0f];
+{[temp;accepted]
+  system "S 202605";
+  .tst._cb_log:();
+  opts:`T`niter`callback!(temp;1;cb_rec);
+  r:.opt.basinhopping[{1f*any 0.001<abs x};enlist 0f;opts];
+  .tst.assert_equal["uphill move at T=",string temp;0f<abs first first .tst._cb_log;accepted];
+  .tst.assert_equal["best retained at T=",string temp;r`x;enlist 0f];
+ }'[0 1e30;01b];
+system "S ",string exUnitSeed;
 
 {[m]
   opts:`method`score`hess`maxiter!(m;g_rb2;h_rb2;2);
