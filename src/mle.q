@@ -112,6 +112,7 @@
   kc:.mle._count[o`k_constant;"k_constant";0];
   ke:.mle._count[o`k_extra;"k_extra";0];
   .mle.validate[ke<=k;"k_extra exceeds parameter count"];
+  .mle.validate[kc<=k-ke;"k_constant exceeds the number of regression parameters"];
   / Without exog statsmodels sets df_model before adding all p parameters to k_extra.
   extraDF:$[ke=k;0;ke];
   dm:$[.opt._is_missing o`df_model;k-kc+extraDF;.mle._count[o`df_model;"df_model";0]];

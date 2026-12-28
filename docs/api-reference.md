@@ -429,7 +429,7 @@ The optimiser minimises `−loglike / nobs`, as statsmodels does, so `gtol`, `xt
 | `nobs` | `0n` | Number of observations. Defaults to `count loglikeobs[x0]` when available and is required otherwise |
 | `df_model` | `0n` | Model degrees of freedom. Default is `p − k_constant − k_extra` |
 | `k_extra` | `0` | Fitted parameters outside the regression design, such as negative-binomial dispersion |
-| `k_constant` | `0` | Number of constants in the model, a nonnegative integer |
+| `k_constant` | `0` | Number of constants in the model, an integer from 0 to `p − k_extra` |
 | `names` | `(::)` | Symbol vector with one name per parameter. Default `` `par0`par1… `` |
 | `cov_type` | `` `nonrobust `` | `` `nonrobust ``, `` `oim `` (both `cov_oim`), `` `opg `` or `` `sandwich `` |
 | `gtol` | `1e-5` | Gradient tolerance for `` `bfgs ``, `` `cg `` and `` `minimize `` (BFGS). Sets `pgtol` for `` `lbfgs ``. |

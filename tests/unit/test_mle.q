@@ -110,6 +110,8 @@ wald:.model.wald_test[.mle.fit[mq;0 0f;mqo];(1 0f;0 1f);0 0f];
 .tst.assert_throws["hess must be callable";{.mle.fit[mq;0 0f;`nobs`hess!(10;1f)]}];
 .tst.assert_throws["loglikeobs must be callable";{.mle.fit[mq;0 0f;`nobs`loglikeobs!(10;1f)]}];
 .tst.assert_throws["negative k_constant";{.mle.fit[mq;0 0f;`nobs`k_constant!(10;-1)]}];
+.tst.assert_throws["constants exceed parameters";{.mle.fit[flat;enlist 0f;`nobs`k_constant!(10;2)]}];
+.tst.assert_throws["extra parameters cannot be constants";{.mle.fit[mq;0 0f;`nobs`k_constant`k_extra`df_model!(10;2;1;0)]}];
 .tst.assert_throws["negative df_model";{.mle.fit[mq;0 0f;`nobs`df_model!(10;-1)]}];
 .tst.assert_throws["gtol must be positive";{.mle.fit[mq;0 0f;`nobs`gtol!(10;0f)]}];
 .tst.assert_throws["opts must be a dictionary";{.mle.fit[mq;0 0f;1]}];
