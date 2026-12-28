@@ -182,8 +182,14 @@ h_upper:{enlist .opt._EPS*4f+x*120f-180f*x};
 r_upper:.opt.newton[f_upper;g_upper;h_upper;enlist 0f;`gtol`ridge_factor`maxiter!(1e-17;0f;1)];
 .tst.assert_equal["newton backtracks above the rounding allowance";r_upper`x;enlist 0.5];
 
-/ The cancelling terms in 1 + x^2/2 round the objective up on the first Newton step.
-f_round_nw:{u:first x; (1f+((4f+u)-4f)-u)+0.5*u*u};
+/ Cancellation raises f by two eps. Below 1 the same increase exceeds the allowance.
+f_cancel_nw:{[base;x] u:first x; (base+((4f+u)-4f)-u)+0.5*u*u};
+{[start;ridge]
+  r:.opt.newton[f_cancel_nw[1f;];{x};{enlist enlist 1f};enlist start;`gtol`ridge_factor`maxiter!(1e-10;ridge;1)];
+  .tst.assert["newton rejects two eps below one at ",-3!start;(first r`x)>start*ridge%1f+ridge]
+ }'[7.8e-9 6e-9;1 0f];
+f_round_nw:f_cancel_nw[1f+2f*.opt._EPS;];
+.tst.assert["newton rounding fixture reaches the exact allowance";(0f=1f-f_round_nw enlist 6e-9) and (2f*.opt._EPS)=f_round_nw[enlist 0f]-1f];
 round_nw:.opt.newton[f_round_nw;{x};{enlist enlist 1f};;`tol`gtol`ridge_factor!(1e-10;1e-10;1f)];
 r_round:round_nw[enlist 7.8e-9];
 .tst.assert["newton accepts rounded improvement and keeps iterating";(r_round`converged) and (7=r_round`iterations) and 1e-10>=max abs r_round`gopt];
