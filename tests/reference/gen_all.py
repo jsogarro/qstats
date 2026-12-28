@@ -2764,6 +2764,9 @@ def gen_substrate_disc_test():
 def gen_noncentral():
     from scipy.optimize import brentq
 
+    def residual(nc, dist, x, dfs, prob):
+        return dist.cdf(x, *dfs, nc) - prob
+
     p = [1e-5, 0.01, 0.25, 0.5, 0.95, 0.999]
     data = {"p": p, "divergence": {}}
     for name, dist, cases in (
@@ -2803,7 +2806,7 @@ def gen_noncentral():
                           (10, 5, 10, 0.95), (22, 5, 10, 0.5), (8, 30, 500, 0.5)]:
         legacy = float(sp.ncfdtrinc(a, b, prob, x))
         with np.errstate(over="ignore"):
-            root = brentq(lambda nc: st.ncf.cdf(x, a, b, nc) - prob, 0, 500)
+            root = brentq(residual, 0, 500, args=(st.ncf, x, (a, b), prob))
         expected = legacy if abs(legacy - root) < 1e-8 else root
         data["ncf_nc"].append([x, a, b, prob, expected])
         data["divergence"]["ncfdtrinc"].append([x, a, b, prob, legacy, legacy - root])
@@ -2813,7 +2816,7 @@ def gen_noncentral():
     data["divergence"]["nctdtrinc"] = []
     for x, df, prob in [(-5, 10, 0.9), (0, 3, 0.025), (5, 10, 0.5), (100, 4, 0.1),
                         (200, 10, float(st.nct.cdf(200, 10, 200))), (200, 10, 0.5)]:
-        root = brentq(lambda nc: st.nct.cdf(x, df, nc) - prob, -500, 500)
+        root = brentq(residual, -500, 500, args=(st.nct, x, (df,), prob))
         legacy = float(sp.nctdtrinc(df, prob, x))
         key = "nct_nc_large_nc_oracle" if x == 200 else "nct_nc"
         data[key].append([x, df, prob, root])
