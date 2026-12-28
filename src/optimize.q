@@ -727,7 +727,7 @@
   (0b;0f;xv;fx;`float$())
  };
 
-/ Hager-Zhang approximate Wolfe fallback when f(x) hits float64 rounding floor near a nonzero optimum.
+/ Approximate Wolfe fallback when f(x) hits float64 rounding floor near a nonzero optimum.
 .opt._approx_wolfe_ls:{[ctx;xv;fx;dv;dg0;a1]
   fn:ctx 0; gfn:ctx 1; nn:ctx 2; eps_o:ctx 3;
   etol:1e-12*abs fx;
