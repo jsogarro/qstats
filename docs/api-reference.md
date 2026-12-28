@@ -389,7 +389,7 @@ The result contains float matrix `X`, response vector `y`, symbol vector `names`
 | `standardize_apply` | `[tr;X]` | Matrix of new observations transformed with the stored shifts and scales |
 | `unstandardize_params` | `[tr;params]` | Coefficient vector on the original scale, with the intercept adjusted when present |
 
-`X` must be a nonempty finite numeric matrix. `ddof` selects sample (`1`, default) or population (`0`) standard deviation and must be below the row count. `const_idx` defaults to `0N` for automatic detection. An explicit zero-based index leaves that column unchanged. Any other zero-scale column raises `invalid_arg`. `demean` defaults to `1b`. With `0b` the stored shifts are zero. New rows and coefficient vectors must match the fitted width.
+`X` must be a nonempty finite numeric matrix. `ddof` selects sample (`1`, default) or population (`0`) standard deviation and must be below the row count. `const_idx` defaults to `0N` for automatic detection. An explicit zero-based index leaves that column unchanged. Any other zero-scale column raises `invalid_arg`. `demean` defaults to `1b`. With `0b` the stored shifts are zero. New rows and coefficient vectors must match the fitted width. `unstandardize_params` assumes the model matrix holds a unit intercept column at `const_idx`; without one, the coefficients are only rescaled. The same limitation applies in statsmodels.
 
 ```q
 t:([] y:3 5 7 8;x:1 2 3 4;g:`b`a`a`b)
