@@ -830,10 +830,12 @@
     if[is_nw and .opt._le[max abs dv;tol];
       xn:xv+dv;
       fn:.opt._try_eval[f;xn];
-      if[(.dist._is_finite_scalar fn) and .opt._le[fn;fx];
+      / Summation can round a sub-tolerance improvement up by one ulp.
+      if[(.dist._is_finite_scalar fn) and .opt._le[fn;fx+.opt._EPS*abs fx];
         gn:.opt._try_eval_g[f;g;xn;nn;0n];
-        if[0<count gn; xv:xn; fx:fn; gx:gn; it+:1; if[not cb~(::); cb xv]]];
-      :`x`fval`converged`iterations`message`gopt!(xv;fx;1b;it;"converged";gx)];
+        if[0<count gn;
+          if[not cb~(::); cb xn];
+          :`x`fval`converged`iterations`message`gopt!(xn;fn;1b;it+1;"converged";gn)]]];
     ls:.opt._armijo_ls[ctx;xv;fx;dv;gd;1f];
     if[(not ls 0) and is_nw;
       ls:.opt._armijo_ls[ctx;xv;fx;neg gx;neg sum gx*gx;1f&1f%1f|sqrt sum gx*gx]];
