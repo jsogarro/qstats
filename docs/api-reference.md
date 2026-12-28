@@ -162,7 +162,9 @@ The CDF and quantile functions return a float for a numeric scalar and a float v
 
 Each `_nc` function takes finite scalar `x` and `p` and returns the float `nc` that gives CDF `p` at `x`. For chi-squared and F, it returns zero when `p` reaches or exceeds the central CDF. Invalid arguments and failed root searches signal `invalid_arg`.
 
-Quantiles and noncentralities use Brent's method on the smaller tail. For example, `nct_nc[200;10;0.5]` returns approximately 193.3070426. SciPy 1.13.1's `nctdtrinc` returns 193.3072732 for the same inputs.
+Quantiles and noncentralities use Brent's method on the smaller tail. The quantile search uses log coordinates for chi-squared and F and a signed log transform for t. It checks the relative probability error against `1e-9`. For example, `qncx2[0.25;0.01;1]` returns approximately `1.173761799e-77`.
+
+`nct_nc[200;10;0.5]` returns approximately 193.3070426. SciPy 1.13.1's `nctdtrinc` returns 193.3072732 for the same inputs.
 
 ```q
 .dist.pncx2[10;5;4]
