@@ -95,6 +95,10 @@ system "S ",string discSeed;
 rangeLarge:.dist.ptukey[12;100000000;0w];
 .tst.assert_approx["range large groups CDF";rangeLarge;0.9580865708774297;1e-10];
 .tst.assert_approx["range large groups normalized";rangeLarge+.dist.psturng[12;100000000;0w];1f;1e-10];
+/ 55-digit mpmath integration scaled by 1e100. SciPy 1.13.1 gives
+/ 2.51657027959 and misses the narrow peak near half the range.
+.tst.assert_approx["range extreme lower quantile";.dist.qsturng[1e-100;1000;0w];2.51712427115;1e-6];
+.tst.assert_approx["range extreme lower CDF";.dist.ptukey[2.51712427115;1000;0w]%9.999999994673419e-101;1f;1e-10];
 .tst.assert_approx["range Cauchy tail";.dist.qsturng[0.9999;2;1];9003.163087524003;1e-6];
 .tst.assert_approx["range vector round trip";.dist.ptukey[.dist.qsturng[0.05 0.95;4;20];4;20];0.05 0.95;1e-10];
 .tst.assert_equal["range empty";.dist.psturng[();3;3];`float$()];
