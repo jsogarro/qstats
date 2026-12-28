@@ -6,10 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-The test suite passes all 6078 tests on both kdb+ 4.1 and PeachQ.
+The test suite passes all 6287 tests on both kdb+ 4.1 and PeachQ.
 
 ### Added
 
+- `.dist` provides CDFs, quantiles and noncentrality estimates for noncentral chi-squared, Student's t and F distributions. Quantile searches use log coordinates and check the smaller tail's relative probability error.
 - `.opt.newton` and the `newton` method of `.opt.fit` accept an optional `gtol` (positive finite numeric scalar). When set, the largest absolute gradient component must be at most `gtol` for convergence, even after a tiny step.
 - `.dist` provides probability masses, CDFs, quantiles and random draws for negative binomial, geometric and hypergeometric distributions. The limiting Kolmogorov and Studentized range distributions each provide a CDF, an upper-tail probability and a quantile.
 - `.special` provides digamma, trigamma, polygamma, expit, logit, log1p, expm1, logsumexp and log binomial coefficients (`lchoose`).
