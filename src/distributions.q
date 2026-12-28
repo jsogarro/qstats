@@ -1253,3 +1253,35 @@
   .dist._quantiles[.dist._disc_quant[.dist._hyper_tail[h;;];h 3;h 4;];u;1b]
  };
 .dist.rhyper:{[num;M;n;N] .dist.qhyper[.dist._uniform num;M;n;N]};
+
+/ Limiting two-sided Kolmogorov probabilities. At the switch the first
+/ omitted term of either series is below 1e-40.
+.dist._kolm:{[isSF;x]
+  if[null x; :0n];
+  x:.special._to_float x;
+  if[x<0.04; :$[isSF;1f;0f]];
+  if[x<1.18;
+    a:.special.PI%x;
+    prob:((sqrt 2f*.special.PI)%x)*sum exp (-0.125*a*a)*1 9 25 49 81;
+    :$[isSF;1f-prob;prob]];
+  tail:2f*sum 1 -1 1 -1 1*exp (-2f*x*x)*1 4 9 16 25;
+  $[isSF;tail;1f-tail]
+ };
+.dist.pkolmogorov:{[x] .special._unary_num[.dist._kolm[0b;];x;"x must be numeric"]};
+.dist.skolmogorov:{[x] .special._unary_num[.dist._kolm[1b;];x;"x must be numeric"]};
+
+.dist._tail_root:{[prob;p;hi]
+  isSF:p>0.5;
+  target:$[isSF;1f-p;p];
+  f:{[prob;isSF;target;x]
+    ans:prob[isSF;x];
+    $[isSF;target-ans;ans-target]
+   }[prob;isSF;target;];
+  while[f[hi]<0f;
+    hi*:2f;
+    if[0w=hi; :0w]];
+  res:.opt.brent[f;0f;hi;()!()];
+  .dist.validate[res`converged;"quantile did not converge"];
+  res`x
+ };
+.dist.qkolmogorov:{[p] .dist._quantiles[.dist._tail_root[.dist._kolm;;4f];p;0b]};
