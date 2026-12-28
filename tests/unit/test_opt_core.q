@@ -323,6 +323,15 @@ r_bc2:.opt.lbfgs[f_sq;g_sq;5 5f;`bounds`pgtol`factr!(((::);0.5);1e-8;0f)];
 .tst.assert_throws["newton h wrong shape";{.opt.newton[f_sq;g_sq;{enlist 1 2f};0 0f;()!()]}];
 .tst.assert_throws["nm f returns vector";{.opt.nm[{x};0 0f;()!()]}];
 
+.tst._hits:0;
+f_count_inf:{[f;x] if[first[x]<=0f;.tst._hits+:1;:0w];f x};
+f_log_bar:{first[x]-log first x};
+r_hit_nw:.opt.newton[f_count_inf[f_log_bar;];{1f-1f%x};{enlist 1f%x*x};enlist 3f;()!()];
+.tst.assert["Newton reaches barrier and recovers";(.tst._hits>0) and r_hit_nw`converged];
+.tst._hits:0;
+r_hit_bf:.opt.bfgs[f_count_inf[f_bar_inf;];g_bar_inf;1 1f;()!()];
+.tst.assert["BFGS reaches barrier and recovers";(.tst._hits>0) and r_hit_bf`converged];
+
 .tst.assert_throws["bfgs unbound binary callback";{.opt.bfgs[f_sq;g_sq;0 0f;enlist[`callback]!enlist {[x;y] x+y}]}];
 
 r_nm_inf:.opt.nm[{1f%((first x)%1e308)};enlist 1.75e308;enlist[`maxiter]!enlist 1];
