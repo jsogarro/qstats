@@ -114,7 +114,7 @@
 -1 "\n=== qstats Test Suite ===\n";
 
 / Check if reference files exist
-ref_files:`special`distributions`linalg`descriptive`htest`nonparam`diagnostics`dist_extra`la_core`la_tools`numdiff_root;
+ref_files:`special`distributions`linalg`descriptive`htest`nonparam`diagnostics`dist_extra`la_core`la_tools`numdiff_root`opt_core;
 ref_exists:all {-11h=type key ` sv `:tests/reference,`$(string x),".json"} each ref_files;
 if[not ref_exists; -2 "ERROR: Reference files not found. Run: python3 tests/reference/gen_all.py"; exit 1];
 
@@ -130,6 +130,7 @@ if[not ref_exists; -2 "ERROR: Reference files not found. Run: python3 tests/refe
 \l tests/tieout/test_la_core.q
 \l tests/tieout/test_la_tools.q
 \l tests/tieout/test_numdiff_root.q
+\l tests/tieout/test_opt_core.q
 \l tests/unit/test_linalg.q
 \l tests/unit/test_la_core.q
 \l tests/unit/test_la_tools.q
@@ -143,6 +144,7 @@ if[not ref_exists; -2 "ERROR: Reference files not found. Run: python3 tests/refe
 \l tests/unit/test_dist_extra_validation.q
 \l tests/unit/test_alt_unit.q
 \l tests/unit/test_numdiff_root.q
+\l tests/unit/test_opt_core.q
 
 / Summary
 -1 "\n============================================================";

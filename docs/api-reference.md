@@ -1,6 +1,6 @@
 # qstats API Reference
 
-Complete public-function index for qstats. **152 functions across 8 namespaces.**
+Complete public-function index for qstats. **157 functions across 8 namespaces.**
 
 Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests — see [Numerical Accuracy](../README.md#numerical-accuracy) for per-class tolerances.
 
@@ -259,9 +259,9 @@ Source: `src/diagnostics.q`. All accept a model dict returned by `.lm.fit`.
 
 ---
 
-## `.opt` — Numerical differentiation and 1D solvers
+## `.opt` — Numerical differentiation, 1D solvers, and multivariate optimisers
 
-Source: `src/optimize.q`. Trailing `opts` dictionaries accept `()!()` (or `` (`$())!() ``) for defaults and signal `'invalid_arg` on non-symbol, duplicate, or unknown keys, or invalid option types. Callables are invoked as `f x` (use q projections to close over data).
+Source: `src/optimize.q`. Trailing `opts` dictionaries accept `()!()` (or `` (`$())!() ``) for defaults and signal `'invalid_arg` on non-symbol, duplicate, or unknown keys, or invalid option types. Callables are invoked as `f x` (use q projections to close over data). All minimisers minimise `f[x]`.
 
 ### Numerical differentiation
 
@@ -281,6 +281,20 @@ Source: `src/optimize.q`. Trailing `opts` dictionaries accept `()!()` (or `` (`$
 | `brent` | `[f; lo; hi; opts]` | Brent-Dekker scalar root finder on bracket `[lo; hi]` (`lo > hi` allowed) with opposite-sign endpoints (`f[lo]` or `f[hi]` equal to `0f` returns immediately with `iterations = 0`). Signed float infinities (`±0w`) are accepted at endpoints and interior evaluations; `0n`, integer infinities, and non-numeric outputs signal `'invalid_arg` at endpoints, while interior `0n`/integer infinities return `converged: 0b` (`fval: 0n`) and interior non-numeric/vector outputs signal `'invalid_arg`. `opts`: `xtol` (`1e-12`, `> 0`), `rtol` (`4 * eps`, `>= 4 * eps`), `maxiter` (`100`, `>= 0`). Returns `` `x`fval`converged`iterations`message `` |
 | `brentq_expanding` | `[f; opts]` | Expanding-bracket Brent root finder for monotonic scalar functions matching `statsmodels.tools.rootfinding.brentq_expanding`. Accepts `±0w` during probing, expansion, and root finding; signals `'invalid_arg` on non-numeric outputs, invalid bounds (`low <= upp`, `sl < su`, `start_low <= 0`, `start_upp >= 0`), invalid options (`xtol > 0`, `factor > 1`, `max_it >= 0`, `maxiter_bq >= 1`), failed bracketing, or non-convergence when `full_output: 0b`. `opts`: `low` (`0n`), `upp` (`0n`), `xtol` (`1e-5`), `start_low` (`0n`), `start_upp` (`0n`), `increasing` (`0N`), `max_it` (`100`), `maxiter_bq` (`100`), `factor` (`10f`), `full_output` (`0b`). Returns scalar root float, or full dictionary `` `x`fval`converged`iterations`message`iterations_expand`start_bounds`brentq_bounds`increasing `` (`increasing` is `0N` when unprobed) when `full_output: 1b` |
 | `min1` | `[f; lo; hi; opts]` | Bounded scalar minimiser via Brent's parabolic/golden-section method on `[lo; hi]` (`lo ≤ hi`) matching `scipy.optimize.minimize_scalar(method="bounded")`. Returns `converged: 0b` when `maxiter` function evaluations are exhausted or a non-finite numeric value (`0n`, `±0w`, integer infinity) is encountered; signals `'invalid_arg` on non-numeric or vector outputs. `opts`: `xatol` (`1e-8`, `> 0`), `maxiter` (`500`, `>= 1`). Returns `` `x`fval`converged`iterations`message `` |
+
+### Multivariate optimisers
+
+The reference tests compare final parameters and objective values. Damped Newton, bisection in the Wolfe search, and projected L-BFGS can take different steps and iteration counts from statsmodels and SciPy. Near a nonzero objective's rounding floor, the unbounded Wolfe search can accept an increase of at most `1e-12 * abs f` if the absolute directional derivative falls to at most 90% of its initial magnitude. An increase cannot satisfy the L-BFGS `factr` test.
+
+A positive iteration limit takes precedence over convergence on the last step. With `maxiter` set to zero, gradient methods still check the starting point. Nelder-Mead counts its initial simplex as iteration one for positive budgets and calls back after each simplex update and on the successful tolerance check.
+
+| Function | Signature | Description |
+|---|---|---|
+| `newton` | `[f; g; h; x0; opts]` | Damped Newton-Raphson minimiser; `g` or `h` may be `(::)` to fall back to centered finite-difference gradient / 4-point Hessian. Solves `(H + ridge_factor * I) d = -g` via `.la.chol` (falling back to `.la.lstsq` if indefinite/singular, and to steepest descent if non-descent) with Armijo backtracking that rejects non-finite trial steps. `opts`: `maxiter` (`100`, `>= 0`), `tol` (`1e-8`, `> 0`), `ridge_factor` (`1e-10`, `>= 0`), `callback` (`(::)`, optional 1-arg callable invoked after each accepted iteration). Returns `` `x`fval`converged`iterations`message`gopt `` |
+| `bfgs` | `[f; g; x0; opts]` | BFGS quasi-Newton minimiser; `g` may be `(::)` for centered finite-difference gradient. Uses Strong Wolfe line search with Armijo and approximate-Wolfe precision-floor fallbacks (rejecting non-finite trial steps) and a scale-invariant curvature safeguard (`sᵀy > 1e-14 ‖s‖ ‖y‖`). `opts`: `maxiter` (`200`, `>= 0`), `gtol` (`1e-5`, `> 0`), `epsilon` (`0n` / `(::)` auto, or positive finite scalar/vector matching `x0`, with an automatic step if a probe rounds back to its starting coordinate), `callback` (`(::)`). Returns `` `x`fval`converged`iterations`message`gopt`Hinv `` |
+| `lbfgs` | `[f; g; x0; opts]` | Limited-memory BFGS minimiser (two-loop recursion with optional box `bounds` projection); `g` may be `(::)` for centered finite-difference gradient (one-sided near bounds or non-finite values, zero on fixed coordinates). Unconstrained problems use Strong Wolfe with Armijo and approximate-Wolfe fallbacks; bounded problems clip `x0` into `[lo; hi]` and use active-set projected two-loop recursion with projected Armijo backtracking. `opts`: `maxiter` (`200`, `>= 0`), `m` (`10`, `>= 1`), `pgtol` (`1e-5`, `> 0`), `factr` (`1e7`, `>= 0`), `bounds` (`(::)`, broadcast `(lo; hi)` pair, or list of `n` `(lo; hi)` pairs with `0n`/`(::)` for unbounded sides), `callback` (`(::)`). Returns `` `x`fval`converged`iterations`message`gopt `` |
+| `nm` | `[f; x0; opts]` | Nelder-Mead simplex minimiser matching `scipy.optimize.fmin` coefficients (`[1; 2; 0.5; 0.5]`), initial simplex (`+5%` non-zero / `+0.00025` zero), and stopping criterion; maps non-finite trial evaluations to `+0w`. `opts`: `maxiter` (`500`, `>= 0`), `xtol` (`1e-4`, `> 0`), `ftol` (`1e-4`, `> 0`), `callback` (`(::)`). Returns `` `x`fval`converged`iterations`message `` |
+| `fit` | `[f; x0; opts]` | Multivariate optimiser dispatcher matching `statsmodels.base.optimizer.Optimizer._fit`. `opts`: `method` (`` `bfgs `` default; accepts `` `newton`bfgs`lbfgs`nm ``), `score` (`(::)`), `hess` (`(::)`), plus the selected method's options (unknown or wrong-method keys signal `'invalid_arg`). Returns the selected method's result dictionary |
 
 ---
 

@@ -548,3 +548,667 @@
   msg:$[flag=0;"converged";flag=1;"maximum iterations reached";"non-finite function value"];
   `x`fval`converged`iterations`message!(xf;fx;flag=0;num;msg)
  };
+
+/=============================================================================
+/ 4. Core multivariate optimisers (.opt.{newton,bfgs,lbfgs,nm,fit})
+/=============================================================================
+
+.opt._opt_cb:{[opts]
+  cb:.opt._get_opt[opts;`callback;(::)];
+  if[not cb~(::); .opt.validate[.opt._is_callable cb;"callback must be callable or (::)"]];
+  if[100h=type cb; .opt.validate[1=count (value cb)1;"callback must take one argument"]];
+  cb
+ };
+
+.opt._prep_x0:{[x0]
+  .opt.validate[.opt._is_fin_vec x0;"x0 must be a non-empty finite numeric vector"];
+  `float$x0
+ };
+
+/ A full-width secant can vanish when both ends of the box have the same value.
+/ Extrapolate two feasible slopes to the current coordinate.
+.opt._edge_slope:{[fn;xv;ii;step;f0;bnds]
+  xi:xv ii;
+  lo:bnds[0;ii]; hi:bnds[1;ii];
+  if[.opt._eq[lo;hi]; :0f];
+  room:$[(hi-xi)>=xi-lo;hi-xi;lo-xi];
+  dx:(signum room)*step&0.5*abs room;
+  p1:lo|hi&xi+dx;
+  p2:lo|hi&xi+2f*dx;
+  if[0f=p2-xi; p2:$[room>0f;hi;lo]];
+  v2:.opt._try_eval[fn;@[xv;ii;:;p2]];
+  d2:.opt._diff_div[v2;f0;p2-xi];
+  if[(0f=p1-xi) or 0f=p2-p1; :d2];
+  v1:.opt._try_eval[fn;@[xv;ii;:;p1]];
+  d1:.opt._diff_div[v1;f0;p1-xi];
+  if[not .dist._is_finite_scalar d2; :d1];
+  if[not .dist._is_finite_scalar d1; :d2];
+  d1+((p1-xi)%p2-p1)*d1-d2
+ };
+
+/ Evaluate gradient safely: signals invalid_arg on bad shape/type; returns `float$() on non-finite values.
+/ When g is (::), computes centered FD with one-sided fallback if one side hits a non-finite boundary.
+.opt._try_fd_g:{[fn;xv;nn;eps_o;bnds]
+  hv:.opt._get_eps[xv;0b;3f;eps_o];
+  hv*:0.5;
+  .opt.validate[all hv>0f;"epsilon too small for centered difference"];
+  f0:.opt._try_eval[fn;xv];
+  if[not .dist._is_finite_scalar f0; :`float$()];
+  gr:nn#0f;
+  ii:0;
+  while[ii<nn;
+    hp:hv ii;
+    if[(0f=(xv[ii]+hp)-xv ii) or 0f=xv[ii]-(xv[ii]-hp);
+      hp:0.5*.opt._get_eps[xv ii;1b;3f;0n]];
+    xp:xv; xp[ii]+:hp;
+    xm:xv; xm[ii]-:hp;
+    edge:0b;
+    if[count bnds;
+      edge:.opt._lt[xm ii;bnds[0;ii]] or .opt._lt[bnds[1;ii];xp ii]];
+    $[edge;
+      gr[ii]:.opt._edge_slope[fn;xv;ii;hp;f0;bnds];
+      [fp:.opt._try_eval[fn;xp];
+       fm:.opt._try_eval[fn;xm];
+       gr[ii]:$[.dist._is_finite_scalar[fp] and .dist._is_finite_scalar fm;
+         .opt._diff_div[fp;fm;$[.opt._is_missing eps_o;2f*hp;xp[ii]-xm ii]];
+         .dist._is_finite_scalar fp;
+         .opt._diff_div[fp;f0;xp[ii]-xv ii];
+         .dist._is_finite_scalar fm;
+         .opt._diff_div[f0;fm;xv[ii]-xm ii];
+         0n]]];
+    ii+:1];
+  if[any (null gr) or 0w=abs gr; :`float$()];
+  gr
+ };
+
+.opt._try_eval_g:{[fn;gfn;xv;nn;eps_o]
+  if[gfn~(::); :.opt._try_fd_g[fn;xv;nn;eps_o;()]];
+  gv:gfn xv;
+  .opt.validate[(.la._is_num_vec gv) and nn=count gv;"gradient must return a numeric vector matching x"];
+  if[.la._has_int_inf gv; :`float$()];
+  gf:`float$gv;
+  if[any (null gf) or 0w=abs gf; :`float$()];
+  gf
+ };
+
+.opt._try_eval_h:{[fn;hfn;xv;nn]
+  if[hfn~(::);
+    hv:.opt._get_eps[xv;0b;4f;0n];
+    hm:nn#enlist nn#0f;
+    ii:0;
+    while[ii<nn;
+      jj:ii;
+      while[jj<nn;
+        xpp:xv; xpp[ii]+:hv ii; xpp[jj]+:hv jj;
+        xpm:xv; xpm[ii]+:hv ii; xpm[jj]-:hv jj;
+        xmp:xv; xmp[ii]-:hv ii; xmp[jj]+:hv jj;
+        xmm:xv; xmm[ii]-:hv ii; xmm[jj]-:hv jj;
+        fpp:.opt._try_eval[fn;xpp];
+        fpm:.opt._try_eval[fn;xpm];
+        fmp:.opt._try_eval[fn;xmp];
+        fmm:.opt._try_eval[fn;xmm];
+        if[not all .dist._is_finite_scalar each (fpp;fpm;fmp;fmm); :()];
+        val:.opt._hess_div[(fpp-fpm)-(fmp-fmm);4f;hv ii;hv jj];
+        if[not .dist._is_finite_scalar val; :()];
+        hm[ii;jj]:val; hm[jj;ii]:val;
+        jj+:1];
+      ii+:1];
+    :hm];
+  hm:hfn xv;
+  ok_sh:(0h=type hm) and (nn=count hm) and all {(.la._is_num_vec x) and y=count x}[;nn] each hm;
+  .opt.validate[ok_sh;"hessian must return an n x n numeric matrix"];
+  if[.la._has_int_inf hm; :()];
+  hf:"f"$hm;
+  if[any {any (null x) or 0w=abs x} each hf; :()];
+  hf
+ };
+
+/ Parse a single lower or upper bound endpoint; (::) or numeric null -> +-0w.
+.opt._parse_bnd_val:{[v;is_lo]
+  if[.opt._is_missing v; :$[is_lo;-0w;0w]];
+  .opt.validate[(.opt._is_num_atom v) and not .la._has_int_inf v;"bound endpoint must be a numeric scalar, null, or (::)"];
+  fv:`float$v;
+  if[is_lo; .opt.validate[fv<>0w;"lower bound cannot be +0w"]];
+  if[not is_lo; .opt.validate[fv<>-0w;"upper bound cannot be -0w"]];
+  fv
+ };
+
+/ Parse lbfgs bounds option into (has_bounds; lo_vec; hi_vec).
+.opt._parse_bounds:{[bnds;nn]
+  if[bnds~(::); :(0b;nn#-0w;nn#0w)];
+  is_atom_or_miss:{[v] (v~(::)) or .opt._is_num_atom v};
+  is_single:((type bnds) in 5 6 7 8 9h) and 2=count bnds;
+  if[(not is_single) and (0h=type bnds) and 2=count bnds;
+    if[is_atom_or_miss[bnds 0] and is_atom_or_miss bnds 1; is_single:1b]];
+  if[is_single;
+    li:.opt._parse_bnd_val[bnds 0;1b];
+    ui:.opt._parse_bnd_val[bnds 1;0b];
+    .opt.validate[.opt._le[li;ui];"bounds must satisfy lower <= upper"];
+    :(1b;nn#li;nn#ui)];
+  .opt.validate[(0h=type bnds) and nn=count bnds;"bounds must be (::), a (lo;hi) pair, or a list of n (lo;hi) pairs"];
+  lo:nn#-0w; hi:nn#0w;
+  ii:0;
+  while[ii<nn;
+    pr:bnds ii;
+    .opt.validate[(((type pr) in 0 5 6 7 8 9h) and 2=count pr);"each bound entry must be a (lo;hi) pair"];
+    li:.opt._parse_bnd_val[pr 0;1b];
+    ui:.opt._parse_bnd_val[pr 1;0b];
+    .opt.validate[.opt._le[li;ui];"bounds must satisfy lower <= upper"];
+    lo[ii]:li; hi[ii]:ui;
+    ii+:1];
+  (1b;lo;hi)
+ };
+
+/ Armijo backtracking line search with non-finite (0n/0w) trial rejection.
+/ ctx: (fn; gfn; nn; eps_o). Returns (ok; alpha; xn; fn; gn).
+.opt._armijo_ls:{[ctx;xv;fx;dv;gd;a1]
+  fn:ctx 0; gfn:ctx 1; nn:ctx 2; eps_o:ctx 3;
+  al:a1;
+  kk:0;
+  while[kk<60;
+    xt:xv+al*dv;
+    if[not any (null xt) or 0w=abs xt;
+      if[any 0f<>xt-xv;
+        ft:.opt._try_eval[fn;xt];
+        if[(.dist._is_finite_scalar ft) and .opt._le[ft;fx+1e-4*al*gd];
+          gt:.opt._try_eval_g[fn;gfn;xt;nn;eps_o];
+          if[0<count gt; :(1b;al;xt;ft;gt)]]]];
+    al*:0.5;
+    if[al<1e-18; :(0b;0f;xv;fx;`float$())];
+    kk+:1];
+  (0b;0f;xv;fx;`float$())
+ };
+
+/ Strong Wolfe zoom (Nocedal & Wright Alg 3.6) with non-finite rejection.
+/ ctx: (fn; gfn; nn; eps_o); xvd: (xv; fx; dv; dg0)
+.opt._wolfe_zoom:{[ctx;xvd;alo;ahi;flo]
+  fn:ctx 0; gfn:ctx 1; nn:ctx 2; eps_o:ctx 3;
+  xv:xvd 0; fx:xvd 1; dv:xvd 2; dg0:xvd 3;
+  kk:0;
+  while[kk<25;
+    at:0.5*alo+ahi;
+    if[.opt._le[abs ahi-alo;1e-14*1f|abs alo]; kk:25];
+    if[kk<25;
+      xt:xv+at*dv;
+      ft:$[any (null xt) or 0w=abs xt;0n;.opt._try_eval[fn;xt]];
+      $[(not .dist._is_finite_scalar ft) or (.opt._lt[fx+1e-4*at*dg0;ft]) or .opt._le[flo;ft];
+        ahi:at;
+        [gt:.opt._try_eval_g[fn;gfn;xt;nn;eps_o];
+         $[0=count gt;
+           ahi:at;
+           [dgt:sum gt*dv;
+            if[.opt._le[abs dgt;-0.9*dg0]; :(1b;at;xt;ft;gt)];
+            if[.opt._le[0f;dgt*ahi-alo]; ahi:alo];
+            alo:at; flo:ft]]]]];
+    kk+:1];
+  if[alo>0f;
+    xt:xv+alo*dv;
+    if[(any 0f<>xt-xv) and (.dist._is_finite_scalar flo) and .opt._le[flo;fx];
+      gt:.opt._try_eval_g[fn;gfn;xt;nn;eps_o];
+      if[0<count gt; :(1b;alo;xt;flo;gt)]]];
+  (0b;0f;xv;fx;`float$())
+ };
+
+/ Approximate Wolfe fallback when f(x) hits float64 rounding floor near a nonzero optimum.
+.opt._approx_wolfe_ls:{[ctx;xv;fx;dv;dg0;a1]
+  fn:ctx 0; gfn:ctx 1; nn:ctx 2; eps_o:ctx 3;
+  etol:1e-12*abs fx;
+  if[etol<=0f; :(0b;0f;xv;fx;`float$())];
+  al:a1;
+  kk:0;
+  while[kk<20;
+    xt:xv+al*dv;
+    if[(any 0f<>xt-xv) and not any (null xt) or 0w=abs xt;
+      ft:.opt._try_eval[fn;xt];
+      if[(.dist._is_finite_scalar ft) and .opt._le[ft;fx+etol];
+        gt:.opt._try_eval_g[fn;gfn;xt;nn;eps_o];
+        if[count gt;
+          if[.opt._le[abs sum gt*dv;-0.9*dg0]; :(1b;al;xt;ft;gt)]]]];
+    al*:0.5;
+    kk+:1];
+  (0b;0f;xv;fx;`float$())
+ };
+
+.opt._ls_fallback:{[ctx;xv;fx;dv;dg0;a1]
+  ar:.opt._armijo_ls[ctx;xv;fx;dv;dg0;a1];
+  $[ar 0;ar;.opt._approx_wolfe_ls[ctx;xv;fx;dv;dg0;a1]]
+ };
+
+/ Strong Wolfe line search (Nocedal & Wright Alg 3.5) with Armijo and approximate-Wolfe fallbacks.
+.opt._wolfe_ls:{[ctx;xv;fx;dv;dg0;a1]
+  if[not .dist._is_finite_scalar dg0; :(0b;0f;xv;fx;`float$())];
+  fn:ctx 0; gfn:ctx 1; nn:ctx 2; eps_o:ctx 3;
+  xvd:(xv;fx;dv;dg0);
+  ap:0f; fp:fx;
+  ac:a1; amax:1e6; hit_bad:0b;
+  kk:0;
+  while[kk<25;
+    xt:xv+ac*dv;
+    ft:$[any (null xt) or 0w=abs xt;0n;.opt._try_eval[fn;xt]];
+    $[not .dist._is_finite_scalar ft;
+      [amax:ac; hit_bad:1b;
+       ac:0.5*ap+ac;
+       if[.opt._le[ac-ap;1e-15*1f|ap]; kk:25]];
+      [if[(.opt._lt[fx+1e-4*ac*dg0;ft]) or (kk>0) and .opt._le[fp;ft];
+         zr:.opt._wolfe_zoom[ctx;xvd;ap;ac;fp];
+         :$[zr 0;zr;.opt._ls_fallback[ctx;xv;fx;dv;dg0;a1]]];
+       gt:.opt._try_eval_g[fn;gfn;xt;nn;eps_o];
+       $[0=count gt;
+         [amax:ac; hit_bad:1b;
+          ac:0.5*ap+ac;
+          if[.opt._le[ac-ap;1e-15*1f|ap]; kk:25]];
+         [dgt:sum gt*dv;
+          if[(any 0f<>xt-xv) and .opt._le[abs dgt;-0.9*dg0]; :(1b;ac;xt;ft;gt)];
+          if[.opt._le[0f;dgt];
+            zr:.opt._wolfe_zoom[ctx;xvd;ac;ap;ft];
+            :$[zr 0;zr;.opt._ls_fallback[ctx;xv;fx;dv;dg0;a1]]];
+          ap:ac; fp:ft;
+          ac:$[hit_bad;0.5*ap+amax;amax&2f*ac]]]]];
+    kk+:1];
+  .opt._ls_fallback[ctx;xv;fx;dv;dg0;a1]
+ };
+
+/ Damped Newton search direction: (H + ridge*I) d = -g via Cholesky, lstsq fallback if indefinite.
+.opt._newton_dir:{[hm;gx;ridge;nn]
+  hs:(0.5*hm)+0.5*flip hm;
+  if[ridge>0f;
+    ii:0;
+    while[ii<nn; hs[ii;ii]+:ridge; ii+:1]];
+  ll:@[.la.chol;hs;{()}];
+  dv:$[0<count ll;
+    .la.solve_tri[flip ll;.la.solve_tri_lower[ll;neg gx]];
+    (.la.lstsq[hs;neg gx])`x];
+  gd:$[any (null dv) or 0w=abs dv;0n;sum gx*dv];
+  / A least-squares step can ignore the gradient in the Hessian null space.
+  if[0=count ll;
+    if[(max abs gx+hs mmu dv)>1e-8*max abs gx;
+      :(0b;neg gx;neg sum gx*gx)]];
+  if[(not .dist._is_finite_scalar gd) or not .opt._lt[gd;0f];
+    :(0b;neg gx;neg sum gx*gx)];
+  (1b;dv;gd)
+ };
+
+/ @desc Damped Newton-Raphson minimiser
+/ @param f:fn — scalar objective callable
+/ @param g:fn|(::) — gradient callable or (::) for .opt.grad
+/ @param h:fn|(::) — Hessian callable or (::) for .opt.hess
+/ @param x0:float[] — initial parameter vector
+/ @param opts:dict — optional keys: maxiter (100), tol (1e-8), ridge_factor (1e-10), callback ((::))
+/ @return dict — `x`fval`converged`iterations`message`gopt
+.opt.newton:{[f;g;h;x0;opts]
+  .opt.validate[.opt._is_callable f;"f must be callable"];
+  if[not g~(::); .opt.validate[.opt._is_callable g;"g must be callable or (::)"]];
+  if[not h~(::); .opt.validate[.opt._is_callable h;"h must be callable or (::)"]];
+  xv:.opt._prep_x0 x0;
+  nn:count xv;
+  .opt._check_opts[opts;`maxiter`tol`ridge_factor`callback];
+  maxit:.opt._opt_int_ge[opts;`maxiter;100;0];
+  tol:.opt._opt_flt_gt[opts;`tol;1e-8;0f];
+  ridge:.opt._fin_flt[.opt._get_opt[opts;`ridge_factor;1e-10];"ridge_factor"];
+  .opt.validate[.opt._le[0f;ridge];"ridge_factor must be >= 0"];
+  cb:.opt._opt_cb opts;
+  ctx:(f;g;nn;0n);
+  fx:.opt._try_eval[f;xv];
+  if[not .dist._is_finite_scalar fx;
+    :`x`fval`converged`iterations`message`gopt!(xv;fx;0b;0;"non-finite initial function value";nn#0n)];
+  gx:.opt._try_eval_g[f;g;xv;nn;0n];
+  if[0=count gx;
+    :`x`fval`converged`iterations`message`gopt!(xv;fx;0b;0;"non-finite initial gradient";nn#0n)];
+  if[.opt._eq[max abs gx;0f];
+    :`x`fval`converged`iterations`message`gopt!(xv;fx;1b;0;"converged";gx)];
+  it:0;
+  while[it<maxit;
+    hm:.opt._try_eval_h[f;h;xv;nn];
+    if[0=count hm;
+      :`x`fval`converged`iterations`message`gopt!(xv;fx;0b;it;"non-finite Hessian";gx)];
+    dr:.opt._newton_dir[hm;gx;ridge;nn];
+    is_nw:dr 0; dv:dr 1; gd:dr 2;
+    if[is_nw and .opt._le[max abs dv;tol];
+      xn:xv+dv;
+      fn:.opt._try_eval[f;xn];
+      / Summation can round a sub-tolerance improvement up by one ulp.
+      if[(.dist._is_finite_scalar fn) and .opt._le[fn;fx+.opt._EPS*abs fx];
+        gn:.opt._try_eval_g[f;g;xn;nn;0n];
+        if[0<count gn;
+          if[not cb~(::); cb xn];
+          ok:(it+1)<maxit;
+          :`x`fval`converged`iterations`message`gopt!(xn;fn;ok;it+1;$[ok;"converged";"maximum iterations reached"];gn)]]];
+    ls:.opt._armijo_ls[ctx;xv;fx;dv;gd;1f];
+    if[(not ls 0) and is_nw;
+      ls:.opt._armijo_ls[ctx;xv;fx;neg gx;neg sum gx*gx;1f%1f|.la._norm2 gx]];
+    if[not ls 0;
+      :`x`fval`converged`iterations`message`gopt!(xv;fx;0b;it;"line search failed to find descent step";gx)];
+    step:max abs (ls 2)-xv;
+    xv:ls 2; fx:ls 3; gx:ls 4;
+    it+:1;
+    if[not cb~(::); cb xv];
+    if[(it<maxit) and (.opt._eq[max abs gx;0f]) or (.opt._le[1e-4;ls 1]) and .opt._le[step;tol];
+      :`x`fval`converged`iterations`message`gopt!(xv;fx;1b;it;"converged";gx)]];
+  `x`fval`converged`iterations`message`gopt!(xv;fx;0b;maxit;"maximum iterations reached";gx)
+ };
+
+/ Compare the angle to avoid discarding small, well-aligned curvature pairs.
+.opt._curvature_rho:{[sv_;yv]
+  sy:sum sv_*yv;
+  if[not .opt._lt[1e-14*(.la._norm2 sv_)*.la._norm2 yv;sy]; :0n];
+  rho:1f%sy;
+  $[(rho>0f) and .dist._is_finite_scalar rho;rho;0n]
+ };
+
+.opt._bfgs_update:{[hinv;sv_;yv]
+  rho:.opt._curvature_rho[sv_;yv];
+  if[null rho; :hinv];
+  hy:hinv mmu yv;
+  yhy:sum yv*hy;
+  cc:(1f+rho*yhy)*rho;
+  hn:(hinv+cc*sv_*\:sv_)-rho*(sv_*\:hy)+hy*\:sv_;
+  if[any {any (null x) or 0w=abs x} each hn; :hinv];
+  (0.5*hn)+0.5*flip hn
+ };
+
+/ @desc BFGS quasi-Newton minimiser with Strong Wolfe / Armijo line search
+/ @param f:fn — scalar objective callable
+/ @param g:fn|(::) — gradient callable or (::) for finite-difference gradient
+/ @param x0:float[] — initial parameter vector
+/ @param opts:dict — optional keys: maxiter (200), gtol (1e-5), epsilon (auto), callback ((::))
+/ @return dict — `x`fval`converged`iterations`message`gopt`Hinv
+.opt.bfgs:{[f;g;x0;opts]
+  .opt.validate[.opt._is_callable f;"f must be callable"];
+  if[not g~(::); .opt.validate[.opt._is_callable g;"g must be callable or (::)"]];
+  xv:.opt._prep_x0 x0;
+  nn:count xv;
+  .opt._check_opts[opts;`maxiter`gtol`epsilon`callback];
+  maxit:.opt._opt_int_ge[opts;`maxiter;200;0];
+  gtol:.opt._opt_flt_gt[opts;`gtol;1e-5;0f];
+  eps_o:.opt._get_opt[opts;`epsilon;0n];
+  if[not .opt._is_missing eps_o; .opt._get_eps[xv;0b;3f;eps_o]];
+  cb:.opt._opt_cb opts;
+  ctx:(f;g;nn;eps_o);
+  hinv:.la.eye nn;
+  fx:.opt._try_eval[f;xv];
+  if[not .dist._is_finite_scalar fx;
+    :`x`fval`converged`iterations`message`gopt`Hinv!(xv;fx;0b;0;"non-finite initial function value";nn#0n;hinv)];
+  gx:.opt._try_eval_g[f;g;xv;nn;eps_o];
+  if[0=count gx;
+    :`x`fval`converged`iterations`message`gopt`Hinv!(xv;fx;0b;0;"non-finite initial gradient";nn#0n;hinv)];
+  if[.opt._le[max abs gx;gtol];
+    :`x`fval`converged`iterations`message`gopt`Hinv!(xv;fx;1b;0;"converged";gx;hinv)];
+  prev_fx:fx;
+  it:0;
+  while[it<maxit;
+    dv:neg hinv mmu gx;
+    gd:sum gx*dv;
+    reset:0b;
+    if[(not .dist._is_finite_scalar gd) or not .opt._lt[gd;0f];
+      hinv:.la.eye nn; dv:neg gx; gd:neg sum gx*gx; reset:1b];
+    / SciPy seeds Wolfe from the last decrease, initially half the gradient norm.
+    a1:$[(it=0) or reset;1f&1.01%.la._norm2 gx;1f&2.02*(fx-prev_fx)%gd];
+    if[not a1>0f; a1:1f];
+    ls:.opt._wolfe_ls[ctx;xv;fx;dv;gd;a1];
+    if[(not ls 0) and not reset;
+      hinv:.la.eye nn; dv:neg gx; gd:neg sum gx*gx;
+      ls:.opt._wolfe_ls[ctx;xv;fx;dv;gd;1f%1f|.la._norm2 gx]];
+    if[not ls 0;
+      :`x`fval`converged`iterations`message`gopt`Hinv!(xv;fx;0b;it;"line search failed to converge";gx;hinv)];
+    hinv:.opt._bfgs_update[hinv;(ls 2)-xv;(ls 4)-gx];
+    prev_fx:fx;
+    xv:ls 2; fx:ls 3; gx:ls 4;
+    it+:1;
+    if[not cb~(::); cb xv];
+    if[(it<maxit) and .opt._le[max abs gx;gtol];
+      :`x`fval`converged`iterations`message`gopt`Hinv!(xv;fx;1b;it;"converged";gx;hinv)]];
+  `x`fval`converged`iterations`message`gopt`Hinv!(xv;fx;0b;maxit;"maximum iterations reached";gx;hinv)
+ };
+
+/ Two-loop L-BFGS recursion on history lists (s_his; y_his; r_his).
+.opt._lbfgs_two_loop:{[gx;s_his;y_his;r_his]
+  kk:count s_his;
+  if[kk=0; :neg gx];
+  qv:gx;
+  alv:kk#0f;
+  ii:kk-1;
+  while[ii>=0;
+    ai:(r_his ii)*sum (s_his ii)*qv;
+    alv[ii]:ai;
+    qv-:ai*y_his ii;
+    ii-:1];
+  sl:last s_his; yl:last y_his;
+  yy:sum yl*yl;
+  gam:$[yy>0f;(sum sl*yl)%yy;1f];
+  rv:gam*qv;
+  ii:0;
+  while[ii<kk;
+    bi:(r_his ii)*sum (y_his ii)*rv;
+    rv+:(s_his ii)*(alv ii)-bi;
+    ii+:1];
+  neg rv
+ };
+
+/ Projected L-BFGS direction on free variables for box-constrained problems.
+.opt._lbfgs_proj_dir:{[xv;gx;lo;hi;s_his;y_his]
+  act_lo:(.opt._le'[xv;lo]) and .opt._lt'[0f;gx];
+  act_hi:(.opt._le'[hi;xv]) and .opt._lt'[gx;0f];
+  pinned:.opt._eq'[lo;hi];
+  free:not act_lo or act_hi or pinned;
+  if[not any free; :(0b;(count xv)#0f)];
+  mask:"f"$free;
+  sf_l:(); yf_l:(); r_l:();
+  ii:0; kk:count s_his;
+  while[ii<kk;
+    sf:(s_his ii)*mask;
+    yf:(y_his ii)*mask;
+    rho:.opt._curvature_rho[sf;yf];
+    if[not null rho;
+      sf_l,:enlist sf; yf_l,:enlist yf; r_l,:rho];
+    ii+:1];
+  dv:(.opt._lbfgs_two_loop[gx*mask;sf_l;yf_l;r_l])*mask;
+  / Keep boundary-free variables moving into the feasible box
+  bad:((.opt._le'[xv;lo]) and .opt._lt'[dv;0f]) or (.opt._le'[hi;xv]) and .opt._lt'[0f;dv];
+  if[any bad; dv:@[dv;where bad;:;(neg gx) where bad]];
+  gd:sum gx*dv;
+  if[(not .dist._is_finite_scalar gd) or not .opt._lt[gd;0f];
+    :(0b;neg gx*mask)];
+  (0<count sf_l;dv)
+ };
+
+/ Projected Armijo backtracking line search along x(al) = clip(x + al * d, lo, hi).
+/ ctx: (fn; gfn; nn; eps_o); bnds: (lo; hi)
+.opt._lbfgs_proj_ls:{[ctx;xv;fx;gx;dv;bnds;a1]
+  fn:ctx 0; gfn:ctx 1; nn:ctx 2;
+  lo:bnds 0; hi:bnds 1;
+  al:a1;
+  kk:0;
+  while[kk<60;
+    xt:lo|hi&xv+al*dv;
+    st:xt-xv;
+    gs:sum gx*st;
+    if[not .opt._lt[gs;0f]; :(0b;0f;xv;fx;`float$())];
+    ft:.opt._try_eval[fn;xt];
+    if[(.dist._is_finite_scalar ft) and .opt._le[ft;fx+1e-4*gs];
+      gt:$[gfn~(::);.opt._try_fd_g[fn;xt;nn;0n;bnds];.opt._try_eval_g[fn;gfn;xt;nn;0n]];
+      if[0<count gt; :(1b;al;xt;ft;gt)]];
+    al*:0.5;
+    if[al<1e-18; :(0b;0f;xv;fx;`float$())];
+    kk+:1];
+  (0b;0f;xv;fx;`float$())
+ };
+
+/ Append (s, y) curvature pair to bounded rolling L-BFGS history.
+.opt._lbfgs_push:{[hist;sv_;yv;mm]
+  s_his:hist 0; y_his:hist 1; r_his:hist 2;
+  rho:.opt._curvature_rho[sv_;yv];
+  if[null rho; :hist];
+  s_his,:enlist sv_; y_his,:enlist yv; r_his,:rho;
+  if[mm<count s_his; s_his:1_s_his; y_his:1_y_his; r_his:1_r_his];
+  (s_his;y_his;r_his)
+ };
+
+/ Execute one L-BFGS step (bounded or unconstrained), returning (ls; updated_hist).
+.opt._lbfgs_step:{[ctx;xv;fx;gx;bp;hist]
+  if[bp 0;
+    bnds:(bp 1;bp 2);
+    pd:.opt._lbfgs_proj_dir[xv;gx;bp 1;bp 2;hist 0;hist 1];
+    a1:$[pd 0;1f;1f%1f|.la._norm2 pd 1];
+    r1:.opt._lbfgs_proj_ls[ctx;xv;fx;gx;pd 1;bnds;a1];
+    if[(not r1 0) and pd 0;
+      hist:(();();());
+      pd:.opt._lbfgs_proj_dir[xv;gx;bp 1;bp 2;();()];
+      r1:.opt._lbfgs_proj_ls[ctx;xv;fx;gx;pd 1;bnds;1f%1f|.la._norm2 pd 1]];
+    :(r1;hist)];
+  dv:.opt._lbfgs_two_loop[gx;hist 0;hist 1;hist 2];
+  gd:sum gx*dv;
+  used_h:0<count hist 0;
+  if[(not .dist._is_finite_scalar gd) or not .opt._lt[gd;0f];
+    hist:(();();()); dv:neg gx; gd:neg sum gx*gx; used_h:0b];
+  a1:$[used_h;1f;1f%1f|.la._norm2 gx];
+  r1:.opt._wolfe_ls[ctx;xv;fx;dv;gd;a1];
+  if[(not r1 0) and used_h;
+    hist:(();();());
+    r1:.opt._wolfe_ls[ctx;xv;fx;neg gx;neg sum gx*gx;1f%1f|.la._norm2 gx]];
+  (r1;hist)
+ };
+
+/ @desc Limited-memory BFGS minimiser with optional box bounds
+/ @param f:fn — scalar objective callable
+/ @param g:fn|(::) — gradient callable or (::) for finite-difference gradient
+/ @param x0:float[] — initial parameter vector
+/ @param opts:dict — optional keys: maxiter (200), m (10), pgtol (1e-5), factr (1e7), bounds ((::)), callback ((::))
+/ @return dict — `x`fval`converged`iterations`message`gopt
+.opt.lbfgs:{[f;g;x0;opts]
+  .opt.validate[.opt._is_callable f;"f must be callable"];
+  if[not g~(::); .opt.validate[.opt._is_callable g;"g must be callable or (::)"]];
+  xv:.opt._prep_x0 x0;
+  nn:count xv;
+  .opt._check_opts[opts;`maxiter`m`pgtol`factr`bounds`callback];
+  maxit:.opt._opt_int_ge[opts;`maxiter;200;0];
+  mm:.opt._opt_int_ge[opts;`m;10;1];
+  pgtol:.opt._opt_flt_gt[opts;`pgtol;1e-5;0f];
+  factr:.opt._fin_flt[.opt._get_opt[opts;`factr;1e7];"factr"];
+  .opt.validate[.opt._le[0f;factr];"factr must be >= 0"];
+  bp:.opt._parse_bounds[.opt._get_opt[opts;`bounds;(::)];nn];
+  cb:.opt._opt_cb opts;
+  ctx:(f;g;nn;0n);
+  if[bp 0; xv:(bp 1)|(bp 2)&xv];
+  fx:.opt._try_eval[f;xv];
+  if[not .dist._is_finite_scalar fx;
+    :`x`fval`converged`iterations`message`gopt!(xv;fx;0b;0;"non-finite initial function value";nn#0n)];
+  gx:$[(bp 0) and g~(::);.opt._try_fd_g[f;xv;nn;0n;1_bp];.opt._try_eval_g[f;g;xv;nn;0n]];
+  if[0=count gx;
+    :`x`fval`converged`iterations`message`gopt!(xv;fx;0b;0;"non-finite initial gradient";nn#0n)];
+  pgn:$[bp 0;max abs (xv-bp 2)|gx&xv-bp 1;max abs gx];
+  if[.opt._le[pgn;pgtol];
+    :`x`fval`converged`iterations`message`gopt!(xv;fx;1b;0;"converged";gx)];
+  hist:(();();());
+  ftol:factr*.opt._EPS;
+  it:0;
+  while[it<maxit;
+    sr:.opt._lbfgs_step[ctx;xv;fx;gx;bp;hist];
+    ls:sr 0; hist:sr 1;
+    if[not ls 0;
+      :`x`fval`converged`iterations`message`gopt!(xv;fx;0b;it;"line search failed to converge";gx)];
+    hist:.opt._lbfgs_push[hist;(ls 2)-xv;(ls 4)-gx;mm];
+    df:fx-ls 3;
+    fsc:1f|(abs fx)|abs ls 3;
+    xv:ls 2; fx:ls 3; gx:ls 4;
+    it+:1;
+    if[not cb~(::); cb xv];
+    pgn:$[bp 0;max abs (xv-bp 2)|gx&xv-bp 1;max abs gx];
+    if[(it<maxit) and (.opt._le[pgn;pgtol]) or (factr>0f) and (df>=0f) and .opt._le[df;ftol*fsc];
+      :`x`fval`converged`iterations`message`gopt!(xv;fx;1b;it;"converged";gx)]];
+  `x`fval`converged`iterations`message`gopt!(xv;fx;0b;maxit;"maximum iterations reached";gx)
+ };
+
+/ Nelder-Mead safe scalar evaluation: maps non-finite numeric values to +0w so iasc ranks them last.
+.opt._nm_eval:{[fn;xv]
+  if[any (null xv) or 0w=abs xv; :0w];
+  y:.opt._try_eval[fn;xv];
+  $[.dist._is_finite_scalar y;y;0w]
+ };
+
+/ @desc Nelder-Mead simplex minimiser (matching scipy.optimize.fmin coefficients and stopping rule)
+/ @param f:fn — scalar objective callable
+/ @param x0:float[] — initial parameter vector
+/ @param opts:dict — optional keys: maxiter (500), xtol (1e-4), ftol (1e-4), callback ((::))
+/ @return dict — `x`fval`converged`iterations`message
+.opt.nm:{[f;x0;opts]
+  .opt.validate[.opt._is_callable f;"f must be callable"];
+  xv:.opt._prep_x0 x0;
+  nn:count xv;
+  .opt._check_opts[opts;`maxiter`xtol`ftol`callback];
+  maxit:.opt._opt_int_ge[opts;`maxiter;500;0];
+  xtol:.opt._opt_flt_gt[opts;`xtol;1e-4;0f];
+  ftol:.opt._opt_flt_gt[opts;`ftol;1e-4;0f];
+  cb:.opt._opt_cb opts;
+  f0:.opt._try_eval[f;xv];
+  if[not .dist._is_finite_scalar f0;
+    :`x`fval`converged`iterations`message!(xv;f0;0b;0;"non-finite initial function value")];
+  sim:enlist xv;
+  ii:0;
+  while[ii<nn;
+    vv:xv;
+    vv[ii]:$[vv[ii]<>0f;1.05*vv ii;0.00025];
+    sim,:enlist vv;
+    ii+:1];
+  fsim:f0,.opt._nm_eval[f;] each 1_sim;
+  ord:iasc fsim; sim:sim ord; fsim:fsim ord;
+  / fmin counts the initial simplex and calls back on the final tolerance check.
+  it:1&maxit;
+  while[it<maxit;
+    if[(all 0w>abs fsim) and (.opt._le[max raze abs (1_sim)-\:first sim;xtol]) and .opt._le[max abs (1_fsim)-first fsim;ftol];
+      if[not cb~(::); cb first sim];
+      :`x`fval`converged`iterations`message!(first sim;first fsim;1b;it;"converged")];
+    xcen:(sum neg[1]_sim)%"f"$nn;
+    xw:sim nn;
+    xr:(2f*xcen)-xw;
+    fxr:.opt._nm_eval[f;xr];
+    shrink:0b;
+    $[.opt._lt[fxr;first fsim];
+      [xt:(3f*xcen)-2f*xw;
+       ft:.opt._nm_eval[f;xt];
+       $[.opt._lt[ft;fxr];[sim[nn]:xt; fsim[nn]:ft];[sim[nn]:xr; fsim[nn]:fxr]]];
+      .opt._lt[fxr;fsim nn-1];
+      [sim[nn]:xr; fsim[nn]:fxr];
+      $[.opt._lt[fxr;fsim nn];
+        [xt:(1.5*xcen)-0.5*xw;
+         ft:.opt._nm_eval[f;xt];
+         $[.opt._le[ft;fxr];[sim[nn]:xt; fsim[nn]:ft];shrink:1b]];
+        [xt:(0.5*xcen)+0.5*xw;
+         ft:.opt._nm_eval[f;xt];
+         $[.opt._lt[ft;fsim nn];[sim[nn]:xt; fsim[nn]:ft];shrink:1b]]]];
+    if[shrink;
+      jj:1;
+      while[jj<=nn;
+        sim[jj]:(first sim)+0.5*(sim jj)-first sim;
+        fsim[jj]:.opt._nm_eval[f;sim jj];
+        jj+:1]];
+    ord:iasc fsim; sim:sim ord; fsim:fsim ord;
+    it+:1;
+    if[not cb~(::); cb first sim]];
+  `x`fval`converged`iterations`message!(first sim;first fsim;0b;it;"maximum iterations reached")
+ };
+
+/ @desc Multivariate optimiser dispatcher (statsmodels.base.optimizer.Optimizer._fit parity)
+/ @param f:fn — scalar objective callable
+/ @param x0:float[] — initial parameter vector
+/ @param opts:dict — optional keys: method (`bfgs; accepts `newton`bfgs`lbfgs`nm), score ((::)), hess ((::)), plus method-specific keys
+/ @return dict — optimiser result dictionary from selected method
+.opt.fit:{[f;x0;opts]
+  .opt.validate[.opt._is_callable f;"f must be callable"];
+  .opt._prep_x0 x0;
+  .opt.validate[$[99h=type opts;(98h<>type key opts) and 98h<>type value opts;0b];"opts must be a dictionary"];
+  ks:key opts;
+  .opt.validate[$[0=count ks;(type ks) in 0 11h;11h=type ks];"opts keys must be symbols"];
+  if[0<count ks; .opt.validate[(count ks)=count distinct ks;"duplicate option key(s)"]];
+  meth:.opt._get_opt[opts;`method;`bfgs];
+  .opt.validate[$[-11h=type meth;meth in `newton`bfgs`lbfgs`nm;0b];"unknown method"];
+  sc:.opt._get_opt[opts;`score;(::)];
+  if[not sc~(::); .opt.validate[.opt._is_callable sc;"score must be callable or (::)"]];
+  hs:.opt._get_opt[opts;`hess;(::)];
+  if[not hs~(::); .opt.validate[.opt._is_callable hs;"hess must be callable or (::)"]];
+  rks:ks except `method`score`hess;
+  sub:$[0=count rks;()!();rks!opts rks];
+  $[meth=`newton; .opt.newton[f;sc;hs;x0;sub];
+    meth=`bfgs;   .opt.bfgs[f;sc;x0;sub];
+    meth=`lbfgs;  .opt.lbfgs[f;sc;x0;sub];
+                  .opt.nm[f;x0;sub]]
+ };
