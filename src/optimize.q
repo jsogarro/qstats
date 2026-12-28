@@ -1122,6 +1122,7 @@
 
 / Nelder-Mead safe scalar evaluation: maps non-finite numeric values to +0w so iasc ranks them last.
 .opt._nm_eval:{[fn;xv]
+  if[any (null xv) or 0w=abs xv; :0w];
   y:.opt._try_eval[fn;xv];
   $[.dist._is_finite_scalar y;y;0w]
  };
