@@ -1366,8 +1366,16 @@
 / Given the maximum z, the other r-1 values independently fall within
 / distance t with probability 1 - Phi(z-t)/Phi(z).
 .dist._range_inner:{[grid;isSF;t]
-  if[t>=24f; :$[isSF;0f;1f]];
+  / Even the union bound over all pairs underflows at t=60.
+  if[t>=60f; :$[isSF;0f;1f]];
   (m;z;cdf;w):grid;
+  if[isSF and m=1; :.special._erfc_scalar 0.5*t];
+  / A distant pair concentrates around opposite endpoints +/- t/2.
+  if[isSF and t>12f;
+    h:0.5*t;
+    (z;w):.dist._panels[h-10f;h+10f;$[m>1000;1f;2f]];
+    cdf:.dist.pnorm[z;0;1];
+    w*:(m+1)*.dist.dnorm[z;0;1]*.dist._range_power[.dist.pnorm[neg z;0;1];m]];
   if[(not isSF) and m>15;
     outside:2f*.dist.pnorm[neg 0.5*t;0;1];
     if[16f<m*outside; :.dist._range_lower[0.5*t;m;outside]]];
@@ -1402,11 +1410,11 @@
 .dist._range_mix:{[v;grid;q;isSF]
   root:sqrt v;
   step:5f&6f*root%q;
-  / Beyond t=24 the conditional SF is negligible. If this cuts off part
-  / of the chi distribution, integrate the SF even for a CDF request.
-  fromRight:isSF or q>24f*root%root+10f;
+  / If the conditional SF underflows inside the chi grid, integrate the
+  / SF even for a CDF request.
+  fromRight:isSF or q>60f*root%root+10f;
   if[v<=100f;
-    hi:(root+10f)&24f*root%q;
+    hi:(root+10f)&60f*root%q;
     (s;w):.dist._panels[0f;hi;step];
     w*:(s%root) xexp v-1f;
     if[(v<8f) and not .opt._is_fin_int v;
@@ -1416,9 +1424,12 @@
     w*:exp 0.5*v-s*s;
     t:q*s%root];
   if[v>100f;
-    hi:10f&root*(-1f)+24f%q;
-    if[hi<= -10f; :$[isSF;0f;1f]];
-    (d;w):.dist._panels[-10f;hi;step];
+    hi:10f&root*(-1f)+60f%q;
+    / The pair tail exp(-t^2/4) shifts the chi peak toward zero.
+    shift:root*((1f%sqrt 1f+0.5*(q%root) xexp 2)-1f);
+    lo:(neg root)|shift-10f;
+    if[hi<=lo; :$[isSF;0f;1f]];
+    (d;w):.dist._panels[lo;hi;step];
     u:d%root;
     w*:exp ((v-1f)*.dist._log1pmx each u)-u+0.5*d*d;
     t:q*1f+u];

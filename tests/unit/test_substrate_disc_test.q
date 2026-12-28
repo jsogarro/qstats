@@ -90,6 +90,11 @@ system "S ",string discSeed;
 .tst.assert_approx["range half df";.dist.psturng[1;2;0.5];0.6831128993256383;1e-10];
 .tst.assert_approx["range eighth df";.dist.psturng[1;2;0.125];0.8394848761660677;1e-10];
 .tst.assert_approx["range tiny SF";.dist.psturng[12;2;0w]%2.1519736712498913e-17;1f;1e-10];
+.tst.assert_approx["range far normal tail";.dist.psturng[24;2;0w]%1.3562611692059042e-64;1f;1e-10];
+.tst.assert_approx["range far t tail";.dist.psturng[32;2;1000]%7.248269933346704e-92;1f;1e-10];
+/ 65-digit mpmath integral of 3*phi(z)*Phi(z-q)*(2*Phi(z)-Phi(z-q)).
+/ SciPy's subtraction from one loses this entire tail.
+.tst.assert_approx["range far three-group tail";.dist.psturng[24;3;0w]%4.068783507617713e-64;1f;1e-10];
 / 55-digit mpmath integral of r*phi(z)*(Phi(z)-Phi(z-q))^(r-1).
 / SciPy 1.13.1 loses about 6e-10 at this group count.
 rangeLarge:.dist.ptukey[12;100000000;0w];
