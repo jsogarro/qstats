@@ -1456,3 +1456,174 @@
   prob:.dist._range_prob[.dist._range_params[r;v];;];
   .dist._quantiles[.dist._tail_root[prob;];p;0b]
  };
+
+/ Noncentral chi-squared, t and F. Ratios on either side of the mode
+/ avoid both exp(-lambda) underflow and subtracting large log factorials.
+.dist._nc_ratios:{[mults;mid]
+  left:reverse prds 1f%reverse mid#mults;
+  left,1f,prds mid _ mults
+ };
+
+.dist._nc_weights:{[lam;odd]
+  if[0f=lam; :(enlist 0f;enlist 1f)];
+  k:floor lam;
+  / Keep the far left wing for small CDFs dominated by terms well below k.
+  left:k&ceiling 39f*sqrt lam;
+  right:ceiling 60f+16f*sqrt lam;
+  j:(k-left)+til 1+left+right;
+  w:.dist._nc_ratios[lam%(1 _ j)+$[odd;0.5;0f];left];
+  (`float$j;w%sum w)
+ };
+
+/ P(a,x)-P(a+1,x) or I_x(a,b)-I_x(a+1,b). Start at the largest
+/ difference, which can be far from the Poisson mode in the tails.
+.dist._nc_step:{[a;b;x;y]
+  if[b=0f;
+    if[a>64f; :((exp neg (.dist._bd0_comp[a;x;1f])+.dist._stirlerr a)%sqrt 2f*.special.PI*a)];
+    :exp ((a*log x)-x)-.special._lgamma1p a];
+  if[64f<a&b;
+    total:a+b;
+    se:(.dist._stirlerr total)-(.dist._stirlerr a)+.dist._stirlerr b;
+    dv:.dist._bd0_comp[a;total;x]+.dist._bd0_comp[b;total;y];
+    :(exp se-dv)*sqrt (b%total)%2f*.special.PI*a];
+  lp:(a*.special._log1m[y;x])+b*.special._log1m[x;y];
+  exp (lp+.special._lnbeta_inv[a;b])-log a
+ };
+
+.dist._nc_base:{[a;b;x;y;isSF]
+  if[b=0f; :(.special._gammainc_pq[a;x]) isSF];
+  if[1024f<a&b; :.dist._large_beta[a;b;x;isSF]];
+  $[isSF;.special.betainc_xy[y;x;b;a];.special.betainc_xy[x;y;a;b]]
+ };
+
+.dist._nc_mix:{[weights;a;b;x;y;isSF]
+  (j;w):weights;
+  shapes:a+j;
+  edge:$[isSF;first shapes;last shapes];
+  base:.dist._nc_base[edge;b;x;y;isSF];
+  if[1=count j; :base];
+  t:-2 _ shapes;
+  mults:$[b=0f;x%1f+t;x*(t+b)%1f+t];
+  mid:sum mults>1f;
+  step:.dist._nc_step[shapes mid;b;x;y]*.dist._nc_ratios[mults;mid];
+  / Add positive increments from the small end of the requested tail.
+  probs:$[isSF;sums base,step;reverse sums base,reverse step];
+  1f&sum w*probs
+ };
+
+/ For x and nc of opposite sign the two t series nearly cancel.
+/ Integrate Phi(-nc-x*s/sqrt(df)) against the chi density instead.
+.dist._nct_opposite:{[df;x;nc]
+  if[nc>=39f; :0f];
+  root:sqrt df;
+  scale:root%x;
+  hi:(root+12f)&40f*scale;
+  step:3f&3f*scale;
+  if[df<=100f;
+    (s;w):.dist._panels[0f;hi;step];
+    w*:(s%root) xexp df-1f;
+    if[(df<8f) and not .opt._is_fin_int df;
+      (s0;w0):.dist._chi_origin[hi%count[s] div 32;df;root];
+      s:s0,32 _ s;
+      w:w0,32 _ w];
+    w*:exp 0.5*df-s*s;
+    z:s%scale];
+  if[df>100f;
+    lo:(neg root)|-40f;
+    hi:12f&(40f*scale)-root;
+    if[hi<=lo; :0f];
+    (d;w):.dist._panels[lo;hi;step];
+    u:d%root;
+    w*:exp ((df-1f)*.dist._log1pmx each u)-u+0.5*d*d;
+    z:x*1f+u];
+  .dist._chi_peak[df]*sum w*.dist.pnorm[neg nc+z;0;1]
+ };
+
+.dist._nct_tail:{[df;nc;isSF;x]
+  if[x=0f; :.dist.pnorm[$[isSF;nc;neg nc];0;1]];
+  if[x<0f; :.dist._nct_tail[df;neg nc;not isSF;neg x]];
+  if[nc<0f;
+    upperTail:.dist._nct_opposite[df;x;neg nc];
+    :$[isSF;upperTail;1f-upperTail]];
+  r:x%sqrt df;
+  y:1f%1f+r*r;
+  z:$[r<1f;y*r*r;1f-y];
+  if[y=0f; :$[isSF;0f;1f]];
+  lam:0.5*nc*nc;
+  even:.dist._nc_mix[.dist._nc_weights[lam;0b];0.5;0.5*df;z;y;isSF];
+  if[nc=0f; :$[isSF;0.5*even;0.5+0.5*even]];
+  / AS 243 odd weights sum to erf(nc/sqrt(2)).
+  odd:.dist._nc_mix[.dist._nc_weights[lam;1b];1f;0.5*df;z;y;isSF];
+  mass:.special._erf_scalar nc%.special._SQRT2;
+  offset:$[isSF;0f;.dist.pnorm[neg nc;0;1]];
+  1f&offset+0.5*even+mass*odd
+ };
+
+.dist._nc_prob:{[family;df;nc;isSF;x]
+  if[null x; :0n];
+  x:.special._to_float x;
+  if[0w=abs x; :$[isSF=x<0f;1f;0f]];
+  if[family=`nct; :.dist._nct_tail[df;nc;isSF;x]];
+  if[x<=0f; :$[isSF;1f;0f]];
+  w:.dist._nc_weights[0.5*nc;0b];
+  if[family=`ncx2; :.dist._nc_mix[w;0.5*df;0f;0.5*x;0f;isSF]];
+  r:x*df[0]%df 1;
+  y:1f%1f+r;
+  z:$[r<1f;r*y;1f-y];
+  if[y=0f; :$[isSF;0f;1f]];
+  .dist._nc_mix[w;0.5*df 0;0.5*df 1;z;y;isSF]
+ };
+
+.dist._nc_df:{[df]
+  .dist.validate[.dist._is_pos_finite df;"degrees of freedom must be positive and finite"];
+  `float$df
+ };
+
+.dist._nc_param:{[family;nc]
+  .dist.validate[.dist._is_finite_scalar nc;"nc must be finite"];
+  .dist.validate[(family=`nct) or nc>=0f;"nc must be nonnegative"];
+  `float$nc
+ };
+
+.dist._nc_cdf:{[family;df;nc;x]
+  prob:.dist._nc_prob[family;df;.dist._nc_param[family;nc];0b;];
+  .special._unary_num[prob;x;"x must be numeric"]
+ };
+
+/ Both inversions solve against the smaller tail to preserve 1-p.
+.dist._nc_root:{[family;df;fixed;quant;p]
+  isSF:p>0.5;
+  target:$[isSF;1f-p;p];
+  prob:$[quant;.dist._nc_prob[family;df;fixed;isSF;];.dist._nc_prob[family;df;;isSF;fixed]];
+  f:{[prob;isSF;target;v]
+    tail:prob v;
+    $[isSF;target-tail;tail-target]
+   }[prob;isSF;target;];
+  opts:`increasing`xtol!(quant;1e-12);
+  if[family<>`nct;
+    if[(not quant) and 0f>=f 0f; :0f];
+    opts[`low]:0f];
+  .opt.brentq_expanding[f;opts]
+ };
+
+.dist._nc_quant:{[family;df;nc;p]
+  nc:.dist._nc_param[family;nc];
+  .dist._quantiles[.dist._nc_root[family;df;nc;1b;];p;0b]
+ };
+
+.dist._nc_inverse:{[family;df;x;p]
+  .dist.validate[.dist._is_finite_scalar x;"x must be finite"];
+  .dist.validate[.dist._is_finite_scalar p;"p must be finite"];
+  .dist.validate[(p>0f) and (1f-p)>0f;"p must be in (0,1)"];
+  .dist._nc_root[family;df;`float$x;0b;`float$p]
+ };
+
+.dist.pncx2:{[x;df;nc] .dist._nc_cdf[`ncx2;.dist._nc_df df;nc;x]};
+.dist.qncx2:{[p;df;nc] .dist._nc_quant[`ncx2;.dist._nc_df df;nc;p]};
+.dist.ncx2_nc:{[x;df;p] .dist._nc_inverse[`ncx2;.dist._nc_df df;x;p]};
+.dist.pnct:{[x;df;nc] .dist._nc_cdf[`nct;.dist._nc_df df;nc;x]};
+.dist.qnct:{[p;df;nc] .dist._nc_quant[`nct;.dist._nc_df df;nc;p]};
+.dist.nct_nc:{[x;df;p] .dist._nc_inverse[`nct;.dist._nc_df df;x;p]};
+.dist.pncf:{[x;df1;df2;nc] .dist._nc_cdf[`ncf;(.dist._nc_df df1;.dist._nc_df df2);nc;x]};
+.dist.qncf:{[p;df1;df2;nc] .dist._nc_quant[`ncf;(.dist._nc_df df1;.dist._nc_df df2);nc;p]};
+.dist.ncf_nc:{[x;df1;df2;p] .dist._nc_inverse[`ncf;(.dist._nc_df df1;.dist._nc_df df2);x;p]};
