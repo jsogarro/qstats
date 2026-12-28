@@ -157,6 +157,11 @@ r_step:scaled_nw[()!()];
   .tst.assert["newton rejects gtol ",-3!v;msg like "invalid_arg: gtol *"]
  } each (0f;-1f;0n;0w;-0w;0W);
 
+{[v]
+  r:scaled_nw[enlist[`gtol]!enlist v];
+  .tst.assert["newton accepts numeric gtol ",-3!v;(r`converged) and 0=r`iterations]
+ } each (2;2i);
+
 r_gt:scaled_nw[enlist[`gtol]!enlist 1e-10];
 .tst.assert["newton continues past tiny step";(r_gt`converged) and 1<r_gt`iterations];
 .tst.assert["newton satisfies gtol";1e-10>=max abs r_gt`gopt];
@@ -167,6 +172,15 @@ r_bound:.opt.fit[f_sq;0 0f;`method`score`hess`gtol!(`newton;g_sq;h_sq;4f)];
 .tst.assert["fit newton accepts initial max abs gradient equal to gtol";(r_bound`converged) and 0=r_bound`iterations];
 r_large:.opt.newton[f_sq;g_sq;h_sq;0 0f;enlist[`gtol]!enlist 1e-8];
 .tst.assert["newton meets gtol after a large step";(r_large`converged) and 1=r_large`iterations];
+r_last:.opt.newton[f_sq;g_sq;h_sq;0 0f;`gtol`maxiter!(1e-8;1)];
+.tst.assert["newton maxiter takes precedence when the last step meets gtol";(not r_last`converged) and (1=r_last`iterations) and 1e-8>=max abs r_last`gopt];
+
+/ The full step reaches zero gradient but raises f by 3 eps, above 2.625 eps.
+f_upper:{u:first x; 1.3125+.opt._EPS*u*-4f+u*2f+u*20f-15f*u};
+g_upper:{.opt._EPS*-4f+x*4f+x*60f-60f*x};
+h_upper:{enlist .opt._EPS*4f+x*120f-180f*x};
+r_upper:.opt.newton[f_upper;g_upper;h_upper;enlist 0f;`gtol`ridge_factor`maxiter!(1e-17;0f;1)];
+.tst.assert_equal["newton backtracks above the rounding allowance";r_upper`x;enlist 0.5];
 
 / The cancelling terms in 1 + x^2/2 round the objective up on the first Newton step.
 f_round_nw:{u:first x; (1f+((4f+u)-4f)-u)+0.5*u*u};
@@ -218,6 +232,14 @@ two_steps:enlist[`maxiter]!enlist 2;
 
 .tst._cb_log:();
 cb_rec:{[xk] .tst._cb_log,:enlist xk};
+
+/ A one-ULP increase reduces the gradient norm from four to one, but Armijo can undo it.
+f_cycle:{u:first x; 4503599627370496f+u*-4f+u*2f+u*24.5+u*-35f+13.5*u};
+g_cycle:{-4f+x*4f+x*73.5+x*-140f+67.5*x};
+h_cycle:{enlist 4f+x*147f+x*-420f+270f*x};
+.tst._cb_log:();
+r_cycle:.opt.newton[f_cycle;g_cycle;h_cycle;enlist 0f;`gtol`ridge_factor`maxiter`callback!(0.1;0f;6;cb_rec)];
+.tst.assert_equal["newton backtracks instead of reversing a rounded increase";2#raze .tst._cb_log;1 0.5f];
 
 .tst._cb_log:();
 rc_nw:.opt.newton[f_rb2;g_rb2;h_rb2;-1.2 1f;enlist[`callback]!enlist cb_rec];
