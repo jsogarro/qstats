@@ -1270,7 +1270,8 @@
 .dist.pkolmogorov:{[x] .special._unary_num[.dist._kolm[0b;];x;"x must be numeric"]};
 .dist.skolmogorov:{[x] .special._unary_num[.dist._kolm[1b;];x;"x must be numeric"]};
 
-.dist._tail_root:{[prob;p;hi]
+.dist._tail_root:{[prob;p]
+  hi:4f;
   isSF:p>0.5;
   target:$[isSF;1f-p;p];
   f:{[prob;isSF;target;x]
@@ -1284,7 +1285,7 @@
   .dist.validate[res`converged;"quantile did not converge"];
   res`x
  };
-.dist.qkolmogorov:{[p] .dist._quantiles[.dist._tail_root[.dist._kolm;;4f];p;0b]};
+.dist.qkolmogorov:{[p] .dist._quantiles[.dist._tail_root[.dist._kolm;];p;0b]};
 
 / Studentized range. Condition on the largest of r independent standard
 / normals, then average over the independent chi scale for finite v.
@@ -1385,5 +1386,5 @@
  };
 .dist.qsturng:{[p;r;v]
   prob:.dist._range_prob[.dist._range_params[r;v];;];
-  .dist._quantiles[.dist._tail_root[prob;;4f];p;0b]
+  .dist._quantiles[.dist._tail_root[prob;];p;0b]
  };
