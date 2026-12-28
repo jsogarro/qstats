@@ -210,6 +210,11 @@ r_pin:.opt.lbfgs[f_sq;g_sq;0 0f;enlist[`bounds]!enlist ((3f;3f);(-1f;-1f))];
 .tst.assert_equal["lbfgs all-pinned iterations=0";r_pin`iterations;0];
 .tst.assert_approx["lbfgs all-pinned x";r_pin`x;3 -1f;1e-12];
 
+/ The objective is defined only on the box, including a fixed coordinate.
+f_box_only:{if[not (x[0] within 0 2f) and x[1]=0f;'`outside]; f_sq x};
+r_box_fd:.opt.lbfgs[f_box_only;(::);0 0f;enlist[`bounds]!enlist (0 2f;0 0f)];
+.tst.assert_approx["lbfgs finite differences respect bounds";r_box_fd`x;1 0f;1e-6];
+
 / Bounds with (::) and 0n for unbounded sides, and m=1
 r_unb:.opt.lbfgs[f_sq;g_sq;0 0f;`bounds`m`pgtol`factr!((((::);0.5);(0n;(::)));1;1e-8;0f)];
 .tst.assert_equal["lbfgs (::)/0n bounds m=1 converged";r_unb`converged;1b];

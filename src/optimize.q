@@ -566,7 +566,7 @@
 
 / Evaluate gradient safely: signals invalid_arg on bad shape/type; returns `float$() on non-finite values.
 / When g is (::), computes centered FD with one-sided fallback if one side hits a non-finite boundary.
-.opt._try_fd_g:{[fn;xv;nn;eps_o]
+.opt._try_fd_g:{[fn;xv;nn;eps_o;bnds]
   hv:.opt._get_eps[xv;0b;3f;eps_o];
   hv*:0.5;
   .opt.validate[all hv>0f;"epsilon too small for centered difference"];
@@ -575,16 +575,24 @@
   gr:nn#0f;
   ii:0;
   while[ii<nn;
-    xp:xv; xp[ii]+:hv ii;
-    xm:xv; xm[ii]-:hv ii;
-    fp:.opt._try_eval[fn;xp];
-    fm:.opt._try_eval[fn;xm];
-    $[.dist._is_finite_scalar[fp] and .dist._is_finite_scalar fm;
+    hp:hm:hv ii;
+    if[count bnds;
+      up:bnds[1;ii]-xv ii;
+      dn:xv[ii]-bnds[0;ii];
+      if[.opt._lt[up&dn;hp];
+        hp:$[up>=dn;hp&up;0f];
+        hm:$[dn>up;hm&dn;0f]]];
+    xp:xv; xp[ii]+:hp;
+    xm:xv; xm[ii]-:hm;
+    fp:$[hp>0f;.opt._try_eval[fn;xp];0n];
+    fm:$[hm>0f;.opt._try_eval[fn;xm];0n];
+    $[0f=hp|hm; gr[ii]:0f;
+      .dist._is_finite_scalar[fp] and .dist._is_finite_scalar fm;
       gr[ii]:.opt._diff_div[fp;fm;2f*hv ii];
       .dist._is_finite_scalar fp;
-      gr[ii]:.opt._diff_div[fp;f0;hv ii];
+      gr[ii]:.opt._diff_div[fp;f0;hp];
       .dist._is_finite_scalar fm;
-      gr[ii]:.opt._diff_div[f0;fm;hv ii];
+      gr[ii]:.opt._diff_div[f0;fm;hm];
       :`float$()];
     ii+:1];
   if[any (null gr) or 0w=abs gr; :`float$()];
@@ -592,7 +600,7 @@
  };
 
 .opt._try_eval_g:{[fn;gfn;xv;nn;eps_o]
-  if[gfn~(::); :.opt._try_fd_g[fn;xv;nn;eps_o]];
+  if[gfn~(::); :.opt._try_fd_g[fn;xv;nn;eps_o;()]];
   gv:gfn xv;
   .opt.validate[(.la._is_num_vec gv) and nn=count gv;"gradient must return a numeric vector matching x"];
   if[.la._has_int_inf gv; :`float$()];
@@ -986,7 +994,7 @@
     if[not xt~xv;
       ft:.opt._try_eval[fn;xt];
       if[(.dist._is_finite_scalar ft) and .opt._le[ft;fx+1e-4*gs];
-        gt:.opt._try_eval_g[fn;gfn;xt;nn;0n];
+        gt:$[gfn~(::);.opt._try_fd_g[fn;xt;nn;0n;bnds];.opt._try_eval_g[fn;gfn;xt;nn;0n]];
         if[0<count gt; :(1b;al;xt;ft;gt)]]];
     al*:0.5;
     if[al<1e-18; :(0b;0f;xv;fx;`float$())];
@@ -1056,7 +1064,7 @@
   fx:.opt._try_eval[f;xv];
   if[not .dist._is_finite_scalar fx;
     :`x`fval`converged`iterations`message`gopt!(xv;fx;0b;0;"non-finite initial function value";nn#0n)];
-  gx:.opt._try_eval_g[f;g;xv;nn;0n];
+  gx:$[(bp 0) and g~(::);.opt._try_fd_g[f;xv;nn;0n;1_bp];.opt._try_eval_g[f;g;xv;nn;0n]];
   if[0=count gx;
     :`x`fval`converged`iterations`message`gopt!(xv;fx;0b;0;"non-finite initial gradient";nn#0n)];
   pgn:$[bp 0;max abs xv-(bp 1)|(bp 2)&xv-gx;max abs gx];
