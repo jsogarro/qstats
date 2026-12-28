@@ -62,8 +62,15 @@ r3:.mle.fit[(::);enlist 0f;`loglikeobs`method`cov_type!(loObs;`bfgs;`sandwich)];
 .tst.assert_equal["cov_type recorded";r3`cov_type;`sandwich];
 .tst.assert_equal["no covjac without loglikeobs";(`covjac in key .mle.fit[mq;0 0f;mqo]);0b];
 
-/ A flat direction makes the Hessian singular: the covariance is the pseudoinverse, not an error.
 flat:{[p] neg ((p 0)-1f)*((p 0)-1f)};
+.tst.assert_throws["loglikeobs disagrees with nobs";{.mle.fit[(::);enlist 0f;`loglikeobs`nobs!(loObs;100)]}];
+shrinkingObs:{[p] $[0f=first p;-1 0f;enlist flat p]};
+.tst.assert_throws["loglikeobs shrinks during fit";{.mle.fit[(::);enlist 0f;enlist[`loglikeobs]!enlist shrinkingObs]}];
+.tst.assert_throws["loglikeobs shrinks before differentiation";{.mle.fit[flat;enlist 0f;enlist[`loglikeobs]!enlist shrinkingObs]}];
+nullObs:{[p] (flat p;$[first[p] within 0.0001 0.1;0n;0f])};
+.tst.assert_throws["sum cannot hide null contributions";{.mle.fit[(::);enlist 0f;enlist[`loglikeobs]!enlist nullObs]}];
+
+/ A flat direction makes the Hessian singular.
 r:.mle.fit[flat;0.5 0.5;`nobs`method!(10;`bfgs)];
 .tst.assert_approx["singular Hessian: covariance";r`cov_params;(0.5 0f;0 0f);1e-5];
 .tst.assert_approx["singular Hessian: identified bse";first r`bse;sqrt 0.5;1e-5];

@@ -91,7 +91,6 @@
   .mle._optional_fn[sc;"score"]; .mle._optional_fn[hs;"hess"]; .mle._optional_fn[lg;"loglikeobs"];
   .mle.validate[(ct in `nonrobust`oim) or not lg~(::);"cov_type ",(string ct)," requires loglikeobs"];
   .mle.validate[(.opt._is_callable loglike) or (loglike~(::)) and not lg~(::);"loglike must be callable, or (::) when loglikeobs is given"];
-  ll:$[loglike~(::);{[g;p] sum g p}[lg;];loglike];
   n:o`nobs;
   if[.opt._is_missing n;
     .mle.validate[not lg~(::);"nobs is required unless loglikeobs is given"];
@@ -99,6 +98,10 @@
     .mle.validate[.opt._is_fin_vec v;"loglikeobs must return a finite vector"];
     n:count v];
   n:.mle._count[n;"nobs";1];
+  if[not lg~(::);
+    lg:.opt._eval_vec[lg;;n];
+    if[not .opt._is_missing o`nobs;lg x]];
+  ll:$[loglike~(::);{[g;p] sum g p}[lg;];loglike];
   kc:.mle._count[o`k_constant;"k_constant";0];
   dm:$[.opt._is_missing o`df_model;k-kc;.mle._count[o`df_model;"df_model";0]];
   nm:o`names;

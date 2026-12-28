@@ -425,8 +425,8 @@ The optimiser minimises `−loglike / nobs`, as statsmodels does, so `gtol`, `xt
 | `maxiter` | `500` | Iteration limit, a nonnegative integer |
 | `score` | `(::)` | `score[params]`: gradient of `loglike`, length `p` |
 | `hess` | `(::)` | `hess[params]`: `p × p` Hessian of `loglike` |
-| `loglikeobs` | `(::)` | `loglikeobs[params]`: one log-likelihood per observation. Enables `` `opg `` and `` `sandwich `` covariances and the `covjac`/`covjhj` results |
-| `nobs` | `0n` | Number of observations. Required unless `loglikeobs` is given, then `count loglikeobs[x0]` |
+| `loglikeobs` | `(::)` | `loglikeobs[params]` returns a finite vector of length `nobs` at every evaluation. Enables `` `opg `` and `` `sandwich `` covariances and the `covjac`/`covjhj` results |
+| `nobs` | `0n` | Number of observations. Defaults to `count loglikeobs[x0]` when available and is required otherwise |
 | `df_model` | `0n` | Model degrees of freedom. Default is `p − k_constant` |
 | `k_constant` | `0` | Number of constants in the model, a nonnegative integer |
 | `names` | `(::)` | Symbol vector with one name per parameter. Default `` `par0`par1… `` |
