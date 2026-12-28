@@ -839,7 +839,7 @@
 / @param g:fn|(::) — gradient callable or (::) for .opt.grad
 / @param h:fn|(::) — Hessian callable or (::) for .opt.hess
 / @param x0:float[] — initial parameter vector
-/ @param opts:dict — optional keys: maxiter (100), tol (1e-8), ridge_factor (1e-10), callback ((::))
+/ @param opts:dict — optional keys: maxiter (100), tol (1e-8), gtol (off), ridge_factor (1e-10), callback ((::))
 / @return dict — `x`fval`converged`iterations`message`gopt
 .opt.newton:{[f;g;h;x0;opts]
   .opt.validate[.opt._is_callable f;"f must be callable"];
@@ -847,9 +847,10 @@
   if[not h~(::); .opt.validate[.opt._is_callable h;"h must be callable or (::)"]];
   xv:.opt._prep_x0 x0;
   nn:count xv;
-  .opt._check_opts[opts;`maxiter`tol`ridge_factor`callback];
+  .opt._check_opts[opts;`maxiter`tol`gtol`ridge_factor`callback];
   maxit:.opt._opt_int_ge[opts;`maxiter;100;0];
   tol:.opt._opt_flt_gt[opts;`tol;1e-8;0f];
+  gtol:$[`gtol in key opts;.opt._opt_flt_gt[opts;`gtol;0f;0f];0f];
   ridge:.opt._fin_flt[.opt._get_opt[opts;`ridge_factor;1e-10];"ridge_factor"];
   .opt.validate[.opt._le[0f;ridge];"ridge_factor must be >= 0"];
   cb:.opt._opt_cb opts;
@@ -860,7 +861,7 @@
   gx:.opt._try_eval_g[f;g;xv;nn;0n];
   if[0=count gx;
     :`x`fval`converged`iterations`message`gopt!(xv;fx;0b;0;"non-finite initial gradient";nn#0n)];
-  if[.opt._eq[max abs gx;0f];
+  if[.opt._le[max abs gx;gtol];
     :`x`fval`converged`iterations`message`gopt!(xv;fx;1b;0;"converged";gx)];
   it:0;
   while[it<maxit;
@@ -869,6 +870,7 @@
       :`x`fval`converged`iterations`message`gopt!(xv;fx;0b;it;"non-finite Hessian";gx)];
     dr:.opt._newton_dir[hm;gx;ridge;nn];
     is_nw:dr 0; dv:dr 1; gd:dr 2;
+    small:0b;
     if[is_nw and .opt._le[max abs dv;tol];
       xn:xv+dv;
       fn:.opt._try_eval[f;xn];
@@ -876,10 +878,9 @@
       if[(.dist._is_finite_scalar fn) and .opt._le[fn;fx+.opt._EPS*abs fx];
         gn:.opt._try_eval_g[f;g;xn;nn;0n];
         if[0<count gn;
-          if[not cb~(::); cb xn];
-          ok:(it+1)<maxit;
-          :`x`fval`converged`iterations`message`gopt!(xn;fn;ok;it+1;$[ok;"converged";"maximum iterations reached"];gn)]]];
-    ls:.opt._armijo_ls[ctx;xv;fx;dv;gd;1f];
+          small:1b;
+          ls:(1b;1f;xn;fn;gn)]]];
+    if[not small; ls:.opt._armijo_ls[ctx;xv;fx;dv;gd;1f]];
     if[(not ls 0) and is_nw;
       ls:.opt._armijo_ls[ctx;xv;fx;neg gx;neg sum gx*gx;1f%1f|.la._norm2 gx]];
     if[not ls 0;
@@ -888,7 +889,8 @@
     xv:ls 2; fx:ls 3; gx:ls 4;
     it+:1;
     if[not cb~(::); cb xv];
-    if[(it<maxit) and (.opt._eq[max abs gx;0f]) or (.opt._le[1e-4;ls 1]) and .opt._le[step;tol];
+    small:small or (.opt._le[1e-4;ls 1]) and .opt._le[step;tol];
+    if[(it<maxit) and (.opt._le[max abs gx;gtol]) or (0f=gtol) and small;
       :`x`fval`converged`iterations`message`gopt!(xv;fx;1b;it;"converged";gx)]];
   `x`fval`converged`iterations`message`gopt!(xv;fx;0b;maxit;"maximum iterations reached";gx)
  };
