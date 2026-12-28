@@ -41,6 +41,11 @@
 .tst.assert_throws["Weibull shape";{.dist.pweibull[1;-1;1]}];
 .tst.assert_throws["nonfinite location";{.dist.qlogis[0.5;0w;1]}];
 
+{[nm]
+  f:get `$(".dist.",string nm);
+  .tst.assert_approx[string[nm]," integer location";f[9007199254740992;9007199254740993;1];f[-1;0;1];1e-10];
+ } each `dlogis`plogis`dcauchy`pcauchy`dlaplace`plaplace`dgumbel`pgumbel;
+
 contSeed:system "S";
 system "S 208";
 {[m;l]

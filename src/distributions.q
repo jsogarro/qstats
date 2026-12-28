@@ -49,6 +49,20 @@
   coef*exp neg 0.5*z*z
  };
 
+/ Subtract same-sign integers before rounding either operand to binary64.
+.dist._standardize:{[x;mu;sigma]
+  tx:type x;
+  tm:type mu;
+  sf:"f"$sigma;
+  $[(tx in -5 -6 -7h) and (tm in -5 -6 -7h) and ((x>=0)=(mu>=0));
+    ("f"$((`long$x)-`long$mu))%sf;
+    (tx in -5 -6 -7h) and (tm in -8 -9h) and (9e18>abs mu) and ((`long$x)>=0)=(mu>=0f);
+    [mi:`long$mu; (("f"$((`long$x)-mi))+("f"$mi)-"f"$mu)%sf];
+    (tx in -8 -9h) and (tm in -5 -6 -7h) and (9e18>abs x) and (x>=0f)=(`long$mu)>=0;
+    [xi:`long$x; (("f"$(xi-`long$mu))+("f"$x)-"f"$xi)%sf];
+    [xf:"f"$x; mf:"f"$mu; d:xf-mf; $[0w=abs d; (xf%sf)-mf%sf; d%sf]]]
+ };
+
 / @desc Scalar normal CDF via shared Cody (1969) rational Chebyshev erfc in .special
 / @param x:float — scalar input value
 / @param mu:float — mean
@@ -58,16 +72,7 @@
   if[null x; :0n];
   isg:.special._inf_sign x;
   if[0f<>isg; :$[isg>0f;1f;0f]];
-  tx:type x;
-  tm:type mu;
-  sf:"f"$sigma;
-  z:$[(tx in -5 -6 -7h) and (tm in -5 -6 -7h) and ((x>=0)=(mu>=0));
-    ("f"$((`long$x)-`long$mu))%sf;
-    (tx in -5 -6 -7h) and (tm in -8 -9h) and (9e18>abs mu) and ((`long$x)>=0)=(mu>=0f);
-    [mi:`long$mu; (("f"$((`long$x)-mi))+("f"$mi)-"f"$mu)%sf];
-    (tx in -8 -9h) and (tm in -5 -6 -7h) and (9e18>abs x) and (x>=0f)=(`long$mu)>=0;
-    [xi:`long$x; (("f"$(xi-`long$mu))+("f"$x)-"f"$xi)%sf];
-    [xf:"f"$x; mf:"f"$mu; d:xf-mf; $[0w=abs d; (xf%sf)-mf%sf; d%sf]]];
+  z:.dist._standardize[x;mu;sigma];
   if[z=0w; :1f];
   if[z=-0w; :0f];
   az:abs z;
@@ -871,8 +876,8 @@
   .special._unary_num[{[fn;a;b;x]
     if[null x; :0n];
     inf:.special._inf_sign x;
-    fn[$[0f=inf;`float$x;inf*0w];a;b]
-   }[fn;`float$a;`float$b;];x;"x must be numeric"]
+    fn[$[0f=inf;x;inf*0w];a;b]
+   }[fn;a;`float$b;];x;"x must be numeric"]
  };
 
 .dist._quant_cont:{[fn;p;a;b;positive]
@@ -890,10 +895,10 @@
  };
 
 .dist.dlogis:{[x;loc;scale]
-  .dist._eval_cont[{[x;l;s] e:exp neg abs (x-l)%s; (e%s)%(1f+e)*1f+e};x;loc;scale;0b]
+  .dist._eval_cont[{[x;l;s] e:exp neg abs .dist._standardize[x;l;s]; (e%s)%(1f+e)*1f+e};x;loc;scale;0b]
  };
 .dist.plogis:{[x;loc;scale]
-  .dist._eval_cont[{[x;l;s] .special._expit (x-l)%s};x;loc;scale;0b]
+  .dist._eval_cont[{[x;l;s] .special._expit .dist._standardize[x;l;s]};x;loc;scale;0b]
  };
 .dist.qlogis:{[p;loc;scale]
   .dist._quant_cont[{[p;l;s] l+s*.special.logit p};p;loc;scale;0b]
@@ -901,11 +906,11 @@
 .dist.rlogis:{[n;loc;scale] .dist.qlogis[.dist._uniform n;loc;scale]};
 
 .dist.dcauchy:{[x;loc;scale]
-  .dist._eval_cont[{[x;l;s] z:(x-l)%s; 1f%.special.PI*s*1f+z*z};x;loc;scale;0b]
+  .dist._eval_cont[{[x;l;s] z:.dist._standardize[x;l;s]; 1f%.special.PI*s*1f+z*z};x;loc;scale;0b]
  };
 .dist.pcauchy:{[x;loc;scale]
   .dist._eval_cont[{[x;l;s]
-    z:(x-l)%s;
+    z:.dist._standardize[x;l;s];
     $[z< -1f;(atan neg 1f%z)%.special.PI;0.5+(atan z)%.special.PI]
    };x;loc;scale;0b]
  };
@@ -946,11 +951,11 @@
 .dist.rweibull:{[n;shape;scale] .dist.qweibull[.dist._uniform n;shape;scale]};
 
 .dist.dlaplace:{[x;loc;scale]
-  .dist._eval_cont[{[x;l;s] (0.5%s)*exp neg abs (x-l)%s};x;loc;scale;0b]
+  .dist._eval_cont[{[x;l;s] (0.5%s)*exp neg abs .dist._standardize[x;l;s]};x;loc;scale;0b]
  };
 .dist.plaplace:{[x;loc;scale]
   .dist._eval_cont[{[x;l;s]
-    z:(x-l)%s;
+    z:.dist._standardize[x;l;s];
     $[z<0f;0.5*exp z;1f-0.5*exp neg z]
    };x;loc;scale;0b]
  };
@@ -961,12 +966,12 @@
 
 .dist.dgumbel:{[x;loc;scale]
   .dist._eval_cont[{[x;l;s]
-    z:(l-x)%s;
+    z:neg .dist._standardize[x;l;s];
     $[z=0w;0f;(exp z-exp z)%s]
    };x;loc;scale;0b]
  };
 .dist.pgumbel:{[x;loc;scale]
-  .dist._eval_cont[{[x;l;s] exp neg exp (l-x)%s};x;loc;scale;0b]
+  .dist._eval_cont[{[x;l;s] exp neg exp neg .dist._standardize[x;l;s]};x;loc;scale;0b]
  };
 .dist.qgumbel:{[p;loc;scale]
   .dist._quant_cont[{[p;l;s] l-s*log neg log p};p;loc;scale;0b]
