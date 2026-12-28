@@ -843,7 +843,8 @@
         gn:.opt._try_eval_g[f;g;xn;nn;0n];
         if[0<count gn;
           if[not cb~(::); cb xn];
-          :`x`fval`converged`iterations`message`gopt!(xn;fn;1b;it+1;"converged";gn)]]];
+          ok:(it+1)<maxit;
+          :`x`fval`converged`iterations`message`gopt!(xn;fn;ok;it+1;$[ok;"converged";"maximum iterations reached"];gn)]]];
     ls:.opt._armijo_ls[ctx;xv;fx;dv;gd;1f];
     if[(not ls 0) and is_nw;
       ls:.opt._armijo_ls[ctx;xv;fx;neg gx;neg sum gx*gx;1f&1f%1f|sqrt sum gx*gx]];
@@ -853,7 +854,7 @@
     xv:ls 2; fx:ls 3; gx:ls 4;
     it+:1;
     if[not cb~(::); cb xv];
-    if[(.opt._eq[max abs gx;0f]) or (.opt._le[1e-4;ls 1]) and .opt._le[step;tol];
+    if[(it<maxit) and (.opt._eq[max abs gx;0f]) or (.opt._le[1e-4;ls 1]) and .opt._le[step;tol];
       :`x`fval`converged`iterations`message`gopt!(xv;fx;1b;it;"converged";gx)]];
   `x`fval`converged`iterations`message`gopt!(xv;fx;0b;maxit;"maximum iterations reached";gx)
  };
@@ -920,7 +921,7 @@
     xv:ls 2; fx:ls 3; gx:ls 4;
     it+:1;
     if[not cb~(::); cb xv];
-    if[.opt._le[max abs gx;gtol];
+    if[(it<maxit) and .opt._le[max abs gx;gtol];
       :`x`fval`converged`iterations`message`gopt`Hinv!(xv;fx;1b;it;"converged";gx;hinv)]];
   `x`fval`converged`iterations`message`gopt`Hinv!(xv;fx;0b;maxit;"maximum iterations reached";gx;hinv)
  };
@@ -1085,7 +1086,7 @@
     it+:1;
     if[not cb~(::); cb xv];
     pgn:$[bp 0;max abs xv-(bp 1)|(bp 2)&xv-gx;max abs gx];
-    if[(.opt._le[pgn;pgtol]) or (factr>0f) and .opt._le[df;ftol*fsc];
+    if[(it<maxit) and (.opt._le[pgn;pgtol]) or (factr>0f) and .opt._le[df;ftol*fsc];
       :`x`fval`converged`iterations`message`gopt!(xv;fx;1b;it;"converged";gx)]];
   `x`fval`converged`iterations`message`gopt!(xv;fx;0b;maxit;"maximum iterations reached";gx)
  };
