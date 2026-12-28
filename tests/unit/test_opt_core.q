@@ -168,6 +168,16 @@ r_bound:.opt.fit[f_sq;0 0f;`method`score`hess`gtol!(`newton;g_sq;h_sq;4f)];
 r_large:.opt.newton[f_sq;g_sq;h_sq;0 0f;enlist[`gtol]!enlist 1e-8];
 .tst.assert["newton meets gtol after a large step";(r_large`converged) and 1=r_large`iterations];
 
+/ The cancelling terms in 1 + x^2/2 round the objective up on the first Newton step.
+f_round_nw:{u:first x; (1f+((4f+u)-4f)-u)+0.5*u*u};
+round_nw:.opt.newton[f_round_nw;{x};{enlist enlist 1f};;`tol`gtol`ridge_factor!(1e-10;1e-10;1f)];
+r_round:round_nw[enlist 7.8e-9];
+.tst.assert["newton accepts rounded improvement and keeps iterating";(r_round`converged) and (7=r_round`iterations) and 1e-10>=max abs r_round`gopt];
+r_full:.opt.newton[f_round_nw;{x};{enlist enlist 1f};enlist 6e-9;`tol`gtol`ridge_factor!(1e-10;1e-10;0f)];
+.tst.assert["newton accepts rounded step reaching gtol";(r_full`converged) and (1=r_full`iterations) and 1e-10>=max abs r_full`gopt];
+r_stall:.opt.newton[{$[0f=first x;1f;1f+.opt._EPS]};{enlist 1e-9};{enlist enlist 1f};enlist 0f;enlist[`gtol]!enlist 1e-10];
+.tst.assert_equal["newton rejects rounded increase without gradient improvement";r_stall`message;"line search failed to find descent step"];
+
 r_nc_bf:.opt.bfgs[f_rb2;g_rb2;-1.2 1f;enlist[`maxiter]!enlist 1];
 .tst.assert_equal["bfgs maxiter=1 converged=0b";r_nc_bf`converged;0b];
 .tst.assert_equal["bfgs maxiter=1 iterations=1";r_nc_bf`iterations;1];
