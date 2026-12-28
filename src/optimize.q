@@ -556,6 +556,7 @@
 .opt._opt_cb:{[opts]
   cb:.opt._get_opt[opts;`callback;(::)];
   if[not cb~(::); .opt.validate[.opt._is_callable cb;"callback must be callable or (::)"]];
+  if[100h=type cb; .opt.validate[1=count (value cb)1;"callback must take one argument"]];
   cb
  };
 

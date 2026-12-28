@@ -323,6 +323,8 @@ r_bc2:.opt.lbfgs[f_sq;g_sq;5 5f;`bounds`pgtol`factr!(((::);0.5);1e-8;0f)];
 .tst.assert_throws["newton h wrong shape";{.opt.newton[f_sq;g_sq;{enlist 1 2f};0 0f;()!()]}];
 .tst.assert_throws["nm f returns vector";{.opt.nm[{x};0 0f;()!()]}];
 
+.tst.assert_throws["bfgs unbound binary callback";{.opt.bfgs[f_sq;g_sq;0 0f;enlist[`callback]!enlist {[x;y] x+y}]}];
+
 r_nm_inf:.opt.nm[{1f%((first x)%1e308)};enlist 1.75e308;enlist[`maxiter]!enlist 1];
 .tst.assert_equal["nm rejects infinite simplex coordinates";r_nm_inf`x;enlist 1.75e308];
 
