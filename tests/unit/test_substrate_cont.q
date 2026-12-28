@@ -75,9 +75,18 @@ system "S 208";
   .tst.assert_throws[tag," count";{[f;dummy] f[-1;2;3]}[draw;]];
   / Two-sided KS statistic with a DKW bound of 2 exp(-18).
   n:4096;
+  system "S 208";
   sample:draw[n;1.5;0.75];
   .tst.assert_equal[tag," sample shape";.tst._shape sample;enlist n];
-  u:cdf[asc sample;1.5;0.75];
+  system "S 208";
+  .tst.assert_equal[tag," same seed";sample;draw[n;1.5;0.75]];
+  system "S 209";
+  .tst.assert[tag," different seeds";not sample~draw[n;1.5;0.75]];
+  / Uniform scores give even Cauchy draws finite variance for lag-one correlation.
+  u:cdf[sample;1.5;0.75];
+  rho:(-1 _ u) cor 1 _ u;
+  .tst.assert[tag," lag-one correlation";(not null rho) and abs[rho]<5f%sqrt n];
+  u:asc u;
   delta:u-(til n)%n;
   .tst.assert[tag," KS";(all not null u) and ((max delta)|((1f%n)-min delta))<3f%sqrt n];
  } each `logis`cauchy`lnorm`weibull`laplace`invgauss`gumbel;
