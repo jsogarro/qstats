@@ -4,9 +4,9 @@ Statistical testing and diagnostics library for Q/kdb+. Pure q, zero dependencie
 
 ## Why qstats?
 
-The kdb+ ecosystem has no lightweight statistics library. Everyone bridges to Python or writes ad-hoc functions. qstats provides production-quality implementations of the functions you need most — **242 functions across 10 namespaces** covering distributions, linear algebra, descriptive statistics, hypothesis tests, regression diagnostics, model inference, generic maximum likelihood, numerical differentiation, 1D/multivariate optimisation, and special functions — all in pure q.
+The kdb+ ecosystem has no lightweight statistics library. Everyone bridges to Python or writes ad-hoc functions. qstats provides production-quality implementations of the functions you need most — **251 functions across 10 namespaces** covering distributions, linear algebra, descriptive statistics, hypothesis tests, regression diagnostics, model inference, generic maximum likelihood, numerical differentiation, 1D/multivariate optimisation, and special functions — all in pure q.
 
-Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests (**6051 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
+Validated via automated tie-out tests against SciPy, NumPy, statsmodels, and R reference values, together with unit and statistical-property tests (**6184 tests, 0 failures**). See [Numerical Accuracy](#numerical-accuracy) for per-function precision targets and known limitations.
 
 ## Quick Start
 
@@ -181,7 +181,7 @@ cd tests/reference && python gen_all.py && cd ../..
 
 # Run the full tie-out + unit suite
 q tests/run_all.q
-# Expected: 6051 passed, 0 failed
+# Expected: 6184 passed, 0 failed
 ```
 
 ### Random-Variate Generators
@@ -193,7 +193,7 @@ Random variate tests use fixed seeds. Normal, chi-squared, Student’s t, F, uni
 | Namespace | Module | Surface |
 |-----------|--------|---------|
 | `.special` | `src/special.q` | Log-gamma (Lanczos), regularized incomplete beta (Cephes-style dispatch: power series + Lentz CF), regularized incomplete gamma, `erf` / `erfc` (Cody 1969), `erfinv` / `erfcinv`, gamma derivatives, logistic transforms, `log1p`, `expm1`, `logsumexp`, `lchoose` |
-| `.dist` | `src/distributions.q` | 20 univariate distributions × {d, p, q, r} for normal, chi-squared, Student's t, F, uniform, beta, gamma, binomial, Poisson, exponential, logistic, Cauchy, lognormal, Weibull, Laplace, inverse Gaussian, Gumbel, negative binomial, geometric and hypergeometric. Also includes Kolmogorov and Studentized range probabilities and quantiles, plus multivariate normal density, log density and sampling |
+| `.dist` | `src/distributions.q` | 20 univariate distributions × {d, p, q, r} for normal, chi-squared, Student's t, F, uniform, beta, gamma, binomial, Poisson, exponential, logistic, Cauchy, lognormal, Weibull, Laplace, inverse Gaussian, Gumbel, negative binomial, geometric and hypergeometric. Also includes Kolmogorov and Studentized range probabilities and quantiles, noncentral chi-squared, t and F CDFs, quantiles and noncentrality estimates, plus multivariate normal density, log density and sampling |
 | `.la` | `src/linalg.q` | Matrix utilities, decompositions & linear algebra tools: `diag`, `diag_matrix`, `trace`, `det`, `solve`, `crossprod`, `outer`, `eye`, `is_symmetric`, `cond`, `power_iter`, `eigen_jacobi`, `eigh`, `qr`, `qr_full`, `solve_tri`, `solve_tri_lower`, `chol`, `logdet`, `svd`, `lstsq`, `lstsq_rcond`, `pinv`, `rank`, `logdet_symm`, `matrix_sqrt`, `stationary_solve`, `transf_constraints`, `pinv_ext`, `matrix_rank`, `fullrank`, `isestimable` |
 | `.desc` | `src/descriptive.q` | Central tendency, dispersion, shape (skewness/kurtosis type-2), order statistics (quantile type-7), correlation (Pearson/Spearman/Kendall), covariance + cor/cov matrices, summary/freq/crosstab |
 | `.htest` | `src/tests.q` | 15 hypothesis tests, 10 `_alt` one-sided siblings, and 2 Hodges-Lehmann estimators (`hl_shift`, `hl_pseudomedian`): t-tests (1-sample, 2-sample, Welch, paired), F-test (variance), χ² (GoF + independence w/ Yates), one-way ANOVA, Pearson correlation, proportion z-test, KS (2-sample), Mann-Whitney U and Wilcoxon signed-rank (with Hodges-Lehmann CI), Shapiro-Wilk, Jarque-Bera |
