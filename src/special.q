@@ -549,6 +549,8 @@
   / Split at the nearest poles to avoid a shift loop proportional to |x|.
   r:x-floor x;
   .special.validate[r>0f;"polygamma pole"];
+  / At half-integers the two infinite series cancel exactly for even n.
+  if[(0=n mod 2) and 0f=r-0.5; :.special._poly_pos[n;1f-x]];
   d:.special._poly_pos[n;1f-r]-.special._poly_pos[n;1f-x];
   .special._poly_pos[n;r]+$[n mod 2;d;neg d]
  };

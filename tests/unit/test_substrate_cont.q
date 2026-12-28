@@ -10,6 +10,9 @@
 .tst.assert_approx["logsumexp shift";.special.logsumexp -900 -900;(log 2f)-900f;1e-10];
 .tst.assert_approx["lchoose symmetry";.special.lchoose[1000000;999999];log 1e6;1e-10];
 .tst.assert_equal["polygamma empty";.special.polygamma[2;()];`float$()];
+/ mpmath at 90 digits, evaluating -n! zeta(n+1,1-x) after symmetric cancellation.
+.tst.assert_approx["polygamma 40 half-integers";.special.polygamma[40;-0.5 -1.5]%-4.919301571242758e40 -3.945528236109492e31;1 1f;1e-10];
+.tst.assert_approx["polygamma 170 half-integers";.special.polygamma[170;-0.5 -1.5]%-5.612762894906297e276 -6.501903386474074e238;1 1f;1e-10];
 .tst.assert_throws["polygamma negative order";{.special.polygamma[-1;2]}];
 .tst.assert_throws["polygamma fractional order";{.special.polygamma[1.5;2]}];
 .tst.assert_throws["digamma pole";{.special.digamma -2}];
