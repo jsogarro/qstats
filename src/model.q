@@ -114,9 +114,9 @@
 .model.wald_test:{[m;R;r]
   (student;df):.model._inference m;
   (effect;diff;V):.model._contrast[m;R;r];
-  / Redundant constraints contribute only the rank of their covariance.
+  / The solve cutoff only stabilizes the statistic; the df is the matrix rank, as in NumPy.
   fit:.la.lstsq_rcond[V;diff;1e-15];
-  k:fit`rank;
+  k:.la.rank V;
   .model.validate[k>0;"zero rank contrast covariance"];
   stat:sum diff*fit`x;
   $[student;
